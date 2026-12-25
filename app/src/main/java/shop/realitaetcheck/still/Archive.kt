@@ -75,7 +75,10 @@ import kotlin.math.*
     val fold=remember { Animatable(1f) }
     val list=rememberLazyListState()
     val side=remember { Sideways() }
-    val row=if(frame.height<740.dp || pane) 57.dp else 60.dp
+    // Before the first entry a tablet has nothing to read beside the month, so the month itself takes the room.
+    val first=notes.isEmpty() && (pane && frame.large || frame.roomy && !pane && frame.height>1000.dp)
+    val weeks=ceil((month.atDay(1).dayOfWeek.value-1+month.lengthOfMonth())/7f).toInt()
+    val row=if(first) ((if(pane) frame.height-frame.top-max(frame.bottom,frame.rim)-150.dp else frame.height*.46f)/weeks).coerceIn(57.dp,124.dp) else if(frame.height<740.dp || pane) 57.dp else 60.dp
     val travel=with(density) { (row*4+28.dp).toPx() }
     LaunchedEffect(monthKey) { list.scrollToItem(0); if(fold.value<1f) fold.animateTo(1f,look.of(Springs.day)) }
     // Scrolling down folds the month into the week of the entry on top. Pulling at the top opens it again.
@@ -123,20 +126,18 @@ import kotlin.math.*
         Column(Modifier.weight(1f).nestedScroll(folding).shifted(side)) {
             if(!whole && !frame.low) Calendar(month,focusDay,date,days,personal,scene,"journal",{ fold.value },Modifier.sideways(side) { turn(it) }.semantics {
                 customActions=listOf(CustomAccessibilityAction("Voriger Monat") { turn(-1); true },CustomAccessibilityAction("Nächster Monat") { turn(1); true })
-            },row,openDay=openDay)
+            },row,tile=if(first) row-10.dp else null,openDay=openDay)
             if(dayFilter!=null && !whole) TextAction(LocalDate.parse(dayFilter).formatDe("EEEE, d. MMMM"),Modifier.padding(top=8.dp),icon="close",color=Accent) { setDayFilter(null) }
             if(shown.isEmpty()) Column(Modifier.padding(top=26.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
                 val fresh=notes.isEmpty() && !searching && !marked
-                val tall=fresh && frame.roomy && !pane && frame.height>1000.dp
-                if(!(fresh && (pane || tall))) Text(when {
+                if(!(fresh && first && pane)) Text(when {
                     notes.isEmpty() -> "Dein erster Tag bekommt hier sein Licht."
                     searching && query.isNotBlank() -> "Zu „${query.trim()}“ steht nichts in deinem Journal."
                     marked -> "Noch kein Eintrag gemerkt."
                     else -> "Im ${month.atDay(1).formatDe("MMMM")} hast du nichts geschrieben."
                 },color=Ink,style=Type.text(550))
-                if(notes.isEmpty() && !pane && !tall) TextAction("Jetzt schreiben",icon="pen",color=Accent,onClick=write)
-                if(fresh) { if(!pane && !tall) { Spacer(Modifier.height(8.dp)); FineLine() }; Column(Modifier.weight(1f,false).verticalScroll(rememberScrollState())) { Beginnings(settings); Spacer(Modifier.height(if(tall) 20.dp else 24.dp)) } }
-                if(tall) FirstLight(write,Modifier.fillMaxWidth().weight(1.35f).padding(bottom=20.dp))
+                if(notes.isEmpty() && !first) TextAction("Jetzt schreiben",icon="pen",color=Accent,onClick=write)
+                if(fresh && !(first && pane)) { Spacer(Modifier.height(8.dp)); FineLine(); Column(Modifier.weight(1f,false).verticalScroll(rememberScrollState())) { Beginnings(settings); Spacer(Modifier.height(24.dp)) } }
             }
             Spacer(Modifier.height(if(whole) 0.dp else 14.dp))
             // The rows share the height below the open calendar, so the lower edge falls between two days and never through one.
@@ -152,17 +153,23 @@ import kotlin.math.*
             }
         }
     } }
-    if(pane) Row(Modifier.fillMaxSize().padding(start=frame.rail+12.dp,end=frame.right+frame.rim)) {
+    if(pane && first) Row(Modifier.fillMaxSize().padding(start=frame.rail+12.dp,end=frame.right+frame.rim)) {
+        page(Modifier.weight(1f).fillMaxHeight().padding(bottom=frame.bottom))
+        Column(Modifier.padding(start=48.dp).width(beginnings-20.dp).fillMaxHeight().faded(frame.top+4.dp,18.dp).verticalScroll(rememberScrollState()).padding(top=frame.top+92.dp,bottom=frame.bottom+24.dp)) {
+            Text("Dein erster Tag bekommt hier sein Licht.",Modifier.padding(bottom=12.dp),color=Ink,style=Type.text(620))
+            Beginnings(settings)
+        }
+        Spacer(Modifier.width(20.dp))
+    } else if(pane) Row(Modifier.fillMaxSize().padding(start=frame.rail+12.dp,end=frame.right+frame.rim)) {
         page(Modifier.width(384.dp).fillMaxHeight().padding(bottom=frame.bottom))
         Spacer(Modifier.width(36.dp))
         val current=selected ?: shown.firstOrNull()
         Box(Modifier.weight(1f).fillMaxHeight().padding(vertical=frame.rim)) {
-            if(notes.isEmpty()) FirstLight(write,Modifier.fillMaxSize())
             if(current!=null) androidx.compose.animation.Crossfade(current.id,animationSpec=tween(if(look.calm) 120 else 240),label="entry") { id ->
                 notes.firstOrNull { it.id==id }?.let { note -> ReadingPage(note,personal,notes,frame,true,null,{ edit(note) },{ favorite(note) },{ sheets.entry(note,edit,favorite,delete) },{ open(it) }) }
             }
         }
-    } else page(Modifier.fillMaxSize().padding(start=if(frame.wide) frame.rail+12.dp else 0.dp,bottom=if(frame.wide) 0.dp else frame.bar).wrapContentWidth().widthIn(max=560.dp).fillMaxWidth().padding(horizontal=frame.margin.coerceAtMost(24.dp)))
+    } else page(Modifier.fillMaxSize().padding(start=if(frame.wide) frame.rail+12.dp else 0.dp,bottom=if(frame.wide) 0.dp else frame.bar).wrapContentWidth().widthIn(max=if(first) 748.dp else 560.dp).fillMaxWidth().padding(horizontal=frame.margin.coerceAtMost(24.dp)))
 }
 
 /** A stage of light for the wide side of a tablet. What stands at the head stays on the dark part. */
@@ -175,10 +182,8 @@ import kotlin.math.*
         Box(Modifier.align(Alignment.BottomStart).padding(28.dp)) { foot(back) }
     }
 }
-@Composable private fun FirstLight(write: ()->Unit,modifier: Modifier) {
-    val ambient=LocalAmbient.current ?: return
-    LightStage(ambient.light,.81f,modifier,{ back -> GlassAction("Jetzt schreiben",Modifier.widthIn(min=240.dp),"pen",back,.4f,onClick=write) }) { Title("Dein erster Tag bekommt hier sein Licht.",Modifier.widthIn(max=440.dp),38) }
-}
+/** Beside a month that has the room to itself. */
+private val beginnings=356.dp
 
 @Composable private fun SearchField(stage: Backdrop,query: String,change: (String)->Unit,close: ()->Unit) {
     val requester=remember { FocusRequester() }

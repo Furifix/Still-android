@@ -110,7 +110,7 @@ private val easeRise=CubicBezierEasing(.25f,.3f,.25f,1f)
         val h=coming(scene.home.value)*beneath(scene.day.value)
         val from=a.pose?.let { Placed(it,a.at.x+scene.side.x.value*.7f,a.at.y) }
         val big=b.pose?.let { Placed(it,b.at.x,b.at.y) }; val small=b.small?.let { Placed(it,b.at.x,b.at.y) }
-        val swipe=(1f-abs(scene.side.x.value)/220.dp.toPx()).coerceIn(0f,1f)
+        val swipe=(1f-abs(scene.side.x.value)/64.dp.toPx()).coerceIn(0f,1f)
         val together=from!=null && first!=null && big!=null && small!=null && a.text==b.text && home && !look.calm && c>.001f
         if(together) drawPoses(first!!,paint,from!!,big!!,small!!,c,r,Ink,alpha={ y -> mix(1f,under(y),cc) })
         else {

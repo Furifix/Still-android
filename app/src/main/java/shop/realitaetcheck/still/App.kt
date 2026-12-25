@@ -126,6 +126,8 @@ internal fun StillApp(vm: JournalModel,reminder: Int,shortcuts: Shortcuts,unlock
 
 @Composable
 private fun Unlocked(vm: JournalModel,options: Options,notes: List<Note>,date: LocalDate,now: LocalTime,reminder: Int,shortcuts: Shortcuts,sheets: Sheets) {
+    val origins=LocalOrigin.current
+    val leaves=remember { Sheets(origins,pages=true) }
     val context=LocalContext.current
     val look=LocalLook.current
     val feel=LocalHapticFeedback.current
@@ -244,7 +246,6 @@ private fun Unlocked(vm: JournalModel,options: Options,notes: List<Note>,date: L
 
     var focusSoon by remember { mutableStateOf(false) }
     LaunchedEffect(writing) { if(writing) scribe.warm() }
-    val origins=LocalOrigin.current
     fun settings(from: String,chapter: String="") { scene.settingsFrom=origins.take(); settingsBack=from; settingsPage=chapter; if(chapter.isNotEmpty()) scope.launch { scene.sub.snapTo(1f) }; vm.navigate("settings") }
     fun begin(kind: Mode,voice: Boolean=false,soon: Boolean=false) {
         if(!vm.storageReady || vm.busy) return
@@ -374,7 +375,7 @@ private fun Unlocked(vm: JournalModel,options: Options,notes: List<Note>,date: L
         }
 
         // Settings, their pages, and what each back gesture reveals
-        if(whileVisible { scene.settings.value }) SettingsLayer(scene,frame,vm,options,ambient,settingsPage,{ settingsPage=it },
+        if(whileVisible { scene.settings.value }) SettingsLayer(scene,frame,vm,options,ambient,leaves,settingsPage,{ settingsPage=it },
             Modifier.then(if(sheets.current!=null) Modifier.clearAndSetSemantics {} else Modifier)) { settingsPage=""; vm.navigate(settingsBack) }
 
         Notice(vm,frame,writing,base,ime)
@@ -388,9 +389,9 @@ private fun Unlocked(vm: JournalModel,options: Options,notes: List<Note>,date: L
         BackGesture(top && !inReader && journalBusy,{ _,_ -> },{}) { if(searching) { searching=false; query="" } else dayFilter=null }
         BackGesture(top && base=="today" && !inReader && monthOpen,{ p,_ -> scene.month.snapTo(1f-.8f*p) },{ scene.month.animateTo(1f,look.of(Springs.day)) }) { monthOpen=false }
         BackGesture(top && inReader,{ p,_ -> scene.day.snapTo(1f-.72f*p) },{ scene.day.animateTo(1f,look.of(Springs.day)) }) { readingId=null }
-        BackGesture(page=="settings" && free && (settingsPage.isEmpty() || pane),{ p,_ -> scene.settings.snapTo(1f-.3f*p) },
+        BackGesture(page=="settings" && free && leaves.current==null && (settingsPage.isEmpty() || pane),{ p,_ -> scene.settings.snapTo(1f-.3f*p) },
             { scene.settings.animateTo(1f,look.of(Springs.grow)) }) { settingsPage=""; vm.navigate(settingsBack) }
-        BackGesture(page=="settings" && free && settingsPage.isNotEmpty() && !pane,{ p,_ -> scene.sub.snapTo(1f-.5f*p) },
+        BackGesture(page=="settings" && free && leaves.current==null && settingsPage.isNotEmpty() && !pane,{ p,_ -> scene.sub.snapTo(1f-.5f*p) },
             { scene.sub.animateTo(1f,look.of(slideIn)) }) { settingsPage="" }
         BackGesture(writing && free && !scribe.recording,{ p,_ -> keyboard?.hide(); scene.open.snapTo(1f-.78f*p) },{ scene.open.animateTo(1f,look.of(Springs.action)) }) { leave() }
         BackGesture(writing && free && scribe.recording,{ p,_ -> scene.record.snapTo(1f-.8f*p) },{ scene.record.animateTo(1f,look.of(Springs.record)) }) { scribe.keep() }

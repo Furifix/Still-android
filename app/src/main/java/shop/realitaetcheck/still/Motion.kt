@@ -108,16 +108,21 @@ internal fun Modifier.at(rect: ()->Rect)=layout { measurable,constraints ->
     layout(constraints.maxWidth,constraints.maxHeight) { placed.place(r.left.roundToInt(),r.top.roundToInt()) }
 }
 
+/** How far a page follows sideways. What is drawn moves by 70 percent of it, so it stays inside every margin of 20 dp. */
+internal const val swing=28f
+/** Gives way under the finger, less and less, and never beyond [swing]. */
+internal fun stretched(dx: Float,density: Float): Float { val most=swing*density; return sign(dx)*most*(1f-1f/(abs(dx)*.55f/most+1f)) }
+
 /** Turning to a neighbour: the old one leaves in the direction of the finger, then the next one comes in from the other side. */
 @Stable internal class Sideways {
     val x=Animatable(0f)
     val fade=Animatable(1f)
     suspend fun turn(direction: Int,density: Float,look: Look,change: ()->Unit) = coroutineScope {
         val out=tween<Float>(if(look.calm) 120 else 240,easing=FastOutSlowInEasing)
-        if(!look.calm) launch { x.animateTo(x.value-direction*40*density,out) }
+        if(!look.calm) launch { x.animateTo(-direction*swing*density,out) }
         fade.animateTo(0f,out)
         change()
-        x.snapTo(if(look.calm) 0f else direction*40*density)
+        x.snapTo(if(look.calm) 0f else direction*swing*density)
         // The next one is composed and measured before it shows, otherwise the first half of its way is lost.
         repeat(2) { withFrameNanos {} }
         launch { fade.animateTo(1f,tween(if(look.calm) 160 else 460,easing=LinearOutSlowInEasing)) }
@@ -126,7 +131,7 @@ internal fun Modifier.at(rect: ()->Rect)=layout { measurable,constraints ->
 }
 internal fun Modifier.shifted(side: Sideways)=graphicsLayer {
     translationX=side.x.value*.7f
-    alpha=(1f-abs(side.x.value)/(220*density)).coerceIn(0f,1f)*side.fade.value
+    alpha=(1f-abs(side.x.value)/(64*density)).coerceIn(0f,1f)*side.fade.value
 }
 /** Sideways only, starting at least 32 dp from the edges: the edges belong to Android's back gesture. */
 internal fun Modifier.sideways(side: Sideways,enabled: Boolean=true,turn: (Int)->Unit): Modifier = composed {
@@ -148,7 +153,7 @@ internal fun Modifier.sideways(side: Sideways,enabled: Boolean=true,turn: (Int)-
                 dx+=it.positionChange().x; speed.addPosition(it.uptimeMillis,it.position); it.consume()
                 val past=abs(dx)>72.dp.toPx()
                 if(past!=told) { told=past; if(past) feel.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate) }
-                scope.launch { side.x.snapTo(dx) }
+                scope.launch { side.x.snapTo(stretched(dx,density)) }
             }
             val v=speed.calculateVelocity().x
             val far=abs(dx)>72.dp.toPx() || abs(dx)>24.dp.toPx() && abs(v)>500.dp.toPx() && sign(v)==sign(dx)
@@ -254,18 +259,32 @@ internal val slideIn=tween<Float>(300,easing=easeOut)
 
 /** [from] is where it starts, [home] the icon it goes back to. */
 internal class SheetSpec(val title: String,val dirty: ()->Boolean,val from: Rect?,val home: Rect?,val follows: Boolean,val content: @Composable ColumnScope.(()->Unit)->Unit)
-@Stable internal class Sheets(private val origin: Origin) {
+/** With [pages] the same contents stand on a page of their own instead of a floating sheet, as in the settings. */
+@Stable internal class Sheets(private val origin: Origin,private val pages: Boolean=false) {
+    /** Something typed is not saved yet, and somebody wants to leave. */
+    var asking by mutableStateOf(false)
     var current by mutableStateOf<SheetSpec?>(null)
         private set
     /** Where the open sheet stands right now. The next one starts from there. */
     var standing=Rect.Zero
     fun show(title: String,dirty: ()->Boolean={ false },content: @Composable ColumnScope.(close: ()->Unit)->Unit) {
         val before=current; val touched=origin.take()
+        if(pages && before!=null && before.dirty()) { asking=true; return }
+        asking=false
         current=SheetSpec(title,dirty,if(before!=null && standing.width>0f) standing else touched,before?.home ?: touched,before!=null,content)
     }
-    fun gone(spec: SheetSpec) { if(current===spec) current=null }
+    fun gone(spec: SheetSpec) { if(current===spec) { current=null; asking=false } }
+    fun drop() { current=null; asking=false }
 }
 internal val LocalSheets = staticCompositionLocalOf<Sheets> { error("No sheets") }
+
+@Composable internal fun Unsaved(stay: ()->Unit,leave: ()->Unit) {
+    Body("Deine Eingabe ist noch nicht gesichert.",Modifier.padding(top=6.dp).semantics { liveRegion=LiveRegionMode.Assertive },color=Ink)
+    Row(horizontalArrangement=Arrangement.spacedBy(24.dp)) {
+        TextAction("Weiter bearbeiten",color=Accent,onClick=stay)
+        TextAction("Verwerfen",color=Fault,onClick=leave)
+    }
+}
 
 /** A black sheet that opens out of the icon it belongs to and hangs from there. Pull it down, tap outside or go back to close it. */
 @Composable internal fun SheetHost(sheets: Sheets,wide: Boolean) {
@@ -316,13 +335,7 @@ internal val LocalSheets = staticCompositionLocalOf<Sheets> { error("No sheets")
                         RoundButton("close","Schließen",null) { leave() }
                     }
                     Column(Modifier.weight(1f,false).verticalScroll(scroll).padding(start=24.dp,end=24.dp,top=6.dp,bottom=24.dp)) {
-                        if(asking) {
-                            Body("Deine Eingabe ist noch nicht gesichert.",Modifier.padding(top=6.dp).semantics { liveRegion=LiveRegionMode.Assertive },color=Ink)
-                            Row(horizontalArrangement=Arrangement.spacedBy(24.dp)) {
-                                TextAction("Weiter bearbeiten",color=Accent) { asking=false }
-                                TextAction("Verwerfen",color=Fault) { close() }
-                            }
-                        }
+                        if(asking) Unsaved({ asking=false },::close)
                         val content=spec.content
                         content(::close)
                     }

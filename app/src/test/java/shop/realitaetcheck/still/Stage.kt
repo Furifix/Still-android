@@ -140,9 +140,13 @@ internal class Stage(val rule: AndroidComposeTestRule<ActivityScenarioRule<Compo
     fun shot(name: String,clean: Boolean=false) {
         val window=rule.activity.window; val view=window.decorView
         val image=Bitmap.createBitmap(view.width,view.height,Bitmap.Config.ARGB_8888)
+        // No frame is drawn while the clock runs here. The first copy draws what has piled up, the second one is what a phone shows.
         var result=-1
-        android.view.PixelCopy.request(window,image,{ result=it },android.os.Handler(android.os.Looper.getMainLooper()))
-        repeat(20) { if(result<0) { ShadowLooper.idleMainLooper(); Thread.sleep(5) } }
+        repeat(2) {
+            result=-1
+            android.view.PixelCopy.request(window,image,{ result=it },android.os.Handler(android.os.Looper.getMainLooper()))
+            repeat(20) { if(result<0) { ShadowLooper.idleMainLooper(); Thread.sleep(5) } }
+        }
         check(result==android.view.PixelCopy.SUCCESS) { "no picture: $result" }
         if(!clean) paintBars(image)
         val dir=File(System.getProperty("still.shots") ?: "build/shots").apply { mkdirs() }

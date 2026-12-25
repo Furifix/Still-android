@@ -62,3 +62,11 @@ Offen ohne Gerät: Bildrate und Akku, Mikrofon und Spracherkennung auf echter Ha
 ![Handy](screenshots/handy.webp)
 
 ![Tablet](screenshots/tablet.webp)
+
+## Update 2.1.1
+
+- Der Wischweg einer Frage ist begrenzt. Sie bleibt innerhalb ihres Lichts, auch wenn der Finger weiter geht.
+- Einträge und Rückblick zeigen auf dem Tablet ohne Einträge große Kalender und Wochenfenster statt einer Schreibkarte.
+- In den Einstellungen öffnet jede Zeile eine Seite von rechts. Auf dem Tablet rückt der Rest um eine Spalte nach links. Ungesicherte Eingaben werden vor dem Verlassen erfragt.
+- Neues App-Icon: zwei Anführungszeichen im Licht zweier Stimmungen auf Schwarz. Benachrichtigungen zeigen dieselbe Form einfarbig.
+- 69 Tests bestanden (vor dem Tausch der Icon-Dateien), danach App-Bau und Lint mit 0 Fehlern.

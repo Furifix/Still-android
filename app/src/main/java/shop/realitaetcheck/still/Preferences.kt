@@ -8,6 +8,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
 import androidx.compose.animation.*
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -25,6 +26,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.input.*
 import androidx.compose.ui.text.style.TextAlign
@@ -47,7 +49,7 @@ internal fun momentLine(plan: ReminderPlan): String {
     return "$days um ${together(on.map { it.time })}"
 }
 
-@Composable internal fun SettingsLayer(scene: Scene,frame: Frame,vm: JournalModel,options: Options,ambient: Labs,page: String,setPage: (String)->Unit,modifier: Modifier,close: ()->Unit) {
+@Composable internal fun SettingsLayer(scene: Scene,frame: Frame,vm: JournalModel,options: Options,ambient: Labs,leaves: Sheets,page: String,setPage: (String)->Unit,modifier: Modifier,close: ()->Unit) {
     val context=LocalContext.current
     val planFlow=remember(context) { context.settingsStore.data.map { ReminderPlan.read(it[Preference.reminders]) } }
     val plan by planFlow.collectAsStateWithLifecycle(ReminderPlan())
@@ -64,7 +66,6 @@ internal fun momentLine(plan: ReminderPlan): String {
         "privacy" to if(options.lock) "Gesperrt ${lockName(options.lockAfter)}" else "Ohne Sperre",
         "companion" to if(vm.ai.enabled) "${vm.ai.provider.label}, nach deiner Freigabe" else "Lokale Fragen, externe KI aus"
     )
-    val sheets=LocalSheets.current
     val index: @Composable (Modifier)->Unit={ m -> Scrolling(frame,m) {
         Title("Einstellungen",Modifier.padding(top=8.dp,bottom=14.dp))
         chapters.forEachIndexed { i,(id,name) ->
@@ -73,7 +74,7 @@ internal fun momentLine(plan: ReminderPlan): String {
                 Row(Modifier.clearAndSetSemantics {},horizontalArrangement=Arrangement.spacedBy(6.dp)) { listOf("Ruhig","Leicht","Wach").forEachIndexed { k,m -> MoodDot(personal.colorOf(m) ?: 2,.3f+.09f*k,22.dp) } }
             })) { setPage(id) }
         }
-        TextAction("Still ${BuildConfig.VERSION_NAME}, Lizenzen",Modifier.padding(top=26.dp),color=Muted) { sheets.show("Lizenzen") { Licences() } }
+        TextAction("Still ${BuildConfig.VERSION_NAME}, Lizenzen",Modifier.padding(top=26.dp),color=Muted) { setPage("licences") }
     } }
     val look=LocalLook.current
     val detail: @Composable (String,Modifier)->Unit={ id,m -> Scrolling(frame,m) { key(id) { when(id) {
@@ -83,35 +84,67 @@ internal fun momentLine(plan: ReminderPlan): String {
         "earlier" -> Earlier(vm)
         "look" -> Appearance(vm,options,ambient,frame)
         "privacy" -> Privacy(vm,options)
+        "licences" -> { Title("Lizenzen",Modifier.padding(top=8.dp,bottom=10.dp)); Licences() }
         else -> Companion(vm)
     } } } }
+    // What a row opens is one more page from the right. Everything before it moves one place to the left.
+    val scope=rememberCoroutineScope()
+    val keyboard=LocalSoftwareKeyboardController.current
+    val deep=remember { Animatable(0f) }
+    val leaf=leaves.current
+    DisposableEffect(Unit) { onDispose { leaves.drop() } }
+    LaunchedEffect(leaf) { if(leaf!=null) deep.animateTo(1f,look.of(slideIn)) }
+    fun shut() { val spec=leaves.current ?: return; keyboard?.hide(); scope.launch { deep.animateTo(0f,look.of(slideIn)); leaves.gone(spec) } }
+    fun leave() { if(leaves.current?.dirty?.invoke()==true && !leaves.asking) { leaves.asking=true; scope.launch { deep.animateTo(1f,look.of(slideIn)) } } else shut() }
+    val third: @Composable (SheetSpec,Modifier)->Unit={ spec,m -> Scrolling(frame,m.semantics { paneTitle=spec.title }) { key(spec) {
+        Title(spec.title,Modifier.padding(top=8.dp,bottom=14.dp))
+        if(leaves.asking) Unsaved({ leaves.asking=false },::shut)
+        val content=spec.content
+        content(::shut)
+    } } }
     // Titles and rows pass under the button, and the glass shows them.
-    val under=rememberBackdrop(); val over=rememberBackdrop()
-    Box(modifier.fillMaxSize().grown({ scene.settings.value },{ scene.settingsFrom },0.dp)) {
+    val under=rememberBackdrop(); val over=rememberBackdrop(); val above=rememberBackdrop()
+    CompositionLocalProvider(LocalSheets provides leaves,LocalBeside provides pane) { Box(modifier.fillMaxSize().grown({ scene.settings.value },{ scene.settingsFrom },0.dp)) {
         val head=Modifier.padding(top=frame.top+(if(frame.low) 2.dp else 8.dp),start=(if(frame.wide) frame.left else 0.dp)+frame.margin-2.dp)
         if(pane) {
-            Box(Modifier.fillMaxSize().seenThrough(under)) {
+            BoxWithConstraints(Modifier.fillMaxSize().seenThrough(under)) {
                 PageLight(230.dp)
-                Row(Modifier.fillMaxSize().padding(start=frame.left+12.dp,end=frame.right+12.dp)) {
-                    index(Modifier.width(400.dp)); Spacer(Modifier.width(24.dp))
-                    androidx.compose.animation.AnimatedContent(last,Modifier.weight(1f).fillMaxHeight().clipToBounds(),transitionSpec={
-                        (if(look.calm) fadeIn(tween(160)) else slideInHorizontally(tween(300,easing=easeOut)) { it }) togetherWith (if(look.calm) fadeOut(tween(160)) else slideOutHorizontally(tween(300,easing=easeOut)) { -it/5 }+fadeOut(tween(110)))
-                    },label="chapter") { id -> detail(id,Modifier.fillMaxSize().padding(end=24.dp)) }
+                val gap=24.dp
+                val column=(maxWidth-frame.left-frame.right-24.dp-gap)/2
+                // Three columns of one width, of which two are seen. Nothing has to be set anew while they move.
+                fun Modifier.place(i: Int)=offset(x=frame.left+12.dp).width(column).fillMaxHeight().graphicsLayer {
+                    val v=deep.value.coerceIn(0f,1f)
+                    if(look.calm) { translationX=(i-(if(v>.5f) 1 else 0))*(column+gap).toPx(); alpha=abs(2*v-1) }
+                    else { translationX=(i-v)*(column+gap).toPx(); alpha=if(i==0) 1f-v else if(i==2) smooth(0f,.5f,v) else 1f }
                 }
+                val slide: AnimatedContentTransitionScope<*>.()->ContentTransform={
+                    (if(look.calm) fadeIn(tween(160)) else slideInHorizontally(tween(300,easing=easeOut)) { it }) togetherWith (if(look.calm) fadeOut(tween(160)) else slideOutHorizontally(tween(300,easing=easeOut)) { -it/5 }+fadeOut(tween(110)))
+                }
+                Box(Modifier.place(0).then(if(leaf!=null) Modifier.clearAndSetSemantics {} else Modifier)) { index(Modifier.fillMaxSize()) }
+                AnimatedContent(last,Modifier.place(1).clipToBounds(),transitionSpec=slide,label="chapter") { id -> detail(id,Modifier.fillMaxSize()) }
+                if(leaf!=null) AnimatedContent(leaf,Modifier.place(2).clipToBounds(),transitionSpec=slide,label="leaf") { spec -> third(spec,Modifier.fillMaxSize()) }
             }
-            RoundButton("back","Zurück",under,head,onClick=close)
+            RoundButton("back",if(leaf!=null) "Zurück zu den Einstellungen" else "Zurück",under,head) { if(leaf!=null) leave() else close() }
         } else {
             Box(if(page.isEmpty()) Modifier else Modifier.clearAndSetSemantics {}) {
                 Box(Modifier.fillMaxSize().seenThrough(under)) { PageLight(210.dp); index(Modifier.fillMaxSize()) }
                 RoundButton("back","Zurück",under,head,onClick=close)
             }
-            if(whileVisible { scene.sub.value }) Box(Modifier.fillMaxSize().laid { scene.sub.value }.then(if(page.isEmpty()) Modifier.clearAndSetSemantics {} else Modifier)) {
+            if(whileVisible { scene.sub.value }) Box(Modifier.fillMaxSize().laid { scene.sub.value }.then(if(page.isEmpty() || leaf!=null) Modifier.clearAndSetSemantics {} else Modifier)) {
                 Box(Modifier.fillMaxSize().seenThrough(over)) { PageLight(210.dp); detail(last,Modifier.fillMaxSize()) }
                 RoundButton("back","Zurück zu den Einstellungen",over,head) { setPage("") }
             }
+            if(leaf!=null) Box(Modifier.fillMaxSize().laid { deep.value }) {
+                Box(Modifier.fillMaxSize().seenThrough(above)) { PageLight(210.dp); third(leaf,Modifier.fillMaxSize()) }
+                RoundButton("back","Zurück zu ${chapters.firstOrNull { it.first==last }?.second ?: "den Einstellungen"}",above,head) { leave() }
+            }
         }
-    }
+        BackGesture(leaf!=null,{ p,_ -> deep.snapTo(1f-.5f*p) },{ deep.animateTo(1f,look.of(slideIn)) }) { leave() }
+    } }
 }
+private val LocalBeside=staticCompositionLocalOf { false }
+/** Beside its open page a row shows that it is the one. */
+@Composable private fun opened(title: String): Color=if(LocalBeside.current && LocalSheets.current.current?.title==title) Accent else Ink
 @Composable private fun Scrolling(frame: Frame,modifier: Modifier,content: @Composable ColumnScope.()->Unit) {
     Box(modifier.fillMaxHeight(),contentAlignment=Alignment.TopCenter) {
         Column(Modifier.fillMaxSize().imePadding().faded(frame.top+58.dp,20.dp).verticalScroll(rememberScrollState()),horizontalAlignment=Alignment.CenterHorizontally) {
@@ -164,7 +197,7 @@ internal fun momentLine(plan: ReminderPlan): String {
     Intro("Deine Stimmungen","Sie färben dein Licht und deinen Kalender. Du kannst Namen und Farbe ändern.")
     moods.forEachIndexed { i,mood ->
         val palette=p.colorOf(mood) ?: 6
-        RowLink(p.nameOf(mood),palettes[palette].name,line=i>0,leading={ MoodDot(palette,.3f+.09f*i,42.dp) }) {
+        RowLink(p.nameOf(mood),palettes[palette].name,line=i>0,color=opened(mood),leading={ MoodDot(palette,.3f+.09f*i,42.dp) }) {
             sheets.show(mood) { close ->
                 val now=vm.personal
                 Field(now.names[mood] ?: mood,{ value -> vm.change { it.copy(names=if(value==mood) it.names-mood else it.names+(mood to value.take(24))) } },"Name",help="Still nennt diese Stimmung überall so")
@@ -344,11 +377,11 @@ private class Transfer { var secret=CharArray(0); var working by mutableStateOf(
     }
     Section("Mitnehmen")
     val ready=!transfer.working && vm.storageReady
-    RowLink("Als JSON exportieren","Vollständig und lesbar",enabled=ready) { begin("json") }
-    RowLink("Als Markdown exportieren","Ein Text für jeden Editor",line=true,enabled=ready) { begin("markdown") }
+    RowLink("Als JSON exportieren","Vollständig und lesbar",color=opened("Als JSON exportieren"),enabled=ready) { begin("json") }
+    RowLink("Als Markdown exportieren","Ein Text für jeden Editor",color=opened("Als Markdown exportieren"),line=true,enabled=ready) { begin("markdown") }
     Section("Sichern")
-    RowLink("Verschlüsselte Sicherung","Mit deinem Passwort geschützt",enabled=ready) { begin("backup") }
-    RowLink("Sicherung wiederherstellen","Ergänzt dein Journal",line=true,enabled=ready) { begin("restore") }
+    RowLink("Verschlüsselte Sicherung","Mit deinem Passwort geschützt",color=opened("Verschlüsselte Sicherung"),enabled=ready) { begin("backup") }
+    RowLink("Sicherung wiederherstellen","Ergänzt dein Journal",color=opened("Sicherung wiederherstellen"),line=true,enabled=ready) { begin("restore") }
     if(transfer.working) Body("Datei wird verarbeitet",Modifier.padding(top=12.dp).semantics { liveRegion=LiveRegionMode.Polite },color=Accent)
 }
 @Composable private fun ColumnScope.TransferSheet(kind: String,go: (CharArray)->Unit) {
@@ -378,7 +411,7 @@ private class Transfer { var secret=CharArray(0); var working by mutableStateOf(
     SwitchRow("Externe KI verwenden",value.enabled) { on -> value=value.copy(enabled=on); if(!on) vm.saveProvider(saved.copy(enabled=false)) }
     if(!value.enabled) return
     FineLine()
-    RowLink("Anbieter",value.provider.label) { sheets.show("Anbieter") { close -> Provider.entries.forEachIndexed { i,p ->
+    RowLink("Anbieter",value.provider.label,color=opened("Anbieter")) { sheets.show("Anbieter") { close -> Provider.entries.forEachIndexed { i,p ->
         RowLink(p.label,line=i>0,chosen=p==value.provider) {
             if(p!=value.provider) { value=ProviderSettings(provider=p,enabled=value.enabled,url=when(p) { Provider.NVIDIA -> "https://integrate.api.nvidia.com/v1"; Provider.GEMINI -> "https://generativelanguage.googleapis.com/v1beta"; else -> "" }) }
             close()

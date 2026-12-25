@@ -30,7 +30,7 @@ class EdgeShots {
     @Before fun keys() { MemoryKeys.install(); Sample.plant() }
     private val s by lazy { Stage(rule) }
     @Test @Config(qualifiers="w390dp-h844dp-xhdpi") fun first() { Sample.plant(entries=emptyList()); s.start().shot("empty-today"); s.tap("Einträge"); s.shot("empty-journal"); s.tap("Rückblick"); s.shot("empty-week") }
-    @Test @Config(qualifiers="w1280dp-h800dp-land-mdpi") fun firstOnATablet() { Sample.plant(entries=emptyList()); s.start().shot("tabletempty-today"); s.tap("Einträge"); s.shot("tabletempty-journal"); s.tap("Rückblick"); s.shot("tabletempty-week") }
+    @Test @Config(qualifiers="w1280dp-h800dp-land-mdpi") fun firstOnATablet() { Sample.plant(entries=emptyList()); s.start().shot("tabletempty-today"); s.tap("Einträge"); s.shot("tabletempty-journal"); s.tap("Rückblick"); s.shot("tabletempty-week"); s.tap("Monat"); s.shot("tabletempty-month"); s.tap("Tag"); s.shot("tabletempty-day"); Assert.assertFalse(s.says("Jetzt schreiben")) }
     @Test @Config(qualifiers="w800dp-h1280dp-port-mdpi") fun firstOnATallTablet() { Sample.plant(entries=emptyList()); s.start().shot("tallempty-today"); s.tap("Einträge"); s.shot("tallempty-journal"); s.tap("Rückblick"); s.shot("tallempty-week") }
     /** Nobody has to choose: the words set the mood, and the circle in the entry changes it. */
     @Test @Config(qualifiers="w390dp-h844dp-xhdpi") fun theWordsSetTheMood() {
@@ -63,7 +63,24 @@ class MoreShots {
     }
     @Test fun licences() { s.start(); s.tap("Einstellungen",1200); s.tap("Still ${BuildConfig.VERSION_NAME}, Lizenzen"); s.shot("phone-licences") }
     @Test @Config(qualifiers="w1280dp-h800dp-land-mdpi") fun tabletPages() {
-        s.start(); s.tap("Einstellungen",1200); s.tap("Darstellung",900); s.shot("tablet-set-look"); s.tap("Deine Stimmungen",900); s.shot("tablet-set-moods"); s.tap("Leicht"); s.shot("tablet-set-mood")
+        s.start(); s.tap("Einstellungen",1200); s.tap("Darstellung",900); s.shot("tablet-set-look"); s.tap("Deine Stimmungen",900); s.shot("tablet-set-moods"); film("tabdeep",40,100,180,320) { s.tap("Leicht",0) }; s.shot("tablet-set-mood"); s.tap("Schwer"); s.shot("tablet-set-mood2")
+        s.back(); Assert.assertFalse(s.says("Fertig")); Assert.assertTrue(s.says("Schreibbegleitung")); s.shot("tablet-set-back"); s.back(); Assert.assertTrue(s.says("Sprechen"))
+    }
+    private fun film(name: String,vararg at: Int,act: ()->Unit) { act(); var now=0; at.forEachIndexed { i,t -> s.run((t-now).toLong()); now=t; s.shot("way-$name-$i") } }
+    @Test fun aSettingOpensAsAPage() {
+        s.start(); s.tap("Einstellungen",1200); s.tap("Deine Stimmungen",900); film("deep",60,140,320) { s.tap("Leicht",0) }; s.run(600); s.shot("phone-set-mood")
+        s.back(); Assert.assertFalse(s.says("Fertig")); s.shot("phone-set-moods-back"); s.back()
+        s.tap("Deine Fragen",900); s.tap("Frage schreiben",900); s.write("Was war heute leicht?"); s.back(); Assert.assertTrue(s.says("Verwerfen")); s.shot("phone-set-unsaved")
+        s.tap("Verwerfen",900); Assert.assertFalse(s.says("Verwerfen")); Assert.assertTrue(s.says("Frage schreiben"))
+    }
+    /** However far the finger goes, the question stays inside its light. */
+    @Test @Config(qualifiers="w1280dp-h800dp-land-mdpi") fun theQuestionStaysInside() {
+        s.start(); val at=rule.onAllNodes(hasText("Freitag, 25. Dezember")).fetchSemanticsNodes().first().boundsInRoot
+        for((i,way) in listOf(-500f,500f).withIndex()) {
+            rule.onAllNodes(isRoot()).onFirst().performTouchInput { down(androidx.compose.ui.geometry.Offset(640f,at.bottom+30f)); repeat(20) { moveBy(androidx.compose.ui.geometry.Offset(way/20,0f)) } }
+            s.run(100); s.shot("swipe-$i"); rule.onAllNodes(isRoot()).onFirst().performTouchInput { cancel() }; s.run(900)
+        }
+        listOf(1f,50f,500f,5000f).forEach { Assert.assertTrue(stretched(it,1f)<swing); Assert.assertEquals(-stretched(it,1f),stretched(-it,1f),0f) }
     }
     /** The gesture goes back in small steps, so the pictures show the way and not only its ends. */
     @Test fun wayBack() {
