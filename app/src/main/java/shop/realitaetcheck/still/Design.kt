@@ -167,6 +167,7 @@ private fun pill(x: Float,y: Float,w: Float,h: Float,r: Float)=
 private val outlines = mapOf(
     "settings" to "M4 7h9M17 7h3M4 17h3M11 17h9 ${ring(15f,7f,2.2f)} ${ring(9f,17f,2.2f)}",
     "pen" to "M15.6 4.6a2 2 0 0 1 2.9 0l.9.9a2 2 0 0 1 0 2.9L9 18.8 4.5 19.5 5.2 15z",
+    "export" to "M12 15V4M7.5 8.5 12 4l4.5 4.5M5 14.5V18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3.5",
     "mic" to "${pill(9f,3f,6f,11f,3f)} M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21",
     "back" to "M19 12H5M11 6l-6 6 6 6","check" to "M5 12.5l4.5 4.5L19 7.5","search" to "${ring(11f,11f,6.5f)} M16 16l4 4",
     "bookmark" to "M7 4h10v16l-5-3.6L7 20z","chevron" to "M9.5 6l6 6-6 6","previous" to "M14.5 6l-6 6 6 6","down" to "M6 9.5l6 6 6-6","up" to "M6 14.5l6-6 6 6",

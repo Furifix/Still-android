@@ -87,7 +87,7 @@ private tailrec fun Context.activity(): Activity?=when(this) { is Activity -> th
 }
 @Composable internal fun ColumnScope.ProPage(vm: JournalModel,options: Options) {
     Title(tr("Still Pro"),Modifier.padding(top=8.dp,bottom=10.dp))
-    Body(tr("Schreiben, Sprechen, alle Fragen, Kalender, Sperre und Sicherung sind frei und bleiben es. Pro ist für alle, die weiter gehen wollen."),Modifier.padding(bottom=12.dp))
+    Body(tr("Schreiben, Sprechen, alle Fragen, Kalender, Sperre und Export sind frei und bleiben es. Pro ist für alle, die weiter gehen wollen."),Modifier.padding(bottom=12.dp))
     Gains()
     if(options.paywall) Buy(vm,options)
     Section(tr("Zum Testen"))

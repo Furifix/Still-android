@@ -16,8 +16,8 @@ internal class SpeechInput(private val context: Context) {
     private var recognizer: SpeechRecognizer? = null
     private var hearing: Hearing? = null
     private val main=Handler(Looper.getMainLooper())
-    /** Still understands German itself, once its ear is loaded. Every other language is the phone's. */
-    val fits get()=Voice.supported() && Tongue.code=="de"
+    /** Whether this device is strong enough for Still's own ear. Then it understands every language of the app. */
+    val fits=Voice.supported(context)
     val own get()=fits && VoiceModel.ready
     init { VoiceModel.look(context) }
     var active by mutableStateOf(false)
@@ -36,7 +36,7 @@ internal class SpeechInput(private val context: Context) {
         if (active || finishing) return
         if (own) { listen(commit,report); return }
         if (!available || !onDevice && !allowRemote) {
-            report(tr("Auf diesem Gerät ist kein lokaler Sprachdienst verfügbar.")); return
+            report(tr("Dein Handy bietet gerade keine Spracheingabe an.")); return
         }
         try {
             val engine = if (Build.VERSION.SDK_INT >= 31 && onDevice && !allowRemote) SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
@@ -66,7 +66,7 @@ internal class SpeechInput(private val context: Context) {
                     val message = when(error) {
                         SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> tr("Mikrofonzugriff wurde verweigert.")
                         SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED, SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ->
-                            tr("Deine Sprache ist beim gewählten Sprachdienst nicht verfügbar.")
+                            tr("Die Spracheingabe deines Handys kennt diese Sprache nicht.")
                         SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT ->
                             if(text.isBlank()) tr("Es wurde keine Sprache erkannt.") else null
                         else -> tr("Die Spracherkennung wurde unterbrochen.")

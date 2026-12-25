@@ -82,12 +82,19 @@ class ModelFetchTest {
     private val good=ByteArray(200_000) { (it%251).toByte() }
     private fun dir(): File=Files.createTempDirectory("voice").toFile()
     @Test fun onlyWholePartsStay() = runBlocking {
-        val d=dir(); VoiceModel.fetch(d,listOf(VoiceModel.Part("a",good.size.toLong(),sum(good)))) { good.inputStream() }
+        val d=dir(); VoiceModel.fetch(d,listOf(VoiceModel.Part("a",good.size.toLong(),sum(good)))) { _,_ -> good.inputStream() }
         assertArrayEquals(good,File(d,"a").readBytes()); assertFalse(File(d,"a.part").exists())
-        VoiceModel.fetch(d,listOf(VoiceModel.Part("a",good.size.toLong(),sum(good)))) { error("must not load again") }
+        VoiceModel.fetch(d,listOf(VoiceModel.Part("a",good.size.toLong(),sum(good)))) { _,_ -> error("must not load again") }
+    }
+    @Test fun aBrokenLineGoesOnWhereItStopped() = runBlocking {
+        val d=dir(); val part=listOf(VoiceModel.Part("a",good.size.toLong(),sum(good))); val asked=ArrayList<Long>()
+        try { VoiceModel.fetch(d,part) { _,from -> asked+=from; good.copyOf(70_000).inputStream() }; fail() } catch(_: IllegalStateException) { }
+        assertFalse(File(d,"a").exists())
+        VoiceModel.fetch(d,part) { _,from -> asked+=from; good.copyOfRange(from.toInt(),good.size).inputStream() }
+        assertEquals(listOf(0L,70_000L),asked); assertArrayEquals(good,File(d,"a").readBytes())
     }
     @Test fun aForeignFileIsThrownAway() {
-        val d=dir(); assertThrows(IllegalStateException::class.java) { runBlocking { VoiceModel.fetch(d,listOf(VoiceModel.Part("a",good.size.toLong(),sum(good)))) { ByteArray(good.size).inputStream() } } }
+        val d=dir(); assertThrows(IllegalStateException::class.java) { runBlocking { VoiceModel.fetch(d,listOf(VoiceModel.Part("a",good.size.toLong(),sum(good)))) { _,_ -> ByteArray(good.size).inputStream() } } }
         assertFalse(File(d,"a").exists()); assertFalse(File(d,"a.part").exists())
     }
 }

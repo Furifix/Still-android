@@ -52,6 +52,10 @@ class EarTest {
         Hearing({ throw UnsatisfiedLinkError("no engine") },mic,{},{},{ _,f -> fault=f; end.countDown() }).start(); wait(end); Thread.sleep(100)
         assertTrue(fault is UnsatisfiedLinkError); assertTrue(mic.closed)
     }
+    @Test fun aPauseClosesTheSentence() {
+        assertEquals("Ich war müde. Dann kam Post",StillEar.joined("Ich war müde","Dann kam  Post"))
+        assertEquals("Ich war müde und still",StillEar.joined("Ich war müde "," und still")); assertEquals("Ja. Nein",StillEar.joined("Ja.","Nein")); assertEquals("Ja",StillEar.joined("","Ja")); assertEquals("Ja",StillEar.joined("Ja"," "))
+    }
     @Test fun loudnessRunsFromSilenceToAVoice() {
         fun tone(a: Float)=loudness(FloatArray(1600) { a*sin(it*.3f) })
         assertEquals(0f,loudness(FloatArray(1600)),0f); assertEquals(0f,loudness(FloatArray(0)),0f)

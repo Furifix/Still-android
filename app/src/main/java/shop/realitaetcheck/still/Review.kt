@@ -59,7 +59,7 @@ internal fun moodSentence(notes: List<Note>,period: String,personal: Personal): 
     moodSentence(included,period,personal).takeIf(String::isNotBlank)?.let { Text(it,Modifier.padding(top=18.dp,bottom=10.dp),color=Ink,style=Type.text()) }
     tags.forEach { (tag,n) -> RowLink(tag,onDays(n),line=true) { find(tag) } }
     if(result.isNotBlank()) {
-        Text(tr("Von deiner Schreibbegleitung"),Modifier.padding(top=22.dp,bottom=6.dp).semantics { heading() },color=Muted,style=Type.note(620))
+        Text(tr("Von der KI geschrieben"),Modifier.padding(top=22.dp,bottom=6.dp).semantics { heading() },color=Muted,style=Type.note(620))
         Text(result,color=Ink,style=Type.text())
     }
     if(vm.waiting) Waiting { vm.stopAi() }

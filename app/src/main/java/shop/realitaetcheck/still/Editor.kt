@@ -110,7 +110,7 @@ internal fun Modifier.faded(top: Dp,bottom: Dp)=graphicsLayer { compositingStrat
                     if(!focus || recording) Text(if(note.dream) nightOf(note) else LocalDate.parse(note.day).titleDe("EEEE, d. MMMM"),color=Ink,style=Type.note(550),textAlign=TextAlign.Center,maxLines=1)
                     val state=when {
                         speech.finishing -> tr("Schreibt zu Ende")
-                        speech.active -> if(scribe.remote) tr("Hört zu, über deinen Sprachdienst") else tr("Hört zu, nur auf dem Gerät")
+                        speech.active -> if(scribe.remote) tr("Hört zu, über dein Handy") else tr("Hört zu, nur auf dem Gerät")
                         vm.busy -> tr("Sichert")
                         note.hasContent -> tr("Gesichert")
                         note.dream -> tr("Nur für dich")
@@ -322,7 +322,7 @@ internal fun Sheets.consent(settings: ProviderSettings,length: Int,send: ()->Uni
     Text(tr("Er geht an %s.",listOf(settings.provider.label,host).filter(String::isNotBlank).joinToString(", ")),Modifier.padding(top=10.dp),color=Ink,style=Type.note(550))
     TextAction(tr("Was heißt das für meine Daten?"),icon="shield",color=Accent,trailing=if(more) null else "down") { more=!more }
     if(more) Column(Modifier.padding(bottom=6.dp),verticalArrangement=Arrangement.spacedBy(9.dp)) {
-        Body(tr("Übertragen wird verschlüsselt über HTTPS. Der Anbieter selbst kann den Text aber lesen, sonst könnte er nicht antworten."))
+        Body(tr("Unterwegs ist der Text verschlüsselt. Der Anbieter selbst kann ihn aber lesen, sonst könnte er nicht antworten."))
         Body(tr("Mitgeschickt werden nur Text und Datum. Dein Name, deine Stimmung und deine Schlagwörter bleiben hier."))
         Body(tr("Ob der Anbieter Texte speichert oder auswertet, steht in seinen Bedingungen. Still kann das nicht prüfen."))
     }

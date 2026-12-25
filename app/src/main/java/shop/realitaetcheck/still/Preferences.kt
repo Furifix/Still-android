@@ -40,10 +40,10 @@ import java.time.LocalTime
 import kotlin.math.*
 
 private val groups = listOf(
-    "Schreiben" to listOf("questions" to "Deine Fragen","moods" to "Deine Stimmungen","voice" to "Spracheingabe","earlier" to "Früher an diesem Tag"),
-    "App" to listOf("moment" to "Benachrichtigungen","look" to "Darstellung und Sprache"),
-    "Sicherheit" to listOf("privacy" to "Privatsphäre und Sicherung","account" to "Konto und Sync"),
-    "Mehr aus Still" to listOf("pro" to "Still Pro","companion" to "Schreibbegleitung"))
+    "Du" to listOf("name" to "Dein Name","questions" to "Deine Fragen","moods" to "Deine Stimmungen"),
+    "Schreiben" to listOf("voice" to "Spracheingabe","earlier" to "Früher an diesem Tag"),
+    "App" to listOf("moment" to "Benachrichtigungen","look" to "Darstellung und Sprache","privacy" to "Privatsphäre und Daten"),
+    "Mehr aus Still" to listOf("pro" to "Still Pro","companion" to "KI-Nachfragen"))
 private val chapters = groups.flatMap { it.second }
 private fun lockName(minutes: Int)=when(minutes) { 0 -> tr("sofort"); 1 -> tr("nach 1 Minute"); else -> tr("nach %s Minuten",minutes) }
 internal fun momentLine(plan: ReminderPlan): String {
@@ -62,30 +62,31 @@ internal fun momentLine(plan: ReminderPlan): String {
     if(page.isNotEmpty() && page!=last) last=page
     val personal=vm.personal
     val subs=mapOf(
+        "name" to personal.called.trim().ifEmpty { tr("Noch keiner") },
         "questions" to (themes.keys.filter { it in personal.themes }.let { on -> if(on.size>3) listOf(tr("%s Themen",on.size)) else on.map { tr(it) } }+(if(personal.own.isEmpty()) emptyList() else listOf(if(personal.own.size==1) tr("eine eigene") else tr("%s eigene",number(personal.own.size))))).let { if(it.isEmpty()) tr("%s Fragen von Still",questions.size) else together(it) },
         "moods" to if(personal.recognise) tr("Automatisch erkannt") else tr("Von dir gewählt"),
         "moment" to momentLine(plan),
-        "voice" to (if(Voice.supported() && Tongue.code=="de") (if(VoiceModel.ready) tr("Deutsch, nur auf dem Gerät") else tr("Sprachmodell noch nicht geladen")) else tr("Über den Sprachdienst des Handys")),
-        "account" to tr("Noch nicht verfügbar"),
+        "voice" to (if(VoiceModel.ready) tr("Nur auf diesem Gerät") else tr("Über dein Handy")),
         "pro" to (if(options.bought) tr("Freigeschaltet") else if(options.paywall) tr("Persönliche Nachfragen und mehr") else tr("Zum Testen ist alles offen")),
         "earlier" to if(!personal.earlier) tr("Aus") else if(personal.spared.isEmpty()) tr("Zeigt alte Einträge") else tr("Zeigt alte Einträge, außer %s",together(moods.filter { it in personal.spared }.map { personal.nameOf(it).lowercase(Tongue.locale) })),
         "look" to listOf(tr("Wie das Handy"),tr("Hell"),tr("Dunkel"))[options.theme]+", "+languages[Tongue.code].orEmpty(),
         "privacy" to if(options.lock) tr("Verschlüsselt, gesperrt %s",lockName(options.lockAfter)) else tr("Verschlüsselt, ohne Sperre"),
-        "companion" to if(vm.ai.enabled) tr("%s, nach deiner Freigabe",vm.ai.provider.label) else tr("Lokale Fragen, externe KI aus")
+        "companion" to if(vm.ai.enabled) tr("Über %s, nur wenn du es willst",tr(vm.ai.provider.label)) else tr("Aus")
     )
     val index: @Composable (Modifier)->Unit={ m -> Scrolling(frame,m) {
         Title(tr("Einstellungen"),Modifier.padding(top=8.dp,bottom=14.dp))
-        groups.forEachIndexed { g,(group,inside) -> Section(tr(group),if(g==0) Modifier.offset(y=(-14).dp) else Modifier); inside.forEachIndexed { i,(id,name) ->
+        groups.forEachIndexed { g,(group,inside) -> Section(tr(group),top=if(g==0) 16.dp else 30.dp); inside.forEachIndexed { i,(id,name) ->
             RowLink(tr(name),subs.getValue(id),line=i!=0,color=if(pane && id==last) Accent else Ink,trailing=if(id!="moods") null else ({
                 Row(Modifier.clearAndSetSemantics {},horizontalArrangement=Arrangement.spacedBy(6.dp)) { moods.take(3).forEachIndexed { k,m -> MoodDot(personal.colorOf(m) ?: 2,.3f+.09f*k,22.dp) } }
             })) { setPage(id) }
         } }
         Spacer(Modifier.height(22.dp))
         TextAction(tr("Begrüßung noch einmal ansehen"),icon="turn",color=Muted) { vm.navigate("today"); vm.welcoming=true }
-        TextAction(tr("Still %s, Lizenzen",BuildConfig.VERSION_NAME),color=Muted) { setPage("licences") }
+        TextAction(tr("Über Still"),color=Muted) { setPage("licences") }
     } }
     val look=LocalLook.current
     val detail: @Composable (String,Modifier)->Unit={ id,m -> Scrolling(frame,m) { key(id) { when(id) {
+        "name" -> Called(vm) { if(!pane) setPage("") }
         "questions" -> Questions(vm,options)
         "moods" -> Moods(vm)
         "moment" -> Moment(vm,plan)
@@ -93,9 +94,8 @@ internal fun momentLine(plan: ReminderPlan): String {
         "look" -> Appearance(vm,options,ambient,frame)
         "privacy" -> Privacy(vm,options)
         "voice" -> VoicePage(vm)
-        "account" -> AccountPage()
         "pro" -> ProPage(vm,options)
-        "licences" -> { Title(tr("Lizenzen"),Modifier.padding(top=8.dp,bottom=10.dp)); Licences() }
+        "licences" -> About()
         else -> Companion(vm)
     } } } }
     // What a row opens is one more page from the right. Everything before it moves one place to the left.
@@ -167,8 +167,20 @@ private val LocalBeside=staticCompositionLocalOf { false }
         }
     }
 }
-@Composable internal fun Section(text: String,modifier: Modifier=Modifier) = Text(text,modifier.padding(top=30.dp,bottom=4.dp).semantics { heading() },color=Muted,style=Type.note(620))
+@Composable internal fun Section(text: String,modifier: Modifier=Modifier,top: Dp=30.dp) = Text(text,modifier.padding(top=top,bottom=4.dp).semantics { heading() },color=Muted,style=Type.note(620))
 @Composable private fun Intro(title: String,text: String) { Title(title,Modifier.padding(top=8.dp,bottom=10.dp)); Body(text,Modifier.padding(bottom=16.dp)) }
+
+// ---- Dein Name -----------------------------------------------------------------------------
+
+@Composable private fun Called(vm: JournalModel,close: ()->Unit) {
+    val keyboard=LocalSoftwareKeyboardController.current
+    val focus=androidx.compose.ui.platform.LocalFocusManager.current
+    fun done() { keyboard?.hide(); focus.clearFocus(); close() }
+    Intro(tr("Dein Name"),tr("So spricht Still dich auf Heute an. Ohne Namen grüßt es dich einfach so."))
+    Field(vm.personal.called,{ v -> vm.change { it.copy(called=v.take(40)) } },tr("Wie soll Still dich nennen?"),hint=tr("Hier tippen, wenn du magst"),help=tr("Bleibt auf diesem Gerät"),
+        keyboard=KeyboardOptions(capitalization=KeyboardCapitalization.Words,imeAction=ImeAction.Done),done=::done)
+    GlassAction(tr("Fertig"),Modifier.fillMaxWidth().padding(top=18.dp),tint=.2f,height=56.dp,onClick=::done)
+}
 
 // ---- Deine Fragen --------------------------------------------------------------------------
 
@@ -275,7 +287,7 @@ private val LocalBeside=staticCompositionLocalOf { false }
     Weekdays(plan.days) { apply(plan.copy(days=it)) }
     Spacer(Modifier.height(18.dp)); FineLine()
     SwitchRow(tr("Fertige Tage auslassen"),plan.skip,sub=tr("Keine Erinnerung, wenn du schon geschrieben hast")) { apply(plan.copy(skip=it)) }
-    Body(tr("Android kann Erinnerungen verzögern. Nach mehr als zwei Stunden entfällt die Erinnerung."),Modifier.padding(top=14.dp))
+    Body(tr("Manchmal meldet sich dein Handy etwas später. Ist es mehr als zwei Stunden zu spät, lässt Still die Erinnerung aus."),Modifier.padding(top=14.dp))
 }
 @Composable private fun TimeChoice(time: MutableState<LocalTime>) {
     val now=time.value
@@ -332,7 +344,7 @@ private val LocalBeside=staticCompositionLocalOf { false }
     Box(Modifier.fillMaxWidth().heightIn(min=166.dp)) {
         LightPatch(ambient,.81f,Modifier.matchParentSize(),32.dp,crop=false,center=false,quiet=.55f,into=back)
         Column(Modifier.padding(20.dp)) {
-            val part=remember { val h=Clock.now().hour; if(h in 5..9) tr("heute Morgen") else if(h in 10..16) "gerade" else if(h in 17..20) tr("heute Abend") else tr("heute Nacht") }
+            val part=remember { val h=Clock.now().hour; if(h in 5..9) tr("heute Morgen") else if(h in 10..16) tr("gerade") else if(h in 17..20) tr("heute Abend") else tr("heute Nacht") }
             Text(tr("So sieht Still %s aus.",part),Modifier.padding(bottom=28.dp),color=Ink,style=textStyle(look.body,(look.body*1.5f).roundToInt(),550))
             Row(Modifier.heightIn(min=46.dp).glass(back,23.dp,.45f).padding(horizontal=20.dp,vertical=10.dp).clearAndSetSemantics {},verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)) { Glyph("pen",size=18.dp); Text(tr("Schreiben"),color=Ink,style=Type.note(620)) }
         }
@@ -346,7 +358,10 @@ private val LocalBeside=staticCompositionLocalOf { false }
     }) { vm.option(Preference.palette,it); vm.option(Preference.automatic,false) }
     Text(if(options.automatic) tr("Automatisch, nach Tageszeit und Stimmung") else tr("%s, bis ein Eintrag seine Stimmung hat",tr(palettes[options.palette.coerceIn(palettes.indices)].name)),Modifier.padding(top=8.dp,bottom=22.dp),color=Ink,style=Type.note(550))
     StillSlider(tr("Textgröße"),options.body/5f,5,tr(bodyNames[options.body]),.375f,ambient) { vm.option(Preference.body,(it*5).roundToInt()) }
-    Spacer(Modifier.height(8.dp))
+    var more by rememberSaveable { mutableStateOf(false) }
+    Spacer(Modifier.height(18.dp)); FineLine()
+    RowLink(tr("Mehr anpassen"),tr("Bewegung, Kontrast, Glas und Korn"),arrow=if(more) "up" else "down") { more=!more }
+    if(!more) return
     StillSlider(tr("Korn"),options.grain,10,when { options.grain<.05f -> tr("Aus"); options.grain<.35f -> tr("Kaum"); options.grain<.75f -> tr("Fein"); else -> tr("Deutlich") },.167f,ambient) { vm.option(Preference.grain,it) }
     Spacer(Modifier.height(8.dp))
     StillSlider(tr("Glas"),options.glass,10,when { options.glass<.15f -> tr("Dicht"); options.glass<.45f -> tr("Rauchig"); options.glass<.8f -> tr("Klar"); else -> tr("Sehr klar") },.792f,ambient) { vm.option(Preference.glass,it) }
@@ -357,7 +372,7 @@ private val LocalBeside=staticCompositionLocalOf { false }
     SwitchRow(tr("Höherer Kontrast"),options.contrast,sub=tr("Ruhigeres Licht hinter der Schrift")) { vm.option(Preference.contrast,it) }
 }
 
-// ---- Privatsphäre und Sicherung ----------------------------------------------------------------
+// ---- Privatsphäre und Daten -------------------------------------------------------------------
 
 private class Transfer { var secret=CharArray(0); var working by mutableStateOf(false); fun wipe() { secret.fill('\u0000'); secret=CharArray(0) } }
 @Composable private fun Privacy(vm: JournalModel,options: Options) {
@@ -365,47 +380,44 @@ private class Transfer { var secret=CharArray(0); var working by mutableStateOf(
     val scope=rememberCoroutineScope()
     val sheets=LocalSheets.current
     val transfer=remember { Transfer() }
-    fun export(uri: Uri?,format: String) {
+    fun export(uri: Uri?,sealed: Boolean) {
         if(uri==null) { transfer.wipe(); return }
         scope.launch {
             transfer.working=true
             try {
-                val bytes=vm.export(format,transfer.secret)
+                val bytes=vm.export(if(sealed) transfer.secret else null)
                 try {
                     withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(uri,"wt")?.use { it.write(bytes) } ?: error("No output") }
-                    vm.message=tr("Datei gespeichert")
+                    vm.message=tr("Deine Daten sind gespeichert")
                 } finally { bytes.fill(0) }
             } catch(e: CancellationException) { throw e }
             catch(_: Exception) { vm.message=tr("Die Datei konnte nicht gespeichert werden.") }
             finally { transfer.wipe(); transfer.working=false }
         }
     }
-    val json=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { export(it,"json") }
-    val markdown=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")) { export(it,"markdown") }
-    val backup=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { export(it,"backup") }
-    val restore=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if(uri==null) { transfer.wipe(); return@rememberLauncherForActivityResult }
-        scope.launch {
-            transfer.working=true
-            try {
-                val bytes=withContext(Dispatchers.IO) { context.contentResolver.openInputStream(uri)?.use { it.readBounded(Backup.maxSize) } ?: error("No input") }
-                val count=vm.restore(bytes,transfer.secret)
-                vm.message=if(count==1) tr("1 Eintrag übernommen") else tr("%s Einträge übernommen",count)
-            } catch(e: CancellationException) { throw e }
-            catch(_: Exception) { vm.message=tr("Wiederherstellung fehlgeschlagen. Prüfe Datei und Passwort.") }
-            finally { transfer.wipe(); transfer.working=false }
+    // Two ways, so a file that should have a password can never be written without one.
+    val open=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/html")) { export(it,false) }
+    val closed=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { export(it,true) }
+    fun restore(bytes: ByteArray,password: CharArray) { scope.launch {
+        transfer.working=true
+        try {
+            val count=vm.restore(bytes,password)
+            vm.message=if(count==0) tr("Alles davon war schon da") else if(count==1) tr("1 Eintrag übernommen") else tr("%s Einträge übernommen",count)
+        } catch(e: CancellationException) { throw e }
+        catch(_: Exception) { vm.message=if(Backup.sealed(bytes)) tr("Das hat nicht geklappt. Prüfe das Passwort.") else tr("Diese Datei kann Still nicht lesen.") }
+        finally { password.fill('\u0000'); transfer.working=false }
+    } }
+    val pick=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if(uri!=null) scope.launch {
+            val bytes=try { withContext(Dispatchers.IO) { context.contentResolver.openInputStream(uri)?.use { it.readBounded(Backup.maxSize*3) } } } catch(e: CancellationException) { throw e } catch(_: Exception) { null }
+            if(bytes==null) vm.message=tr("Diese Datei kann Still nicht lesen.")
+            else if(Backup.sealed(bytes)) sheets.show(tr("Daten wieder einlesen")) { close -> Unlock { close(); restore(bytes,it) } }
+            else restore(bytes,CharArray(0))
         }
     }
-    fun begin(kind: String) = sheets.show(when(kind) { "backup" -> tr("Verschlüsselte Sicherung"); "restore" -> tr("Sicherung wiederherstellen"); "json" -> tr("Als JSON exportieren"); else -> tr("Als Markdown exportieren") }) { close ->
-        TransferSheet(kind) { password ->
-            transfer.wipe(); transfer.secret=password; close()
-            val date=Clock.date()
-            when(kind) { "json" -> json.launch("Still-$date.json"); "markdown" -> markdown.launch("Still-$date.md"); "backup" -> backup.launch("Still-$date.still"); else -> restore.launch(arrayOf("*/*")) }
-        }
-    }
-    Intro(tr("Privatsphäre und Sicherung"),tr("Nur du kannst lesen, was du schreibst."))
+    Intro(tr("Privatsphäre und Daten"),tr("Nur du kannst lesen, was du schreibst."))
     Column(Modifier.fillMaxWidth().background(Recess,RoundedCornerShape(26.dp)).padding(horizontal=18.dp,vertical=10.dp)) {
-        listOf("lock" to tr("Jeder Eintrag, jeder Traum und jeder Entwurf liegt mit AES-256 verschlüsselt auf diesem Gerät. Der Schlüssel steckt im geschützten Speicher von Android und kommt dort nicht heraus."),
+        listOf("lock" to tr("Alles, was du schreibst, wird auf diesem Gerät verschlüsselt. Nur Still kann es hier wieder öffnen."),
             "shield" to tr("Es gibt keinen Server mit deinen Texten, kein Konto und keine Auswertung. Auch wir können nichts davon lesen."),
             "mic" to tr("Tonaufnahmen werden nie gespeichert."),
             "question" to tr("Ein Text geht nur an eine KI, wenn du ihn selbst sendest. Still fragt jedes Mal.")).forEach { (icon,line) ->
@@ -413,79 +425,104 @@ private class Transfer { var secret=CharArray(0); var working by mutableStateOf(
         }
     }
     Body(tr("Zusätzlich hilft eine Sperre, wenn jemand dein entsperrtes Handy in der Hand hat."),Modifier.padding(top=16.dp,bottom=4.dp))
-    SwitchRow(tr("Still sperren"),options.lock,sub=tr("Mit der PIN oder Biometrie deines Geräts")) { on ->
+    SwitchRow(tr("Still sperren"),options.lock,sub=tr("Mit Fingerabdruck, Gesicht oder PIN")) { on ->
         val allowed=BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL
         if(!on || BiometricManager.from(context).canAuthenticate(allowed)==BiometricManager.BIOMETRIC_SUCCESS) { vm.unlocked=true; vm.option(Preference.lock,on) }
-        else vm.message=tr("Richte zuerst eine Geräte-PIN oder Biometrie ein.")
+        else vm.message=tr("Richte zuerst in deinem Handy eine Bildschirmsperre ein.")
     }
     if(options.lock) {
         Body(tr("Sperren, wenn du Still verlässt"),Modifier.padding(top=4.dp))
         Words(listOf(tr("Sofort"),tr("1 Minute"),tr("5 Minuten")),listOf(0,1,5).indexOf(options.lockAfter).coerceAtLeast(0),tr("Sperrzeit")) { vm.option(Preference.lockAfter,listOf(0,1,5)[it]) }
     }
-    Section(tr("Mitnehmen"))
+    Section(tr("Deine Daten"))
     val ready=!transfer.working && vm.storageReady
-    RowLink(tr("Als JSON exportieren"),tr("Vollständig und lesbar"),color=opened(tr("Als JSON exportieren")),enabled=ready) { begin("json") }
-    RowLink(tr("Als Markdown exportieren"),tr("Ein Text für jeden Editor"),color=opened(tr("Als Markdown exportieren")),line=true,enabled=ready) { begin("markdown") }
-    Section(tr("Sichern"))
-    RowLink(tr("Verschlüsselte Sicherung"),tr("Mit deinem Passwort geschützt"),color=opened(tr("Verschlüsselte Sicherung")),enabled=ready) { begin("backup") }
-    RowLink(tr("Sicherung wiederherstellen"),tr("Ergänzt dein Journal"),color=opened(tr("Sicherung wiederherstellen")),line=true,enabled=ready) { begin("restore") }
-    if(transfer.working) Body(tr("Datei wird verarbeitet"),Modifier.padding(top=12.dp).semantics { liveRegion=LiveRegionMode.Polite },color=Accent)
+    Body(tr("Nimm alles mit, als Sicherung oder auf ein neues Handy."))
+    GlassAction(tr("Meine Daten exportieren"),Modifier.fillMaxWidth().padding(top=12.dp,bottom=8.dp),"export",tint=.2f,height=60.dp,enabled=ready) { sheets.show(tr("Meine Daten exportieren")) { close ->
+        Export { password -> transfer.wipe(); close(); val date=Clock.date(); if(password==null) open.launch("Still-$date.html") else { transfer.secret=password; closed.launch("Still-$date.still") } }
+    } }
+    RowLink(tr("Daten wieder einlesen"),tr("Aus einer Datei, die du exportiert hast"),color=opened(tr("Daten wieder einlesen")),enabled=ready) { pick.launch(arrayOf("*/*")) }
+    if(transfer.working) Body(tr("Einen Moment …"),Modifier.padding(top=12.dp).semantics { liveRegion=LiveRegionMode.Polite },color=Accent)
 }
-@Composable private fun ColumnScope.TransferSheet(kind: String,go: (CharArray)->Unit) {
+@Composable private fun ColumnScope.Export(go: (CharArray?)->Unit) {
+    var secret by remember { mutableStateOf(false) }
     var password by remember { mutableStateOf("") }
     var again by remember { mutableStateOf("") }
-    val sealed=kind=="backup" || kind=="restore"; val making=kind=="backup"
-    Body(when(kind) {
-        "restore" -> tr("Die Sicherung ergänzt dein Journal. Neuere lokale Fassungen bleiben erhalten.")
-        "backup" -> tr("Zum Wiederherstellen brauchst du dieses Passwort erneut. Still kann es nicht zurücksetzen.")
-        else -> tr("Die Datei enthält lesbaren Journaltext. Wähle einen privaten Speicherort.")
-    },Modifier.padding(bottom=8.dp))
-    val keys=KeyboardOptions(keyboardType=KeyboardType.Password)
-    if(sealed) Field(password,{ password=it },tr("Passwort"),keyboard=keys,masked=PasswordVisualTransformation(),help=if(making) tr("Mindestens acht Zeichen") else "")
-    if(making) Field(again,{ again=it },tr("Passwort wiederholen"),keyboard=keys,masked=PasswordVisualTransformation(),fault=if(again.isNotEmpty() && !password.startsWith(again)) tr("Die Passwörter stimmen nicht überein") else "")
-    GlassAction(if(kind=="restore") tr("Datei wählen") else tr("Speicherort wählen"),Modifier.fillMaxWidth().padding(top=16.dp),tint=.2f,enabled=!sealed || password.length>=8 && (!making || password==again)) { val out=password.toCharArray(); password=""; again=""; go(out) }
+    Body(tr("Du bekommst eine Datei mit allen Einträgen, Träumen und deinen Fragen. Still kann sie jederzeit wieder einlesen."),Modifier.padding(bottom=8.dp),style=Type.text())
+    SwitchRow(tr("Mit Passwort schützen"),secret,sub=if(secret) tr("Nur Still kann die Datei öffnen, mit deinem Passwort") else tr("Ohne Passwort kann jeder die Datei lesen, der sie hat")) { secret=it }
+    if(secret) {
+        val keys=KeyboardOptions(keyboardType=KeyboardType.Password)
+        Field(password,{ password=it },tr("Passwort"),keyboard=keys,masked=PasswordVisualTransformation(),help=tr("Mindestens acht Zeichen. Merk es dir gut, Still kann es nicht zurücksetzen."))
+        Field(again,{ again=it },tr("Passwort wiederholen"),keyboard=keys,masked=PasswordVisualTransformation(),fault=if(again.isNotEmpty() && !password.startsWith(again)) tr("Die Passwörter stimmen nicht überein") else "")
+    }
+    GlassAction(tr("Speicherort wählen"),Modifier.fillMaxWidth().padding(top=16.dp),"export",tint=.2f,enabled=!secret || password.length>=8 && password==again) { val out=if(secret) password.toCharArray() else null; password=""; again=""; go(out) }
+}
+@Composable private fun ColumnScope.Unlock(go: (CharArray)->Unit) {
+    var password by remember { mutableStateOf("") }
+    Body(tr("Diese Datei ist mit einem Passwort geschützt. Was neuer ist, bleibt in deinem Journal erhalten."),Modifier.padding(bottom=8.dp))
+    Field(password,{ password=it },tr("Passwort"),keyboard=KeyboardOptions(keyboardType=KeyboardType.Password),masked=PasswordVisualTransformation())
+    GlassAction(tr("Einlesen"),Modifier.fillMaxWidth().padding(top=16.dp),tint=.2f,enabled=password.length>=8) { val out=password.toCharArray(); password=""; go(out) }
 }
 
-// ---- Schreibbegleitung ---------------------------------------------------------------------------
+// ---- KI-Nachfragen -------------------------------------------------------------------------------
 
 @Composable private fun Companion(vm: JournalModel) {
     val saved=vm.ai
     val sheets=LocalSheets.current
+    val web=androidx.compose.ui.platform.LocalUriHandler.current
+    // Whoever has never chosen starts with an empty place, not with somebody's server.
     var value by remember(saved) { mutableStateOf(saved) }
-    var timeout by remember(saved) { mutableStateOf(saved.timeout.toString()) }
+    val chosen=value.provider.easy || value.url.isNotBlank() || value.model.isNotBlank() || value.provider!=Provider.COMPATIBLE
+    var own by remember(saved) { mutableStateOf(chosen) }
     var show by remember { mutableStateOf(false) }
-    Intro(tr("Schreibbegleitung"),tr("Still stellt seine Fragen selbst, auf diesem Gerät. Eine externe KI fragst du nur einzeln und nach deiner Freigabe, höchstens %s Mal am Tag.",AI_PER_DAY))
+    var more by rememberSaveable { mutableStateOf(false) }
+    Intro(tr("KI-Nachfragen"),tr("Still stellt seine Fragen selbst, ganz ohne Internet. Wenn du magst, liest zusätzlich eine KI einen einzelnen Text und fragt genauer nach. Sie bekommt nur, was du ihr jedes Mal selbst sendest."))
     if(!vm.options.collectAsStateWithLifecycle().value.pro) { Body(tr("Die KI gehört zu Still Pro."),color=Ink); return }
-    SwitchRow(tr("Externe KI verwenden"),value.enabled) { on -> value=value.copy(enabled=on); if(!on) vm.saveProvider(saved.copy(enabled=false)) }
+    val next=value.copy(url=value.url.trim(),model=value.model.trim(),key=value.key.trim())
+    SwitchRow(tr("KI verwenden"),value.enabled) { on -> value=value.copy(enabled=on); if(!on || saved.permitted && saved.model.isNotBlank()) vm.saveProvider(saved.copy(enabled=on)) }
     if(!value.enabled) return
     FineLine()
-    RowLink(tr("Anbieter"),value.provider.label,color=opened(tr("Anbieter"))) { sheets.show(tr("Anbieter")) { close -> Provider.entries.forEachIndexed { i,p ->
-        RowLink(p.label,line=i>0,chosen=p==value.provider) {
-            if(p!=value.provider) { value=ProviderSettings(provider=p,enabled=value.enabled,url=when(p) { Provider.NVIDIA -> "https://integrate.api.nvidia.com/v1"; Provider.GEMINI -> "https://generativelanguage.googleapis.com/v1beta"; Provider.GROQ -> "https://api.groq.com/openai/v1"; else -> "" }) }
-            close()
-        }
-    } } }
-    val host=runCatching { java.net.URI.create(value.url.trim()) }.getOrNull()
+    RowLink(tr("Anbieter"),if(chosen || own) tr(value.provider.label) else tr("Wähle, welche KI dir antwortet"),color=opened(tr("Anbieter"))) { sheets.show(tr("Anbieter")) { close ->
+        @Composable fun Way(p: Provider,line: Boolean) = RowLink(tr(p.label),line=line,chosen=(chosen || own) && p==value.provider) { if(p!=value.provider || !chosen) value=p.fresh(); own=true; close() }
+        listOf(Provider.GEMINI,Provider.GROQ,Provider.NVIDIA).forEachIndexed { i,p -> Way(p,i>0) }
+        Section(tr("Für eigene Server"))
+        listOf(Provider.OLLAMA,Provider.COMPATIBLE,Provider.FINN).forEachIndexed { i,p -> Way(p,i>0) }
+    } }
+    if(!chosen && !own) return
+    val easy=value.provider.easy
+    val done=next==saved
+    val host=runCatching { java.net.URI.create(next.url) }.getOrNull()
     val address=host?.scheme=="https" && host.host!=null && host.userInfo==null && host.query==null && host.fragment==null
-    val seconds=timeout.toIntOrNull()?.takeIf { it in 5..120 }
-    Field(value.url,{ value=value.copy(url=it,permitted=false) },tr("HTTPS-Basisadresse"),hint="https://",keyboard=KeyboardOptions(keyboardType=KeyboardType.Uri,autoCorrectEnabled=false),
-        fault=if(value.url.length>8 && !address) "Die Adresse muss mit https:// beginnen und darf keine Zugangsdaten enthalten" else "")
-    Field(value.model,{ value=value.copy(model=it) },tr("Modell"),hint=tr("Name des Modells beim Anbieter"),keyboard=KeyboardOptions(autoCorrectEnabled=false))
-    Field(value.key,{ value=value.copy(key=it) },tr("API-Schlüssel"),masked=if(show) VisualTransformation.None else PasswordVisualTransformation(),keyboard=KeyboardOptions(keyboardType=KeyboardType.Password),help=tr("Wird verschlüsselt auf diesem Gerät gespeichert"),
+    @Composable fun Address() = Field(value.url,{ value=value.copy(url=it,permitted=false) },tr("Adresse"),hint="https://",keyboard=KeyboardOptions(keyboardType=KeyboardType.Uri,autoCorrectEnabled=false),
+        fault=if(value.url.length>8 && !address) tr("Die Adresse muss mit https:// beginnen und darf keine Zugangsdaten enthalten") else "")
+    @Composable fun ModelName() = Field(value.model,{ value=value.copy(model=it) },tr("Modell"),hint=tr("Name des Modells beim Anbieter"),keyboard=KeyboardOptions(autoCorrectEnabled=false))
+    if(!easy) { Address(); ModelName() }
+    Field(value.key,{ value=value.copy(key=it) },if(easy) tr("Dein Schlüssel") else tr("Schlüssel, falls nötig"),masked=if(show) VisualTransformation.None else PasswordVisualTransformation(),keyboard=KeyboardOptions(keyboardType=KeyboardType.Password),help=tr("Wird verschlüsselt auf diesem Gerät gespeichert"),
         trailing={ TextAction(if(show) tr("Verbergen") else tr("Zeigen"),Modifier.padding(horizontal=10.dp),color=Muted) { show=!show } })
-    Field(timeout,{ timeout=it.filter(Char::isDigit).take(3) },tr("Zeitlimit in Sekunden"),keyboard=KeyboardOptions(keyboardType=KeyboardType.Number),help=tr("5 bis 120"),fault=if(timeout.isNotEmpty() && seconds==null) tr("Zwischen 5 und 120 Sekunden") else "")
+    if(easy) TextAction(tr("Schlüssel bei %s holen",value.provider.label),color=Accent,trailing="chevron") { runCatching { web.openUri(value.provider.keys) } }
     Spacer(Modifier.height(8.dp))
-    SwitchRow(tr("Frühere Einträge einbeziehen"),value.history,sub=tr("Bis zu vier, für bessere Rückfragen")) { value=value.copy(history=it) }
+    SwitchRow(tr("Regeln des Anbieters gelesen"),value.permitted,sub=tr("Dort steht, ab welchem Alter du ihn nutzen darfst und was mit deinen Texten passiert")) { value=value.copy(permitted=it) }
     FineLine()
-    SwitchRow(tr("Nutzung dieses Anbieters ist erlaubt"),value.permitted) { value=value.copy(permitted=it) }
-    Body(tr("Prüfe Alters-, Regions- und Datenschutzregeln sowie die erlaubte API-Nutzung. Bei einem eigenen Server muss auch der Dienst dahinter diesen Zugriff erlauben."))
-    val valid=address && seconds!=null && value.permitted && value.model.isNotBlank()
-    val next=value.copy(timeout=seconds ?: 35,url=value.url.trim(),model=value.model.trim())
-    Row(Modifier.padding(top=16.dp),horizontalArrangement=Arrangement.spacedBy(24.dp)) { TextAction(tr("Verbindung testen"),enabled=valid && !vm.waiting,color=Accent) { vm.testProvider(next) } }
-    if(vm.connectionStatus.isNotBlank()) Body(vm.connectionStatus,Modifier.padding(bottom=8.dp).semantics { liveRegion=LiveRegionMode.Polite },color=Ink)
-    GlassAction(if(next==saved) tr("Gespeichert") else tr("Einstellungen speichern"),Modifier.fillMaxWidth().padding(top=8.dp),"check",tint=.2f,enabled=valid && next!=saved) { vm.saveProvider(next) }
+    SwitchRow(tr("Frühere Einträge mitsenden"),value.history,sub=tr("Bis zu vier, damit die Fragen besser passen")) { if(done) vm.saveProvider(saved.copy(history=it)) else value=value.copy(history=it) }
+    if(easy) {
+        FineLine()
+        RowLink(tr("Mehr einstellen"),arrow=if(more) "up" else "down") { more=!more }
+        if(more) ModelName()
+    }
+    val valid=address && next.permitted && next.model.isNotBlank() && (!easy || next.key.isNotBlank())
+    if(vm.connectionStatus.isNotBlank()) Body(vm.connectionStatus,Modifier.padding(top=12.dp).semantics { liveRegion=LiveRegionMode.Polite },color=Ink)
+    GlassAction(if(done) tr("Verbunden") else tr("Verbinden"),Modifier.fillMaxWidth().padding(top=14.dp),if(done) "check" else null,tint=.2f,enabled=valid && !done && !vm.waiting) { vm.connectProvider(next) }
+    Body(tr("Höchstens %s Mal am Tag, damit nichts aus dem Ruder läuft.",AI_PER_DAY),Modifier.padding(top=12.dp))
 }
 
+// ---- Über Still ------------------------------------------------------------------------------------
+
+@Composable private fun About() {
+    Title(tr("Über Still"),Modifier.padding(top=8.dp,bottom=10.dp))
+    Body(tr("Version %s",BuildConfig.VERSION_NAME),color=Ink)
+    Section(tr("Womit Still gebaut ist"))
+    Body(tr("Diese Schriften, Zeichen und Programme stammen von anderen und dürfen frei verwendet werden. Hier stehen ihre Lizenzen."))
+    Licences()
+}
 @Composable private fun Licences() {
     val context=LocalContext.current
     val texts by produceState(emptyList<Pair<String,String>>()) { value=withContext(Dispatchers.IO) { context.assets.list("").orEmpty().filter { it.endsWith(".txt") }.map { it.removeSuffix(".txt").replace("-OFL"," (OFL)") to context.assets.open(it).bufferedReader().use { r -> r.readText() } } } }

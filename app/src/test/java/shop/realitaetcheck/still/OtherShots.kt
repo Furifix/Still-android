@@ -61,10 +61,10 @@ class MoreShots {
         rule.runOnUiThread { s.vm.unlocked=true; androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications() }; s.run(1200); s.shot("phone-unlocked"); Assert.assertTrue("open again",s.says("Schreiben"))
         s.vm.option(Preference.lock,false); s.run(300)
     }
-    @Test fun licences() { s.start(); s.tap("Einstellungen",1200); s.tap("Still ${BuildConfig.VERSION_NAME}, Lizenzen"); s.shot("phone-licences") }
+    @Test fun licences() { s.start(); s.tap("Einstellungen",1200); s.tap("Über Still"); s.shot("phone-licences") }
     @Test @Config(qualifiers="w1280dp-h800dp-land-mdpi") fun tabletPages() {
         s.start(); s.tap("Einstellungen",1200); s.tap("Darstellung und Sprache",900); s.shot("tablet-set-look"); s.tap("Deine Stimmungen",900); s.shot("tablet-set-moods"); film("tabdeep",40,100,180,320) { s.tap("Leicht",0) }; s.shot("tablet-set-mood"); s.tap("Schwer"); s.shot("tablet-set-mood2")
-        s.back(); Assert.assertFalse(s.says("Fertig")); Assert.assertTrue(s.says("Schreibbegleitung")); s.shot("tablet-set-back"); s.back(); Assert.assertTrue(s.says("Sprechen"))
+        s.back(); Assert.assertFalse(s.says("Fertig")); Assert.assertTrue(s.says("KI-Nachfragen")); s.shot("tablet-set-back"); s.back(); Assert.assertTrue(s.says("Sprechen"))
     }
     private fun film(name: String,vararg at: Int,act: ()->Unit) { act(); var now=0; at.forEachIndexed { i,t -> s.run((t-now).toLong()); now=t; s.shot("way-$name-$i") } }
     @Test fun aSettingOpensAsAPage() {

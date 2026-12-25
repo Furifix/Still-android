@@ -6,13 +6,15 @@ Still ist ein lokales Journal für Android in neun Sprachen: Deutsch, Englisch, 
 
 In 2.0 folgt das Licht der Tageszeit und nach dem Schreiben der Stimmung des Eintrags. Die Woche auf Heute lässt sich zum Kalender aufziehen, die Frage wandert beim Schreiben und Sprechen nach oben, und jede Ebene unterstützt Androids vorausschauende Zurück-Geste. Bereits gewählte Lichter bleiben gespeichert. Seit 2.1 erkennt das Diktat Deutsch auf dem Gerät.
 
-Neu in 2.2: Träume als eigener Bereich, neun Sprachen, helles Design, Stimmungs-Check-in auf der Uhr, Still Pro mit Abrechnung über Google Play, interaktiver Einstieg und Einträge für vergangene Tage. Das Sprachmodell liegt nicht mehr in der APK. Still lädt es beim ersten Diktat einmal und prüft seine Prüfsumme.
+Neu in 2.2: Träume als eigener Bereich, neun Sprachen, helles Design, Stimmungs-Check-in auf der Uhr, Still Pro mit Abrechnung über Google Play, interaktiver Einstieg und Einträge für vergangene Tage. Das Sprachmodell liegt nicht in der APK.
+
+Neu in 2.3: Ein einziges Sprachpaket versteht alle neun Sprachen auf dem Gerät (682 MB, einmaliger Download, ab etwa 6 GB Arbeitsspeicher). Auf anderen Geräten hilft die Spracheingabe des Handys. **Meine Daten exportieren** ist ein einziger Knopf, der Name lässt sich ändern, und die Einstellungen kommen ohne Fachbegriffe aus.
 
 ## Installieren
 
-Still unterstützt Android 10 und neuer. Die optische AGSL-Oberfläche verwendet Android 13 oder neuer und beschleunigtes Rendering. Öffne die signierte APK auf dem Zielgerät oder installiere sie mit `adb install Still-2.2.0.apk`. Bei der Installation über eine Datei kann Android die Erlaubnis zur Installation aus dieser Quelle abfragen.
+Still unterstützt Android 10 und neuer. Die optische AGSL-Oberfläche verwendet Android 13 oder neuer und beschleunigtes Rendering. Öffne die signierte APK auf dem Zielgerät oder installiere sie mit `adb install Still-2.3.0.apk`. Bei der Installation über eine Datei kann Android die Erlaubnis zur Installation aus dieser Quelle abfragen.
 
-In **Einstellungen** liegen deine Fragen und Stimmungen, Erinnerungen, Darstellung, Gerätesperre, Datensicherung und Schreibbegleitung. Ein Entwurf wird während der Eingabe lokal gesichert. Er erscheint nach erneutem Öffnen hinter **Weiterschreiben**. Über **Einträge** findest du die Suche, den Kalender und Lesezeichen. Halte die verschlüsselte Sicherungsdatei und ihr Passwort getrennt.
+In **Einstellungen** liegen dein Name, deine Fragen und Stimmungen, Spracheingabe, Benachrichtigungen, Darstellung und Sprache, Privatsphäre und Daten sowie die KI-Nachfragen. Ein Entwurf wird während der Eingabe lokal gesichert. Er erscheint nach erneutem Öffnen hinter **Weiterschreiben**. Über **Einträge** findest du die Suche, den Kalender und Lesezeichen. Halte eine mit Passwort geschützte Datei und ihr Passwort getrennt. Ohne Passwort ist die exportierte Datei für jeden lesbar, der sie hat.
 
 ## Bauen
 
@@ -34,9 +36,9 @@ Baue mit `./gradlew :app:assembleRelease`. Schlüssel und Passwörter gehören a
 
 ## Updates und Gerätewechsel
 
-Die Paket-ID ist `shop.realitaetcheck.still`. Für ein Update müssen Paket-ID und Signatur zum installierten Build passen. Verwende für jedes Release denselben privaten Signaturschlüssel, erhöhe den `versionCode` und installiere das Update über die vorhandene App. Ein Release von 2.2.0 braucht den Schlüssel der veröffentlichten Versionen 1.0.0 bis 1.1.0. Bei ADB verwende `adb install -r Still-2.2.0.apk`. Deinstallieren oder **Speicherinhalt löschen** entfernt das lokale Journal und seinen Geräteschlüssel.
+Die Paket-ID ist `shop.realitaetcheck.still`. Für ein Update müssen Paket-ID und Signatur zum installierten Build passen. Verwende für jedes Release denselben privaten Signaturschlüssel, erhöhe den `versionCode` und installiere das Update über die vorhandene App. Ein Release von 2.3.0 braucht den Schlüssel der veröffentlichten Versionen 1.0.0 bis 1.1.0. Bei ADB verwende `adb install -r Still-2.3.0.apk`. Deinstallieren oder **Speicherinhalt löschen** entfernt das lokale Journal und seinen Geräteschlüssel.
 
-Erstelle vor einem Gerätewechsel oder einem Wechsel des Signaturschlüssels eine verschlüsselte Sicherung. Installiere auf dem Zielgerät und wähle **Einstellungen → Privatsphäre und Sicherung → Sicherung wiederherstellen**. Wiederherstellung führt Einträge über ihre IDs zusammen und erhält neuere lokale Fassungen. Die Sicherung enthält Journaldaten. Die Gerätesperre, Erinnerungszeiten, Anbieterzugänge und Darstellung stellst du auf dem neuen Gerät separat ein. Die produktive Signatur des gelieferten Builds besitzt einen getrennten privaten Schlüssel. Wer Updates unabhängig signieren möchte, kann auf dem eigenen Gerät nach einer verschlüsselten Datensicherung einmalig zu einem selbst signierten Build wechseln.
+Erstelle vor einem Gerätewechsel oder einem Wechsel des Signaturschlüssels einen Export mit Passwort. Installiere auf dem Zielgerät und wähle **Einstellungen → Privatsphäre und Daten → Daten wieder einlesen**. Das führt Einträge über ihre IDs zusammen und erhält neuere lokale Fassungen. Die Datei enthält Einträge, Träume und Fragen. Die Gerätesperre, Erinnerungszeiten, Anbieterzugänge und Darstellung stellst du auf dem neuen Gerät separat ein. Die produktive Signatur des gelieferten Builds besitzt einen getrennten privaten Schlüssel. Wer Updates unabhängig signieren möchte, kann auf dem eigenen Gerät nach einer verschlüsselten Datensicherung einmalig zu einem selbst signierten Build wechseln.
 
 ## Projektunterlagen
 

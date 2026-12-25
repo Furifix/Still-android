@@ -1,6 +1,6 @@
-# KI-Schreibbegleitung
+# KI-Nachfragen
 
-Lokale Fragen funktionieren offline. Externe KI ist bei der Installation aus und gehört zu Still Pro. Pro darf sie höchstens 20-mal am Tag fragen. Vor jedem Senden zeigt Still, wohin welcher Text geht und was das für die Daten heißt. In **Einstellungen → KI-Schreibbegleitung** sind Verbindungstest, Basisadresse, Modell, Schlüssel, Zeitlimit und der Zugriff auf frühere Einträge konfigurierbar. Der Verbindungstest sendet einen synthetischen Satz über die Farbe Blau. Beim späteren Senden zeigt Still den Anbieter und den Host zur Freigabe an.
+Lokale Fragen funktionieren offline. Externe KI ist bei der Installation aus und gehört zu Still Pro. Pro darf sie höchstens 20-mal am Tag fragen. Vor jedem Senden zeigt Still, wohin welcher Text geht und was das für die Daten heißt. In **Einstellungen → KI-Nachfragen** wählst du einen Anbieter und trägst deinen Schlüssel ein. Adresse und Modell sind für NVIDIA, Gemini und Groq vorbelegt. Das Modell steht unter **Mehr einstellen**, eine Adresse fragt Still nur bei eigenen Servern ab. **Verbinden** sendet einen synthetischen Satz über die Farbe Blau und speichert erst, wenn eine Antwort kam. Die vorbelegten Modellnamen stammen aus den öffentlichen Listen der Anbieter und wurden nicht mit einem echten Schlüssel ausprobiert. Beim späteren Senden zeigt Still den Anbieter und den Host zur Freigabe an.
 
 | Anbieter | Beispiel für die Basisadresse | App-Pfad |
 | --- | --- | --- |

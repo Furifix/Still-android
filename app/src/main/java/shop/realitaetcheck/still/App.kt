@@ -234,10 +234,10 @@ private fun Unlocked(vm: JournalModel,options: Options,notes: List<Note>,date: L
         scribe.requestPermission={ permission.launch(Manifest.permission.RECORD_AUDIO) }
         scribe.hush={ keyboard?.hide() }
         scribe.offer={ sheets.show(tr("Still versteht dich selbst")) { close -> VoiceOffer(vm,{ close(); scribe.voice() },{ close(); scribe.voice() }) } }
-        scribe.disclose={ sheets.show(tr("Diktat über deinen Sprachdienst")) { close ->
-            Body(tr("Für deine Sprache steht hier kein lokaler Sprachdienst bereit. Der Android-Sprachdienst kann deine Stimme zur Erkennung an seinen Anbieter übertragen. Still legt keine Audiodatei an."),style=Type.text())
+        scribe.disclose={ sheets.show(tr("Spracheingabe vom Handy")) { close ->
+            Body(tr("Dein Handy schreibt hier mit. Dafür kann es deine Stimme an den Anbieter seiner Spracheingabe senden, zum Beispiel an Google. Still selbst speichert keine Aufnahme."),style=Type.text())
             Spacer(Modifier.height(20.dp))
-            GlassAction(tr("Diktat starten"),Modifier.fillMaxWidth(),"mic") { close(); scribe.agree() }
+            GlassAction(tr("Einverstanden, los geht’s"),Modifier.fillMaxWidth(),"mic") { close(); scribe.agree() }
         } }
     }
     val owner=LocalLifecycleOwner.current

@@ -19,7 +19,7 @@ class LongWordShots {
     private val s by lazy { Stage(rule) }
     private fun way(code: String) {
         s.start(language=code); s.tap(tr("Einstellungen"),1200)
-        listOf("Benachrichtigungen" to "moment","Darstellung und Sprache" to "look","Privatsphäre und Sicherung" to "privacy","Still Pro" to "pro").forEach { (name,file) -> s.tap(tr(name),1200); s.shot("long-$code-$file"); s.back() }
+        listOf("Benachrichtigungen" to "moment","Darstellung und Sprache" to "look","Privatsphäre und Daten" to "privacy","KI-Nachfragen" to "companion","Dein Name" to "name","Still Pro" to "pro").forEach { (name,file) -> s.tap(tr(name),1200); s.shot("long-$code-$file"); s.back() }
     }
     @Test fun polish() = way("pl")
     @Test fun turkish() = way("tr")

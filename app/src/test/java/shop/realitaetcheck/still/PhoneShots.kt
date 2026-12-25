@@ -101,8 +101,8 @@ class SettingsShots {
     private fun page(title: String,name: String,then: ()->Unit={}) { s.start(); s.tap("Einstellungen",1200); s.tap(title,1200); s.shot(name); then() }
     @Test fun index() { s.start(); s.tap("Einstellungen",1200); s.shot("phone-settings"); s.tap("Deine Fragen",1200); s.shot("phone-set-questions"); s.backTo(.6f); s.shot("phone-settings-back"); s.back(); s.tap("Deine Stimmungen",1200); s.shot("phone-set-moods"); s.tap("Leicht"); s.shot("phone-set-mood") }
     @Test fun moment() = page("Benachrichtigungen","phone-set-moment")
-    @Test fun appearance() = page("Darstellung und Sprache","phone-set-look") { s.scrollEnd(); s.shot("phone-set-look-end") }
+    @Test fun appearance() = page("Darstellung und Sprache","phone-set-look") { s.scrollEnd(); s.shot("phone-set-look-end"); assertFalse(s.says("Höherer Kontrast")); s.tap("Mehr anpassen"); s.scrollEnd(); s.shot("phone-set-look-more"); assertTrue(s.says("Höherer Kontrast")) }
     @Test fun earlier() = page("Früher an diesem Tag","phone-set-earlier")
-    @Test fun privacy() = page("Privatsphäre und Sicherung","phone-set-privacy") { s.tap("Verschlüsselte Sicherung"); s.shot("phone-set-backup") }
-    @Test fun companion() = page("Schreibbegleitung","phone-set-companion") { s.tap("Externe KI verwenden"); s.shot("phone-set-companion-on") }
+    @Test fun privacy() = page("Privatsphäre und Daten","phone-set-privacy") { s.scrollEnd(); s.shot("phone-set-privacy-end"); s.tap("Meine Daten exportieren"); s.shot("phone-set-export"); s.tap("Mit Passwort schützen"); s.shot("phone-set-export-secret") }
+    @Test fun companion() = page("KI-Nachfragen","phone-set-companion") { s.tap("KI verwenden"); s.shot("phone-set-companion-on"); s.tap("Anbieter"); s.shot("phone-set-companion-way"); s.tap("Google Gemini"); s.shot("phone-set-companion-key"); assertFalse(s.says("Modell")); s.scrollEnd(); s.tap("Mehr einstellen"); s.scrollEnd(); s.shot("phone-set-companion-more"); assertTrue(s.says("Modell")) }
 }

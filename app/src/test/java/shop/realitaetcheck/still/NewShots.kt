@@ -3,6 +3,7 @@ package shop.realitaetcheck.still
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.test.core.app.ApplicationProvider
 import org.junit.*
 import org.junit.Assert.*
 import org.junit.runner.RunWith
@@ -61,7 +62,17 @@ class NewShots {
     }
     private fun page(title: String,name: String) { s.start(); s.tap("Einstellungen",1200); s.tap(title,1200); s.shot(name) }
     @Test fun voicePage() { page("Spracheingabe","new-set-voice") }
-    @Test fun account() { page("Konto und Sync","new-set-account") }
+    @Test fun theNameCanChange() {
+        Sample.plant(Personal(called="Mika")); page("Dein Name","new-set-name"); s.write("Jo"); s.shot("new-set-name-typed"); s.tap("Fertig",1200); assertEquals("Jo",s.vm.personal.called); assertTrue(s.says("Darstellung und Sprache")); s.shot("new-settings-name")
+    }
+    /** A strong phone is offered Still's own ear, and the other way is a button that looks like one. */
+    @Test fun theOfferToHear() {
+        org.robolectric.shadows.ShadowBuild.setSupported64BitAbis(arrayOf("arm64-v8a"))
+        val m=ApplicationProvider.getApplicationContext<android.content.Context>().getSystemService(android.app.ActivityManager::class.java)
+        org.robolectric.Shadows.shadowOf(m).setMemoryInfo(android.app.ActivityManager.MemoryInfo().apply { totalMem=8_000_000_000L })
+        try { s.start(); s.microphone(); s.tap("Sprechen",1500); s.shot("new-voice-offer"); assertTrue(s.says("Sprachpaket laden, 682 MB")); assertTrue(s.says("Erst mal die Spracheingabe vom Handy nutzen")) }
+        finally { org.robolectric.shadows.ShadowBuild.setSupported64BitAbis(arrayOf()) }
+    }
     @Test fun pro() { page("Still Pro","new-set-pro"); s.tap("Bezahlschranke"); s.shot("new-set-pro-on"); assertTrue(s.vm.options.value.paywall); assertFalse(s.vm.options.value.pro) }
     @Test fun light() {
         s.start(bright=true).shot("bright-today"); s.tap("Einträge"); s.shot("bright-journal"); s.tap("24. Dezember, ruhig",1400); s.shot("bright-read"); s.back(); s.tap("Träume"); s.shot("bright-dreams"); s.tap("Heute"); s.tap("Schreiben",1400); s.write(SONG); s.shot("bright-write"); s.back(); s.tap("Einstellungen",1200); s.shot("bright-settings")

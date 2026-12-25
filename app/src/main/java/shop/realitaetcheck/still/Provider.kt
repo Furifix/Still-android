@@ -10,9 +10,14 @@ import java.net.SocketTimeoutException
 import java.net.URI
 import javax.net.ssl.HttpsURLConnection
 
-internal enum class Provider(val label: String) {
-    COMPATIBLE("OpenAI-kompatibel"), OLLAMA("Ollama"), NVIDIA("NVIDIA NIM"),
-    GEMINI("Gemini"), GROQ("Groq"), FINN("Eigener Server")
+/** The ones with a [model] need nothing but a key. The others are for people who run their own. */
+internal enum class Provider(val label: String,val url: String="",val model: String="",val keys: String="") {
+    COMPATIBLE("OpenAI-kompatibel"), OLLAMA("Ollama"),
+    NVIDIA("NVIDIA","https://integrate.api.nvidia.com/v1","google/gemma-3-12b-it","https://build.nvidia.com/settings/api-keys"),
+    GEMINI("Google Gemini","https://generativelanguage.googleapis.com/v1beta","gemini-3.5-flash-lite","https://aistudio.google.com/apikey"),
+    GROQ("Groq","https://api.groq.com/openai/v1","openai/gpt-oss-20b","https://console.groq.com/keys"), FINN("Eigener Server");
+    val easy get() = model.isNotEmpty()
+    fun fresh() = ProviderSettings(provider=this,url=url,model=model,enabled=true)
 }
 internal data class ProviderSettings(
     val provider: Provider = Provider.COMPATIBLE,
@@ -78,14 +83,14 @@ private class ProviderFailure(val status: Int) : Exception()
 internal fun providerError(e: Exception): String = when {
     e is kotlinx.coroutines.TimeoutCancellationException || e is SocketTimeoutException -> tr("Der Anbieter hat nicht rechtzeitig geantwortet.")
     e is ProviderFailure -> when(e.status) {
-        401,403 -> tr("Zugang abgelehnt. Prüfe API-Schlüssel und Berechtigung.")
-        404 -> tr("Endpunkt oder Modell nicht gefunden.")
-        429 -> tr("Das Anfrage- oder Nutzungslimit ist erreicht.")
-        0 -> tr("Der Anbieter hat keine vollständige Antwort gesendet.")
-        else -> tr("Der Anbieter ist zurzeit nicht erreichbar (HTTP %s).",e.status)
+        401,403 -> tr("Dieser Schlüssel wird nicht angenommen. Prüfe, ob du ihn vollständig kopiert hast.")
+        404 -> tr("Dieses Modell gibt es beim Anbieter nicht. Unter „Mehr einstellen“ kannst du ein anderes eintragen.")
+        429 -> tr("Beim Anbieter ist dein Kontingent für den Moment aufgebraucht. Versuch es später noch einmal.")
+        0 -> tr("Die KI hat keine vollständige Antwort geschickt. Versuch es noch einmal.")
+        else -> tr("Der Anbieter ist zurzeit nicht erreichbar.")
     }
-    e is IllegalArgumentException -> tr("Prüfe HTTPS-Adresse, Modell und Freigabe.")
-    else -> tr("Keine Verbindung zum ausgewählten Anbieter.")
+    e is IllegalArgumentException -> tr("Prüfe deine Angaben unter KI-Nachfragen.")
+    else -> tr("Keine Verbindung. Prüfe dein Internet.")
 }
 
 internal suspend fun callProvider(settings: ProviderSettings,prompt: String): String {

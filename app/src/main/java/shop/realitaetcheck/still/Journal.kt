@@ -152,6 +152,9 @@ internal object Backup {
         return header+salt+nonce+cipher.doFinal(clear)
     }
 
+    /** Whether a file needs a password at all. */
+    fun sealed(bytes: ByteArray) = bytes.size>=header.size && header.indices.all { bytes[it]==header[it] }
+
     fun decrypt(bytes: ByteArray,password: CharArray): ByteArray {
         require(bytes.size in 52..maxSize)
         val data = ByteBuffer.wrap(bytes)
@@ -419,23 +422,22 @@ internal class JournalModel(private val app: Application) : AndroidViewModel(app
     }
 
     fun saveProvider(settings: ProviderSettings) {
-        viewModelScope.launch {
-            try {
-                withContext(Dispatchers.IO) { check(setSecret("provider",settings.json().toString())) }
-                ai = settings
-                message = tr("KI-Einstellungen gespeichert")
-            } catch (_: Exception) { message = tr("Einstellungen konnten nicht gespeichert werden.") }
-        }
+        viewModelScope.launch { if(!keepProvider(settings)) message = tr("Einstellungen konnten nicht gespeichert werden.") }
     }
+    private suspend fun keepProvider(settings: ProviderSettings) = try {
+        withContext(Dispatchers.IO) { check(setSecret("provider",settings.json().toString())) }
+        ai = settings; true
+    } catch(e: CancellationException) { throw e } catch (_: Exception) { false }
 
-    fun testProvider(settings: ProviderSettings) {
+    /** Tries the way to the AI with an invented sentence and keeps it only if it works. */
+    fun connectProvider(settings: ProviderSettings) {
         if (waiting) return
         connectionStatus = tr("Verbindung wird geprüft …")
         aiJob = viewModelScope.launch {
             try {
                 waiting = true
                 callProvider(settings,"Antworte kurz auf diese Testfrage: Welche Farbe hat das Beispielwort Blau?")
-                connectionStatus = tr("Verbindung bestätigt")
+                connectionStatus = if(keepProvider(settings)) tr("Verbunden. Alles bereit.") else tr("Einstellungen konnten nicht gespeichert werden.")
             } catch (e: CancellationException) { connectionStatus=tr("Prüfung abgebrochen"); throw e }
             catch (e: Exception) { connectionStatus = providerError(e) }
             finally { waiting = false }
@@ -489,7 +491,12 @@ internal class JournalModel(private val app: Application) : AndroidViewModel(app
 
     /** What Still would ask next about this text. It changes with every step and every entry. */
     fun nextFollowUp(note: Note,further: Int = 0) = tr(if(note.dream) dreamFollowUp(note.step+further,note.id.hashCode()) else localFollowUp(note.own,note.step+further,note.id.hashCode()))
-    fun loadVoice(done: ()->Unit = {}) = VoiceModel.load(app,viewModelScope) { good -> if(good) done() else message = tr("Das Sprachmodell konnte nicht geladen werden. Prüfe deine Verbindung.") }
+    fun loadVoice(done: ()->Unit = {}) = VoiceModel.load(app,viewModelScope) { end -> when(end) {
+        VoiceModel.End.GOOD -> done()
+        VoiceModel.End.FULL -> message = tr("Für das Sprachpaket ist nicht genug Speicher frei.")
+        VoiceModel.End.BROKEN -> message = tr("Das Laden wurde unterbrochen. Beim nächsten Versuch geht es dort weiter.")
+    } }
+    fun stopVoice() = VoiceModel.stop(app)
     fun removeVoice() = VoiceModel.remove(app)
     /** Sets a question under what is already written. The person's own words above it stay as they are. */
     fun ask(question: String) = edit { it.copy(body=(if(it.body.isBlank()) "" else it.body.trimEnd()+"\n\n")+ASKED+question+"\n",step=it.step+1) }
@@ -527,7 +534,8 @@ internal class JournalModel(private val app: Application) : AndroidViewModel(app
         return history.keys().asSequence().associateWith { history.getString(it) }
     }
 
-    suspend fun export(format: String,password: CharArray): ByteArray = withContext(Dispatchers.IO) {
+    /** Everything in one file. With a [password] only Still can open it, without one every browser can. */
+    suspend fun export(password: CharArray?): ByteArray = withContext(Dispatchers.IO) {
         val rows = dao.all().map { Note.read(JSONObject(vault.open(it.payload,"entry:${it.id}").decodeToString())) }.toMutableList()
         readSecret(DRAFT)?.let { Note.read(JSONObject(it)) }?.takeIf { it.hasContent }?.let { live ->
             rows.removeAll { it.id == live.id }
@@ -535,28 +543,15 @@ internal class JournalModel(private val app: Application) : AndroidViewModel(app
         }
         val ordered = rows.sortedWith(compareBy<Note> { it.day }.thenBy { it.updated })
         val history = readRetrospectives()
+        val own = readPersonal()
         val json = JSONObject().put("version",1).put("entries",JSONArray().apply { ordered.forEach { put(it.json()) } })
-            .put("retrospectives",JSONObject(history)).put("personal",readPersonal().json())
-        when(format) {
-            "backup" -> Backup.encrypt(json.toString().toByteArray(),password)
-            "markdown" -> ordered.joinToString("\n\n") {
-                buildString {
-                    append("# ${it.day}")
-                    if(it.title.isNotBlank()) append(" · ${it.title.replace('\n',' ')}")
-                    append("\n\n")
-                    if(it.mood.isNotBlank()) append(tr("Stimmung: %s\n\n",personal.nameOf(it.mood)))
-                    if(it.tags.isNotBlank()) append(tr("Schlagwörter: %s\n\n",it.tags))
-                    append(it.body)
-                    if(it.reflection.isNotBlank()) append(tr("\n\n## Zusammenfassung\n\n%s",it.reflection))
-                }
-            }.plus(history.entries.joinToString("") { (period,reflection) -> tr("\n\n# Rückblick · %s\n\n%s",period,reflection) }).toByteArray()
-            else -> json.toString(2).toByteArray()
-        }
+            .put("retrospectives",JSONObject(history)).put("personal",own.json()).toString()
+        if(password!=null) Backup.encrypt(json.toByteArray(),password) else Keepsake.page(ordered,own,history,json,Clock.date()).toByteArray()
     }
 
     suspend fun restore(bytes: ByteArray,password: CharArray): Int {
         val restored = withContext(Dispatchers.IO) {
-            val raw = Backup.decrypt(bytes,password)
+            val raw = if(Backup.sealed(bytes)) Backup.decrypt(bytes,password) else Keepsake.data(bytes).toByteArray()
             try {
                 val json = JSONObject(raw.decodeToString())
                 require(json.getInt("version")==1)

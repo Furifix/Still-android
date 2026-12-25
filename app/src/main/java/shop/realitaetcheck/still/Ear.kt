@@ -1,6 +1,7 @@
 package shop.realitaetcheck.still
 
 import android.annotation.SuppressLint
+import android.app.ActivityManager
 import android.content.Context
 import android.media.AudioFormat
 import android.media.AudioRecord
@@ -9,6 +10,9 @@ import android.os.Build
 import com.k2fsa.sherpa.onnx.*
 import androidx.compose.runtime.*
 import java.io.File
+import java.io.FileOutputStream
+import java.io.InputStream
+import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 import java.util.concurrent.LinkedBlockingQueue
@@ -36,35 +40,45 @@ internal interface Mic {
     fun close()
 }
 
-/** A streaming German model by Kroko, run by sherpa-onnx. It sets commas, full stops and capitals itself. */
-internal class GermanEar(folder: String) : Ear {
+/**
+ * NVIDIA's Nemotron 3.5 for streaming speech, run by sherpa-onnx. One model for every language of Still, told before each
+ * dictation which one to expect. It sets commas and capitals itself.
+ */
+internal class StillEar(folder: String) : Ear {
     private val engine=OnlineRecognizer(null,config("$folder/"))
     private var stream: OnlineStream?=null
     private val settled=StringBuilder()
-    override fun begin() { stream?.release(); stream=engine.createStream(""); settled.clear() }
+    override fun begin() {
+        stream?.release(); settled.clear()
+        stream=engine.createStream("").also { it.setOption("language",Tongue.code); it.acceptWaveform(breath,RATE) }
+    }
     override fun hear(sound: FloatArray) {
         val s=stream ?: return
         s.acceptWaveform(sound,RATE)
         while(engine.isReady(s)) engine.decode(s)
         // After a long pause the finished part is put aside, so an hour costs no more than a minute.
-        if(engine.isEndpoint(s)) { settle(engine.getResult(s).text); engine.reset(s) }
+        if(engine.isEndpoint(s)) { val said=engine.getResult(s).text; settled.replace(0,settled.length,joined(settled.toString(),said)); engine.reset(s); s.acceptWaveform(breath,RATE) }
     }
-    private fun settle(text: String) { val t=text.trim(); if(t.isNotEmpty()) { if(settled.isNotEmpty()) settled.append(' '); settled.append(t) } }
-    override fun words(): String {
-        val now=stream?.let { engine.getResult(it).text.trim() }.orEmpty()
-        return if(settled.isEmpty()) now else if(now.isEmpty()) settled.toString() else "$settled $now"
-    }
+    override fun words()=joined(settled.toString(),stream?.let { engine.getResult(it).text }.orEmpty())
     override fun finish(): String {
         val s=stream ?: return settled.toString()
-        s.acceptWaveform(FloatArray(RATE*8/10),RATE); s.inputFinished()
+        s.acceptWaveform(FloatArray(RATE*12/10),RATE); s.inputFinished()
         while(engine.isReady(s)) engine.decode(s)
         return words()
     }
     fun release() { stream?.release(); stream=null; engine.release() }
     companion object {
+        /** The model swallows words that start with the sound. A moment of silence before them keeps them whole. */
+        private val breath=FloatArray(RATE*8/10)
+        /** Puts what was said after a pause behind what was said before. A capital after the pause closes the sentence before it. */
+        fun joined(before: String,after: String): String {
+            val a=before.trim(); val b=after.trim().replace(Regex("\\s+")," ")
+            return if(a.isEmpty()) b else if(b.isEmpty()) a else if(a.last().isLetterOrDigit() && b.first().isUpperCase()) "$a. $b" else "$a $b"
+        }
         fun config(folder: String)=OnlineRecognizerConfig(
             featConfig=FeatureConfig(sampleRate=RATE,featureDim=80),
-            modelConfig=OnlineModelConfig(transducer=OnlineTransducerModelConfig(folder+"encoder.onnx",folder+"decoder.onnx",folder+"joiner.onnx"),tokens=folder+"tokens.txt",numThreads=2),
+            modelConfig=OnlineModelConfig(transducer=OnlineTransducerModelConfig(folder+"encoder.int8.onnx",folder+"decoder.int8.onnx",folder+"joiner.int8.onnx"),tokens=folder+"tokens.txt",
+                numThreads=(Runtime.getRuntime().availableProcessors()/2).coerceIn(2,4)),
             endpointConfig=EndpointConfig(rule1=EndpointRule(false,4f,0f),rule2=EndpointRule(true,2.4f,0f),rule3=EndpointRule(false,0f,60f)),
             enableEndpoint=true)
     }
@@ -72,10 +86,13 @@ internal class GermanEar(folder: String) : Ear {
 
 /** Keeps the one loaded model. Loading takes a moment, so it starts as soon as somebody opens an entry. */
 internal object Voice {
-    private var ear: GermanEar?=null
+    private var ear: StillEar?=null
+    /** The model takes about one gigabyte while it listens. A phone sold with six reports a little less than that. */
+    private const val MEMORY=5_200_000_000L
     /** The runtime is packed for 64-bit ARM, which is every phone and tablet of the last years. */
-    fun supported()="arm64-v8a" in Build.SUPPORTED_64_BIT_ABIS
-    @Synchronized fun get(context: Context): GermanEar=ear ?: GermanEar(VoiceModel.folder(context).path).also { ear=it }
+    fun supported(context: Context)="arm64-v8a" in Build.SUPPORTED_64_BIT_ABIS &&
+        ActivityManager.MemoryInfo().also { context.getSystemService(ActivityManager::class.java).getMemoryInfo(it) }.totalMem>=MEMORY
+    @Synchronized fun get(context: Context): StillEar=ear ?: StillEar(VoiceModel.folder(context).path).also { ear=it }
     fun warm(context: Context) { thread(name="still-ear-warm") { runCatching { get(context) } } }
     fun release() { thread(name="still-ear-release") { val old=synchronized(this) { ear.also { ear=null } } ?: return@thread; synchronized(old) { old.release() } } }
 }
@@ -85,13 +102,13 @@ internal object Voice {
  * checked against the sums below before it is used, and afterwards nothing goes over the network any more.
  */
 internal object VoiceModel {
-    private const val FROM="https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-de-kroko-2025-08-06/resolve/887db3d083240198c2d2b99fb66cfcfe6948ced8/"
+    private const val FROM="https://huggingface.co/csukuangfj2/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11/resolve/ab43d895f5985b1bbab8b6eac8607fcdc05343f3/"
     internal class Part(val name: String,val size: Long,val sum: String)
     internal val parts=listOf(
-        Part("tokens.txt",5_606,"86e8370994ff2c01149ba8c4f8709aa93cdc18914b27a717e291e96faf39a6eb"),
-        Part("decoder.onnx",617_489,"94a29592b403c53fa2231b478637da1ab4abcef7f5e46e432098416a4a3ed562"),
-        Part("joiner.onnx",336_817,"28356bff070aea51ab1d725a3278e81d19f9300f860d3248a7014292264df15a"),
-        Part("encoder.onnx",70_091_557,"6e83993d6967ec7a3498b055b7e85ace85b5d64d1b1e8773cb29a43a11f5edb5"))
+        Part("tokens.txt",131_440,"729cc103155bafa785f9cd45746cd41cabe97eab7182fc04d594129587958f8a"),
+        Part("decoder.int8.onnx",14_978_075,"19f9c98fc6d0a2c33a65a43b36fdb2e914c26c0aa9764be3aebc502a1e982fb0"),
+        Part("joiner.int8.onnx",9_504_438,"4101c7c679a0bc30483794b27a059e34e79232aa2068d78d51231a22c8b0d7ce"),
+        Part("encoder.int8.onnx",657_601_403,"012e9321373af99021415e0b0eb3ec827b4be3153be6f30d9b448fe65e896e68"))
     val megabytes=(parts.sumOf { it.size }/1_000_000).toInt()
     /** 0 to 1 while it loads, null otherwise. */
     var progress by mutableStateOf<Float?>(null)
@@ -100,30 +117,60 @@ internal object VoiceModel {
         private set
     private var job: Job?=null
     fun folder(context: Context)=File(context.noBackupFilesDir,"voice")
-    fun look(context: Context) { ready=parts.all { File(folder(context),it.name).length()==it.size } }
-    fun load(context: Context,scope: CoroutineScope,done: (Boolean)->Unit) {
+    fun look(context: Context) {
+        // What an earlier version of the app has loaded is of no use any more and only takes room.
+        val known=parts.flatMap { listOf(it.name,it.name+HALF) }
+        folder(context).listFiles()?.filter { it.name !in known }?.forEach { it.delete() }
+        ready=parts.all { File(folder(context),it.name).length()==it.size }
+    }
+    enum class End { GOOD, FULL, BROKEN }
+    fun load(context: Context,scope: CoroutineScope,done: (End)->Unit) {
         if(ready || job?.isActive==true) return
         progress=0f
+        val before=job
         job=scope.launch {
-            val good=try { withContext(Dispatchers.IO) { fetch(folder(context)) { from -> URL(FROM+from).openStream() } }; true }
-                catch(e: CancellationException) { progress=null; throw e } catch(_: Exception) { false }
-            progress=null; look(context); done(good && ready)
+            before?.join()
+            val end=try { withContext(Dispatchers.IO) {
+                val folder=folder(context).also { it.mkdirs() }
+                val missing=parts.sumOf { it.size }-(folder.listFiles()?.sumOf { it.length() } ?: 0L)
+                if(folder.usableSpace<missing+SPARE) End.FULL else { fetch(folder,open=::reach); End.GOOD }
+            } } catch(e: CancellationException) { throw e } catch(_: Exception) { End.BROKEN }
+            progress=null; look(context); done(if(end==End.GOOD && !ready) End.BROKEN else end)
         }
     }
-    fun stop() { job?.cancel(); job=null; progress=null }
-    fun remove(context: Context) { stop(); Voice.release(); folder(context).deleteRecursively(); look(context) }
-    /** Keeps what is already complete, so a broken connection only costs the last part. */
-    internal suspend fun fetch(folder: File,wanted: List<Part> = parts,open: (String)->java.io.InputStream) {
+    /** The person has changed their mind, so nothing half stays behind. */
+    fun stop(context: Context) {
+        val old=job; old?.cancel(); progress=null
+        CoroutineScope(Dispatchers.IO).launch { old?.join(); if(job===old) folder(context).listFiles()?.filter { it.name.endsWith(HALF) }?.forEach { it.delete() } }
+    }
+    fun remove(context: Context) { stop(context); Voice.release(); folder(context).deleteRecursively(); look(context) }
+    private const val HALF=".part"
+    private const val SPARE=200_000_000L
+    /** The file from byte [from] on. A server that starts over anyway is read past what is already here. */
+    private fun reach(name: String,from: Long): InputStream {
+        val line=URL(FROM+name).openConnection() as HttpURLConnection
+        line.connectTimeout=20_000; line.readTimeout=30_000
+        if(from>0) line.setRequestProperty("Range","bytes=$from-")
+        val stream=line.inputStream
+        if(from>0 && line.responseCode!=HttpURLConnection.HTTP_PARTIAL) { var left=from; while(left>0) { val n=stream.skip(left); check(n>0) { "too short" }; left-=n } }
+        return stream
+    }
+    /** Keeps every byte that has arrived, so a broken connection goes on where it stopped. */
+    internal suspend fun fetch(folder: File,wanted: List<Part> = parts,open: (String,Long)->InputStream) {
         folder.mkdirs(); val whole=wanted.sumOf { it.size }.toFloat(); var before=0L
         for(part in wanted) {
-            val file=File(folder,part.name); val half=File(folder,part.name+".part")
+            val file=File(folder,part.name); val half=File(folder,part.name+HALF)
             if(file.length()!=part.size) {
-                val digest=MessageDigest.getInstance("SHA-256"); var got=0L
-                open(part.name).use { from -> half.outputStream().use { to ->
-                    val bytes=ByteArray(1 shl 16)
+                val digest=MessageDigest.getInstance("SHA-256"); val bytes=ByteArray(1 shl 16)
+                if(half.length()>part.size) half.delete()
+                var got=0L
+                if(half.exists()) half.inputStream().use { from -> while(true) { currentCoroutineContext().ensureActive(); val n=from.read(bytes); if(n<0) break; digest.update(bytes,0,n); got+=n } }
+                if(got<part.size) open(part.name,got).use { from -> FileOutputStream(half,true).use { to ->
                     while(true) { currentCoroutineContext().ensureActive(); val n=from.read(bytes); if(n<0) break
-                        got+=n; check(got<=part.size) { "too long" }; digest.update(bytes,0,n); to.write(bytes,0,n); progress=((before+got)/whole).coerceIn(0f,1f) }
+                        if(got+n>part.size) { half.delete(); error("too long") }
+                        got+=n; digest.update(bytes,0,n); to.write(bytes,0,n); progress=((before+got)/whole).coerceIn(0f,1f) }
                 } }
+                check(got==part.size) { "too short" }
                 val sum=digest.digest().joinToString("") { "%02x".format(java.util.Locale.ROOT,it) }
                 if(sum!=part.sum) { half.delete(); error("wrong sum") }
                 check(half.renameTo(file)) { "not moved" }

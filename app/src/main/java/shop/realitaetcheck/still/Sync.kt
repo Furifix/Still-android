@@ -92,5 +92,5 @@ internal fun merge(local: List<Note>,tombs: Map<String,Long>,remote: List<Sealed
     Section(tr("So wird es geschützt sein"))
     listOf(tr("Verschlüsselt wird auf deinem Gerät, bevor etwas hinausgeht."),tr("Den Schlüssel bewahrst nur du. Ohne dein Passwort kann auch der Server nichts lesen."),
         tr("Hast du auf zwei Geräten geschrieben, bleiben beide Fassungen erhalten.")).forEach { Row(Modifier.padding(vertical=8.dp),horizontalArrangement=Arrangement.spacedBy(14.dp)) { Glyph("check",color=Accent,size=20.dp); Body(it,Modifier.weight(1f)) } }
-    Body(tr("Bis dahin nimmst du dein Journal mit der verschlüsselten Sicherung mit."),Modifier.padding(top=12.dp))
+    Body(tr("Bis dahin nimmst du dein Journal als Datei mit."),Modifier.padding(top=12.dp))
 }

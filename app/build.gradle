@@ -4,16 +4,10 @@ plugins {
     id 'org.jetbrains.kotlin.plugin.compose'
     id 'org.jetbrains.kotlin.kapt'
 }
-// The runtime of the German speech model goes into the app. The model itself is loaded on the phone when somebody
-// wants to speak; the build only fetches it for the test that listens to a real recording.
+// The runtime for the speech model goes into the app. The model itself is loaded on the phone when somebody wants to speak.
 def voiceDir = rootProject.file('.gradle/voice')
-def voiceModel = 'https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-de-kroko-2025-08-06/resolve/887db3d083240198c2d2b99fb66cfcfe6948ced8'
 def voiceFiles = [
-    'runtime/sherpa-onnx-2.0.4.aar': ['https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-2.0.4.aar', '1a0408dd0b315e20c2f7a340476c56e5581e923f44e0dc38e9f7750640905efc'],
-    'assets/voice/encoder.onnx': ["$voiceModel/encoder.onnx", '6e83993d6967ec7a3498b055b7e85ace85b5d64d1b1e8773cb29a43a11f5edb5'],
-    'assets/voice/decoder.onnx': ["$voiceModel/decoder.onnx", '94a29592b403c53fa2231b478637da1ab4abcef7f5e46e432098416a4a3ed562'],
-    'assets/voice/joiner.onnx': ["$voiceModel/joiner.onnx", '28356bff070aea51ab1d725a3278e81d19f9300f860d3248a7014292264df15a'],
-    'assets/voice/tokens.txt': ["$voiceModel/tokens.txt", '86e8370994ff2c01149ba8c4f8709aa93cdc18914b27a717e291e96faf39a6eb']
+    'runtime/sherpa-onnx-2.0.4.aar': ['https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-2.0.4.aar', '1a0408dd0b315e20c2f7a340476c56e5581e923f44e0dc38e9f7750640905efc']
 ]
 def sha256 = { File f ->
     def digest = java.security.MessageDigest.getInstance('SHA-256')
@@ -49,8 +43,8 @@ android {
         applicationId 'shop.realitaetcheck.still'
         minSdk 29
         targetSdk 36
-        versionCode 8
-        versionName '2.2.0'
+        versionCode 9
+        versionName '2.3.0'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

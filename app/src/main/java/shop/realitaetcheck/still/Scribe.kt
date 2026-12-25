@@ -18,7 +18,7 @@ import androidx.core.content.ContextCompat
         private set
     var requestPermission: ()->Unit={}
     var disclose: ()->Unit={}
-    /** Offers the ear for German once. Afterwards the phone's own recogniser is good enough until somebody wants it. */
+    /** Offers Still's own ear once. Afterwards the phone's own recogniser is good enough until somebody wants it. */
     var offer: ()->Unit={}
     var offered=false
     var hush: ()->Unit={}
@@ -65,7 +65,7 @@ import androidx.core.content.ContextCompat
             speech.fits && !VoiceModel.ready && !offered -> { offered=true; offer() }
             speech.onDevice -> { remote=false; if(allowed) listen() else requestPermission() }
             speech.available -> if(remote && allowed) listen() else disclose()
-            else -> vm.message=tr("Hier ist kein Sprachdienst installiert. Diktat über die Tastatur bleibt möglich.")
+            else -> vm.message=tr("Dein Handy hat keine Spracheingabe. Über das Mikrofon deiner Tastatur kannst du trotzdem sprechen.")
         }
     }
     fun keep() { insert(speech.close()) }
