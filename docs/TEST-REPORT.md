@@ -59,9 +59,9 @@ Offen, weil hier kein Gerät und kein Emulator verfügbar war: Bildrate und Akku
 
 Offen ohne Gerät: Bildrate und Akku, Mikrofon und Spracherkennung auf echter Hardware, Haptik, Biometrie, TalkBack und das Update über eine installierte 1.1.0.
 
-![Handy](screenshots/handy.webp)
+![Handy](screenshots/heute.webp)
 
-![Tablet](screenshots/tablet.webp)
+![Tablet](screenshots/tablet-heute.webp)
 
 ## Update 2.1.1
 

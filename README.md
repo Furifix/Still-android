@@ -1,50 +1,169 @@
+<div align="center">
+
+<img src="docs/screenshots/icon.webp" width="112" alt="Icon von Still: zwei Kommata, eines blauviolett, eines apricot">
+
 # Still
 
-![Still auf dem Handy](docs/screenshots/handy.webp)
+**Eine Frage am Tag. Du schreibst oder sprichst, und dein Tag bekommt sein Licht.**
 
-Still ist ein lokales Journal für Android in neun Sprachen: Deutsch, Englisch, Spanisch, Französisch, Italienisch, Portugiesisch, Niederländisch, Polnisch und Türkisch. Es öffnet direkt mit einer Tagesfrage. Die drei Einstiegspunkte sind geführter Eintrag, freies Schreiben und ein kurzer Check-in.
+Ein ruhiges Tagebuch für Android. Verschlüsselt auf deinem Gerät, ohne Konto, in neun Sprachen.
 
-In 2.0 folgt das Licht der Tageszeit und nach dem Schreiben der Stimmung des Eintrags. Die Woche auf Heute lässt sich zum Kalender aufziehen, die Frage wandert beim Schreiben und Sprechen nach oben, und jede Ebene unterstützt Androids vorausschauende Zurück-Geste. Bereits gewählte Lichter bleiben gespeichert. Seit 2.1 erkennt das Diktat Deutsch auf dem Gerät.
+[**Testversion 2.3.0 laden**](https://github.com/Furifix/Still-android/releases/tag/v2.3.0-test) · [Stabile Version 1.1.0](https://github.com/Furifix/Still-android/releases/tag/v1.1.0) · [Selbst bauen](#selbst-bauen)
 
-Neu in 2.2: Träume als eigener Bereich, neun Sprachen, helles Design, Stimmungs-Check-in auf der Uhr, Still Pro mit Abrechnung über Google Play, interaktiver Einstieg und Einträge für vergangene Tage. Das Sprachmodell liegt nicht in der APK.
+<br>
 
-Neu in 2.3: Ein einziges Sprachpaket versteht alle neun Sprachen auf dem Gerät (682 MB, einmaliger Download, ab etwa 6 GB Arbeitsspeicher). Auf anderen Geräten hilft die Spracheingabe des Handys. **Meine Daten exportieren** ist ein einziger Knopf, der Name lässt sich ändern, und die Einstellungen kommen ohne Fachbegriffe aus.
+<img src="docs/screenshots/heute.webp" width="30%" alt="Heute: die Frage des Tages im Abendlicht, darunter Schreiben und Sprechen">
+&nbsp;
+<img src="docs/screenshots/eintraege.webp" width="30%" alt="Einträge: ein Monat, in dem jeder Tag die Farbe seiner Stimmung hat">
+&nbsp;
+<img src="docs/screenshots/traeume.webp" width="30%" alt="Träume: eigene Frage, wiederkehrende Motive und die letzten Träume">
+
+</div>
+
+## Die Idee
+
+Die leere Seite ist das Schwerste am Tagebuch. Still öffnet deshalb mit einer Frage. Du antwortest in ein paar Worten, und die Stimmung deines Eintrags wird zu dem Licht, in dem er steht. Bevor du schreibst, folgt das Licht der Tageszeit. Über Wochen wird daraus ein Kalender aus Farben.
+
+Keine Serien zum Durchhalten, keine Punkte, kein Druck.
+
+## Schreiben, sprechen, lesen
+
+<div align="center">
+<img src="docs/screenshots/schreiben.webp" width="30%" alt="Schreiben: kleine Frage oben, darunter der Text und die erkannte Stimmung">
+&nbsp;
+<img src="docs/screenshots/sprechen.webp" width="30%" alt="Sprechen: gesprochene Worte erscheinen farbig, während das Licht der Stimme folgt">
+&nbsp;
+<img src="docs/screenshots/lesen.webp" width="30%" alt="Lesen: ein Eintrag mit Titel im Licht seiner Stimmung">
+</div>
+
+- **Mit Frage, frei oder nur Stimmung.** Gefällt dir die Frage nicht, wischst du zur nächsten. Eigene Fragen gehen auch.
+- **Sprechen statt tippen.** Still schreibt mit, lässt „äh“ und „ähm“ weg und lernt eigene Wörter, die du einträgst.
+- **Die Stimmung liest Still aus deinen Worten**, mit einer einfachen Worterkennung auf dem Gerät. Ein Tippen auf den Kreis ändert sie.
+- **Auch für gestern.** Einträge lassen sich für vergangene Tage nachholen.
+
+## Zurückschauen
+
+<div align="center">
+<img src="docs/screenshots/kalender.webp" width="30%" alt="Die Woche auf Heute, zum ganzen Monat aufgezogen">
+&nbsp;
+<img src="docs/screenshots/rueckblick.webp" width="30%" alt="Rückblick auf den Dezember mit einem Satz aus einem Eintrag und häufigen Themen">
+&nbsp;
+<img src="docs/screenshots/traum.webp" width="30%" alt="Ein Traum mit Hinweis auf Motive, die auch in anderen Träumen vorkamen">
+</div>
+
+- **Kalender:** Zieh die Woche nach unten, dann öffnet sich der ganze Monat.
+- **Früher an diesem Tag** zeigt, was du vor einem Jahr geschrieben hast. Schwere Tage lässt Still dabei aus, das kannst du ändern.
+- **Träume** haben ihren eigenen Bereich. Still zeigt dir, was in mehreren vorkommt, zum Beispiel ein Garten oder Wasser.
+- Dazu Suche, Lesezeichen und ein Rückblick auf Woche und Monat.
+
+## Hell, groß und am Handgelenk
+
+<div align="center">
+<img src="docs/screenshots/hell-heute.webp" width="30%" alt="Heute im hellen Design">
+&nbsp;
+<img src="docs/screenshots/hell-eintraege.webp" width="30%" alt="Einträge im hellen Design">
+&nbsp;
+<img src="docs/screenshots/aussehen.webp" width="30%" alt="Einstellungen für Darstellung und Sprache mit den Lichtern zur Auswahl">
+<br><br>
+<img src="docs/screenshots/tablet-heute.webp" width="80%" alt="Heute auf dem Tablet, daneben Kalender und letzte Tage">
+<br><br>
+<img src="docs/screenshots/tablet-eintraege.webp" width="80%" alt="Einträge auf dem Tablet, links der geöffnete Eintrag, rechts der Monat">
+<br><br>
+<img src="docs/screenshots/uhr.webp" width="24%" alt="Uhr-App: Wie geht es dir gerade? Ruhig">
+</div>
+
+- 13 Lichter, hell oder dunkel, Textgröße, Bewegung und Kontrast nach deinem Geschmack
+- Eigene Aufteilung für Tablets und Klappgeräte
+- Eine kleine Uhr-App für Wear OS: eine Frage, sechs Stimmungen, kein Text
+- Deutsch, Englisch, Spanisch, Französisch, Italienisch, Portugiesisch, Niederländisch, Polnisch und Türkisch
+
+## Privatsphäre
+
+<img src="docs/screenshots/privat.webp" width="28%" align="right" alt="Einstellungen für Privatsphäre und Daten">
+
+- **Verschlüsselt auf dem Gerät.** Einträge liegen mit AES-256-GCM verschlüsselt in der Datenbank. Der Schlüssel bleibt im Android Keystore.
+- **Kein Konto, kein eigener Server, keine Auswertung.**
+- **Tonaufnahmen werden nie gespeichert.**
+- **KI nur, wenn du willst.** Ab Werk ist sie aus. Ein Text geht erst an einen Anbieter, wenn du genau diesen Text sendest.
+- **Sperre** mit Fingerabdruck, Gesicht oder PIN.
+- **Meine Daten exportieren** ist ein Knopf. Du bekommst eine Datei, die du im Browser lesen und in Still wieder einlesen kannst. Mit Passwort ist sie verschlüsselt, ohne kann sie jeder lesen, der sie hat.
+
+Zwei Dinge verlassen das Gerät auf anderem Weg: Ohne Sprachpaket nutzt Still die Spracheingabe deines Handys, und die kann Ton an ihren Anbieter senden. Das Sprachpaket selbst kommt einmalig von Hugging Face.
+
+<br clear="right">
+
+## Spracheingabe ohne Internet
+
+Ein Sprachpaket versteht alle neun Sprachen direkt auf dem Gerät. Es wird einmal geladen (682 MB) und braucht ein Gerät mit arm64 und etwa 6 GB Arbeitsspeicher. Auf anderen Geräten nimmt Still die Spracheingabe von Android.
+
+Die Sprachen gelingen unterschiedlich gut. In einer kleinen Messung auf einem Server lag die Wortfehlerrate zwischen 4 % (Spanisch) und 21 % (Niederländisch), Deutsch bei gut 5 %. Wie schnell das Modell auf einem Handy läuft, ist noch nicht gemessen. Alle Zahlen stehen im [Prüfbericht](docs/TEST-REPORT.md).
+
+## Frei und Pro
+
+| | Frei | Still Pro |
+|---|:---:|:---:|
+| Schreiben, Sprechen, alle Fragen | ✓ | ✓ |
+| Kalender, Träume, Suche, Rückblick | ✓ | ✓ |
+| Sperre, Export, alle Lichter | ✓ | ✓ |
+| Persönliche Nachfragen durch eine KI, bis zu 20 am Tag | | ✓ |
+| Traumdeutung als eine mögliche Lesart | | ✓ |
+| Titel, Zusammenfassung und Rückblick von der KI | | ✓ |
+
+Pro soll ein einmaliger Kauf über Google Play werden und ist noch nicht erhältlich. In der Testversion sperrt oder öffnet ein Schalter unter **Einstellungen → Still Pro** die Funktionen. Für die KI trägst du einen eigenen Schlüssel ein, zum Beispiel von Google Gemini, Groq oder NVIDIA. Mehr dazu unter [KI-Anbieter](docs/PROVIDERS.md).
 
 ## Installieren
 
-Still unterstützt Android 10 und neuer. Die optische AGSL-Oberfläche verwendet Android 13 oder neuer und beschleunigtes Rendering. Öffne die signierte APK auf dem Zielgerät oder installiere sie mit `adb install Still-2.3.0.apk`. Bei der Installation über eine Datei kann Android die Erlaubnis zur Installation aus dieser Quelle abfragen.
+Still läuft ab Android 10. Das volle Licht und das echte Glas brauchen Android 13, darunter zeichnet Still eine einfachere Fassung.
 
-In **Einstellungen** liegen dein Name, deine Fragen und Stimmungen, Spracheingabe, Benachrichtigungen, Darstellung und Sprache, Privatsphäre und Daten sowie die KI-Nachfragen. Ein Entwurf wird während der Eingabe lokal gesichert. Er erscheint nach erneutem Öffnen hinter **Weiterschreiben**. Über **Einträge** findest du die Suche, den Kalender und Lesezeichen. Halte eine mit Passwort geschützte Datei und ihr Passwort getrennt. Ohne Passwort ist die exportierte Datei für jeden lesbar, der sie hat.
+1. Lade die APK aus der [Vorabversion 2.3.0](https://github.com/Furifix/Still-android/releases/tag/v2.3.0-test).
+2. Öffne sie auf dem Gerät. Android fragt beim ersten Mal, ob du Apps aus dieser Quelle erlaubst.
 
-## Bauen
+**Das ist eine Testversion.** Sie heißt „Still Test“, ist mit einem Debug-Schlüssel signiert und liegt neben einer installierten Version 1.1.0, ohne deren Einträge zu sehen. Auf echten Geräten wurde sie noch nicht geprüft. Nimm sie zum Ausprobieren, nicht als einziges Tagebuch.
 
-Vorausgesetzt sind JDK 17, Android SDK Platform 36 und Build Tools 36.0.0. Setze `ANDROID_HOME` oder lege die lokale Datei `local.properties` mit `sdk.dir=/pfad/zum/sdk` an. Gradle, AGP, Kotlin und Bibliotheken sind versioniert. Der Wrapper prüft die Prüfsumme seines Downloads.
+## Selbst bauen
+
+Du brauchst JDK 17, Android SDK Platform 36 und Build Tools 36.0.0. Setze `ANDROID_HOME` oder lege `local.properties` mit `sdk.dir=/pfad/zum/sdk` an.
 
 ```sh
-./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
-./gradlew :wear:assembleDebug
+./gradlew :app:assembleDebug :wear:assembleDebug
+./gradlew :app:testDebugUnitTest :wear:testDebugUnitTest :app:lintDebug
 ```
 
-Der Debug-Build trägt die Paket-ID `shop.realitaetcheck.still.debug` und liegt neben der veröffentlichten App. Er erlaubt Aufnahmen für Tests mit synthetischen Einträgen. Der Release-Build setzt Androids Screenshot-Schutz. Für ein signiertes Release erwartet Gradle diese Umgebungsvariablen.
+| Build | Paket-ID | Zweck |
+|---|---|---|
+| `debug` | `shop.realitaetcheck.still.debug` | Entwickeln, Bildschirmaufnahmen erlaubt |
+| `preview` | `shop.realitaetcheck.still.debug` | Verkleinert wie ein Release, zum Testen |
+| `release` | `shop.realitaetcheck.still` | Veröffentlichen, Bildschirmaufnahmen gesperrt |
 
-- `STILL_SIGNING_FILE` ist der absolute Pfad zum privaten Keystore.
-- `STILL_SIGNING_ALIAS` ist der Schlüsselalias.
-- `STILL_SIGNING_PASSWORD` ist das Keystore-Passwort.
-- `STILL_SIGNING_KEY_PASSWORD` ist optional, wenn das Schlüsselpasswort abweicht.
+<details>
+<summary><b>Signiertes Release und Updates</b></summary>
+<br>
 
-Baue mit `./gradlew :app:assembleRelease`. Schlüssel und Passwörter gehören außerhalb des Projekts.
+`./gradlew :app:assembleRelease` erwartet diese Umgebungsvariablen. Schlüssel und Passwörter gehören nicht ins Repository.
 
-## Updates und Gerätewechsel
+- `STILL_SIGNING_FILE`: absoluter Pfad zum privaten Keystore
+- `STILL_SIGNING_ALIAS`: Schlüsselalias
+- `STILL_SIGNING_PASSWORD`: Keystore-Passwort
+- `STILL_SIGNING_KEY_PASSWORD`: nur nötig, wenn das Schlüsselpasswort abweicht
 
-Die Paket-ID ist `shop.realitaetcheck.still`. Für ein Update müssen Paket-ID und Signatur zum installierten Build passen. Verwende für jedes Release denselben privaten Signaturschlüssel, erhöhe den `versionCode` und installiere das Update über die vorhandene App. Ein Release von 2.3.0 braucht den Schlüssel der veröffentlichten Versionen 1.0.0 bis 1.1.0. Bei ADB verwende `adb install -r Still-2.3.0.apk`. Deinstallieren oder **Speicherinhalt löschen** entfernt das lokale Journal und seinen Geräteschlüssel.
+Ein Update über eine installierte Version klappt nur mit derselben Signatur und einem höheren `versionCode`. Version 2.3.0 braucht dafür den Schlüssel der Versionen 1.0.0 bis 1.1.0. Deinstallieren oder **Speicherinhalt löschen** entfernt das Journal und seinen Geräteschlüssel.
 
-Erstelle vor einem Gerätewechsel oder einem Wechsel des Signaturschlüssels einen Export mit Passwort. Installiere auf dem Zielgerät und wähle **Einstellungen → Privatsphäre und Daten → Daten wieder einlesen**. Das führt Einträge über ihre IDs zusammen und erhält neuere lokale Fassungen. Die Datei enthält Einträge, Träume und Fragen. Die Gerätesperre, Erinnerungszeiten, Anbieterzugänge und Darstellung stellst du auf dem neuen Gerät separat ein. Die produktive Signatur des gelieferten Builds besitzt einen getrennten privaten Schlüssel. Wer Updates unabhängig signieren möchte, kann auf dem eigenen Gerät nach einer verschlüsselten Datensicherung einmalig zu einem selbst signierten Build wechseln.
+Vor einem Gerätewechsel: **Einstellungen → Privatsphäre und Daten → Meine Daten exportieren**, mit Passwort. Auf dem neuen Gerät dort **Daten wieder einlesen**. Neuere Einträge auf dem Gerät bleiben erhalten. Sperre, Erinnerungen, KI-Zugang und Darstellung stellst du neu ein.
 
-## Projektunterlagen
+</details>
+
+## Technik
+
+Kotlin, Jetpack Compose, Room, DataStore und Android Keystore. Das Licht ist ein AGSL-Shader, die Spracherkennung läuft mit [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) und [Nemotron 3.5 ASR](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b) von NVIDIA. 141 Tests prüfen die App, viele davon speichern Bilder der echten Oberfläche.
 
 - [Gestaltung](docs/DESIGN.md)
 - [Architektur](docs/ARCHITECTURE.md)
 - [KI-Anbieter](docs/PROVIDERS.md)
 - [Prüfbericht](docs/TEST-REPORT.md)
 - [Kampagnen](docs/KAMPAGNEN.md)
-- Schrift- und Iconlizenzen in `licenses/`
+
+Die Bilder hier stammen aus diesen Tests, nicht von einem Gerät. Alle Einträge darin sind erfunden.
+
+## Lizenz
+
+Der Code steht unter der [MIT-Lizenz](LICENSE). Schriften, Symbole und Sprachmodell haben eigene Lizenzen in [`licenses/`](licenses).
