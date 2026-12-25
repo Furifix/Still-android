@@ -88,7 +88,7 @@ Keine Serien zum Durchhalten, keine Punkte, kein Druck.
 - **Sperre** mit Fingerabdruck, Gesicht oder PIN.
 - **Meine Daten exportieren** ist ein Knopf. Du bekommst eine Datei, die du im Browser lesen und in Still wieder einlesen kannst. Mit Passwort ist sie verschlüsselt, ohne kann sie jeder lesen, der sie hat.
 
-Zwei Dinge verlassen das Gerät auf anderem Weg: Ohne Sprachpaket nutzt Still die Spracheingabe deines Handys, und die kann Ton an ihren Anbieter senden. Das Sprachpaket selbst kommt einmalig von Hugging Face.
+Gut zu wissen: Ohne Sprachpaket nutzt Still die Spracheingabe deines Handys, und die kann Ton an ihren Anbieter senden. Das Sprachpaket lädt Still einmal von Hugging Face, dabei geht nichts aus deinem Journal hinaus.
 
 <br clear="right">
 
