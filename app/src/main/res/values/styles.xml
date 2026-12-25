@@ -1,0 +1,14 @@
+<resources>
+  <style name="Still.Theme" parent="android:style/Theme.Material.NoActionBar">
+    <item name="android:windowBackground">#000000</item>
+    <item name="android:windowLightStatusBar">false</item>
+    <item name="android:windowLightNavigationBar">false</item>
+    <item name="android:colorAccent">#F0B7A7</item>
+    <item name="android:windowActionModeOverlay">true</item>
+  </style>
+  <style name="Still.Start" parent="Theme.SplashScreen">
+    <item name="windowSplashScreenBackground">#000000</item>
+    <item name="windowSplashScreenAnimatedIcon">@drawable/still_icon</item>
+    <item name="postSplashScreenTheme">@style/Still.Theme</item>
+  </style>
+</resources>

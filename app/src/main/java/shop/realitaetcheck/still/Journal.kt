@@ -1,0 +1,514 @@
+package shop.realitaetcheck.still
+
+import android.app.Application
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import androidx.compose.runtime.*
+import androidx.datastore.preferences.core.*
+import androidx.datastore.preferences.preferencesDataStore
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.room.*
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+import org.json.JSONArray
+import org.json.JSONObject
+import java.nio.ByteBuffer
+import java.security.KeyStore
+import java.security.SecureRandom
+import java.time.LocalDate
+import java.util.UUID
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.PBEKeySpec
+import javax.crypto.spec.SecretKeySpec
+
+internal enum class Mode(val label: String) {
+    FREE("Freies Schreiben"), GUIDED("Geführter Eintrag"), QUICK("Kurz innehalten")
+}
+internal val moods = listOf("Ruhig","Leicht","Wach","Schwer","Unruhig","Gemischt")
+internal val questions = listOf(
+    "Was ist dir heute im Kopf geblieben?",
+    "Welchen kleinen Moment möchtest du festhalten?",
+    "Was hat dir heute Energie gegeben?",
+    "Was hat mehr Raum eingenommen, als du wolltest?",
+    "Wann hast du heute kurz aufgeatmet?",
+    "Welches Gespräch klingt noch nach?",
+    "Was war heute anders als erwartet?",
+    "Was würdest du von diesem Tag gerne mitnehmen?",
+    "Was beschäftigt dich gerade?",
+    "Wann hast du dich heute ganz bei dir gefühlt?",
+    "Was hättest du heute gut gebrauchen können?",
+    "Was möchtest du für morgen offenlassen?",
+    "Was ist dir erst im Rückblick aufgefallen?",
+    "Welche Kleinigkeit hat einen Unterschied gemacht?",
+    "Was hast du heute übersehen, bis es still wurde?"
+)
+internal val followUps = listOf(
+    "Was genau ist dir daran wichtig?",
+    "An welchen Augenblick denkst du dabei zuerst?",
+    "Was hast du in dem Moment gebraucht?",
+    "Was möchtest du davon in Erinnerung behalten?",
+    "Was daran würdest du jemandem erzählen?",
+    "Was würdest du beim nächsten Mal anders machen?",
+    "Was ist dir daran erst später aufgefallen?"
+)
+
+private val relevantQuestions = listOf(
+    listOf("gespräch","telefon","erzählt") to "Was ist dir von diesem Gespräch geblieben?",
+    listOf("arbeit","team","büro") to "Gab es bei der Arbeit einen Moment, der nachwirkt?",
+    listOf("spaziergang","wald","draußen") to "Was ist dir draußen besonders aufgefallen?",
+    listOf("müde","pause","geschlafen") to "Wann hättest du heute eine Pause gebrauchen können?",
+    listOf("gefreut","schön","gelacht") to "Was hat den Moment für dich besonders gemacht?"
+)
+
+internal fun localFollowUp(body: String, step: Int): String {
+    val lower = body.lowercase(German)
+    val observed = relevantQuestions.filter { (words,_) -> words.any { it in lower } }
+    return if (step < observed.size) observed[step].second
+    else followUps[Math.floorMod(step-observed.size,followUps.size)]
+}
+
+internal data class Note(
+    val id: String = UUID.randomUUID().toString(),
+    val day: String = LocalDate.now().toString(),
+    val title: String = "",
+    val body: String = "",
+    val mode: Mode = Mode.FREE,
+    val mood: String = "",
+    val tags: String = "",
+    val favorite: Boolean = false,
+    val palette: Int = 0,
+    val question: String = "",
+    val step: Int = 0,
+    val reflection: String = "",
+    val completed: Boolean = false,
+    val updated: Long = System.currentTimeMillis()
+) {
+    val hasContent get() = body.isNotBlank() || title.isNotBlank() || mood.isNotBlank()
+    fun json() = JSONObject().put("id",id).put("day",day).put("title",title).put("body",body)
+        .put("mode",mode.name).put("mood",mood).put("tags",tags).put("favorite",favorite)
+        .put("palette",palette).put("question",question).put("step",step).put("reflection",reflection)
+        .put("completed",completed).put("updated",updated)
+    companion object {
+        fun read(j: JSONObject): Note {
+            val id = UUID.fromString(j.getString("id")).toString()
+            val day = LocalDate.parse(j.getString("day")).toString()
+            return Note(id,day,j.optString("title"),j.optString("body"),
+                runCatching { Mode.valueOf(j.optString("mode")) }.getOrDefault(Mode.FREE),
+                j.optString("mood"),j.optString("tags"),j.optBoolean("favorite"),j.optInt("palette").coerceIn(palettes.indices),
+                j.optString("question"),j.optInt("step").coerceAtLeast(0),j.optString("reflection"),
+                j.optBoolean("completed"),j.optLong("updated"))
+        }
+    }
+}
+
+@Entity(tableName="sealed_entries")
+internal data class SealedEntry(@PrimaryKey val id: String, val payload: ByteArray)
+
+@Dao
+internal interface JournalDao {
+    @Query("SELECT * FROM sealed_entries") fun observe(): Flow<List<SealedEntry>>
+    @Query("SELECT * FROM sealed_entries") suspend fun all(): List<SealedEntry>
+    @Upsert suspend fun upsert(entry: SealedEntry)
+    @Upsert suspend fun upsert(entries: List<SealedEntry>)
+    @Query("DELETE FROM sealed_entries WHERE id = :id") suspend fun delete(id: String)
+}
+
+@Database(entities=[SealedEntry::class],version=1,exportSchema=false)
+internal abstract class JournalDatabase : RoomDatabase() {
+    abstract fun entries(): JournalDao
+}
+
+internal class Vault {
+    private val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+    private val key: SecretKey by lazy {
+        synchronized(Vault::class.java) {
+            store.load(null)
+            (store.getKey("still.note.v1",null) as? SecretKey) ?: KeyGenerator
+                .getInstance(KeyProperties.KEY_ALGORITHM_AES,"AndroidKeyStore").run {
+                    init(KeyGenParameterSpec.Builder("still.note.v1",KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                        .setKeySize(256).setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                        .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
+                    generateKey()
+                }
+        }
+    }
+
+    fun seal(clear: ByteArray, purpose: String): ByteArray = Cipher.getInstance("AES/GCM/NoPadding").run {
+        init(Cipher.ENCRYPT_MODE,key)
+        updateAAD(purpose.toByteArray())
+        iv + doFinal(clear)
+    }
+    fun open(sealed: ByteArray, purpose: String): ByteArray = Cipher.getInstance("AES/GCM/NoPadding").run {
+        require(sealed.size >= 28)
+        init(Cipher.DECRYPT_MODE,key,GCMParameterSpec(128,sealed,0,12))
+        updateAAD(purpose.toByteArray())
+        doFinal(sealed,12,sealed.size-12)
+    }
+}
+
+internal object Backup {
+    private val header = "STILLBK1".toByteArray()
+    private const val iterations = 600_000
+    internal const val maxSize = 32 * 1024 * 1024
+    private fun derive(password: CharArray,salt: ByteArray): SecretKey {
+        val spec = PBEKeySpec(password,salt,iterations,256)
+        return try {
+            val bytes = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+            SecretKeySpec(bytes,"AES").also { bytes.fill(0) }
+        } finally { spec.clearPassword() }
+    }
+
+    fun encrypt(clear: ByteArray,password: CharArray): ByteArray {
+        require(password.size >= 8 && clear.size <= maxSize-52)
+        val random = SecureRandom()
+        val salt = ByteArray(16).also(random::nextBytes)
+        val nonce = ByteArray(12).also(random::nextBytes)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE,derive(password,salt),GCMParameterSpec(128,nonce))
+        cipher.updateAAD(header)
+        return header+salt+nonce+cipher.doFinal(clear)
+    }
+
+    fun decrypt(bytes: ByteArray,password: CharArray): ByteArray {
+        require(bytes.size in 52..maxSize)
+        val data = ByteBuffer.wrap(bytes)
+        val version = ByteArray(header.size).also { data.get(it) }
+        require(version.contentEquals(header))
+        val salt = ByteArray(16).also { data.get(it) }
+        val nonce = ByteArray(12).also { data.get(it) }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE,derive(password,salt),GCMParameterSpec(128,nonce))
+        cipher.updateAAD(header)
+        return cipher.doFinal(bytes,data.position(),data.remaining())
+    }
+}
+
+internal val Context.settingsStore by preferencesDataStore("still_preferences")
+internal object Preference {
+    val palette = intPreferencesKey("palette")
+    val reduced = booleanPreferencesKey("reduced_motion")
+    val contrast = booleanPreferencesKey("contrast")
+    val lock = booleanPreferencesKey("device_lock")
+    val reminders = stringPreferencesKey("reminders")
+}
+internal data class Options(
+    val palette: Int = DEFAULT_PALETTE, val reduced: Boolean = false, val contrast: Boolean = false,
+    val lock: Boolean = false, val loaded: Boolean = false
+)
+internal val Context.journal: JournalDatabase get() = DatabaseSingleton.get(this)
+private object DatabaseSingleton {
+    private var db: JournalDatabase? = null
+    @Synchronized fun get(context: Context): JournalDatabase = db ?: Room.databaseBuilder(
+        context.applicationContext,JournalDatabase::class.java,"still.db"
+    ).build().also { db = it }
+}
+private const val DRAFT = "active_draft"
+
+internal class JournalModel(private val app: Application) : AndroidViewModel(app) {
+    private val vault = Vault()
+    private val dao = app.journal.entries()
+    private val secrets = app.getSharedPreferences("still_sealed",Context.MODE_PRIVATE)
+    private val writes = kotlinx.coroutines.sync.Mutex()
+    private val navigator = mutableStateOf("today")
+    var page: String get() = navigator.value
+        private set(value) { navigator.value = value }
+    var draft by mutableStateOf<Note?>(null)
+        private set
+    private var cursorEntry: String? = null
+    private var cursorStart: Int = 0
+    private var cursorEnd: Int = 0
+
+    fun selection(note: Note): androidx.compose.ui.text.TextRange {
+        if (cursorEntry != note.id) return androidx.compose.ui.text.TextRange(note.body.length)
+        return androidx.compose.ui.text.TextRange(cursorStart.coerceIn(0,note.body.length),cursorEnd.coerceIn(0,note.body.length))
+    }
+
+    fun rememberSelection(id: String,start: Int,end: Int) {
+        cursorEntry = id
+        cursorStart = start
+        cursorEnd = end
+    }
+    var message by mutableStateOf("")
+    var busy by mutableStateOf(false)
+        private set
+    var unlocked by mutableStateOf(false)
+    var storageReady by mutableStateOf(false)
+        private set
+    private var editorReturn = "today"
+    private var recovery = false
+    private var needsSave = false
+    private var aiJob: Job? = null
+    var waiting by mutableStateOf(false)
+        private set
+    var retrospectives by mutableStateOf<Map<String,String>>(emptyMap())
+        private set
+    var connectionStatus by mutableStateOf("")
+        private set
+    var ai by mutableStateOf(ProviderSettings())
+        private set
+
+    val options = app.settingsStore.data.map {
+        Options(it[Preference.palette]?:DEFAULT_PALETTE,it[Preference.reduced]?:false,it[Preference.contrast]?:false,it[Preference.lock]?:false,true)
+    }.stateIn(viewModelScope,SharingStarted.Eagerly,Options())
+
+    val entries = dao.observe().map { rows ->
+        rows.map { Note.read(JSONObject(vault.open(it.payload,"entry:${it.id}").decodeToString())) }
+            .sortedWith(compareByDescending<Note> { it.day }.thenByDescending { it.updated })
+    }.flowOn(Dispatchers.IO).catch { message = "Das Journal konnte nicht geöffnet werden." }
+        .stateIn(viewModelScope,SharingStarted.Eagerly,emptyList())
+
+    init {
+        viewModelScope.launch {
+            try {
+                val restored = withContext(Dispatchers.IO) {
+                    readSecret(DRAFT)?.let { Note.read(JSONObject(it)) } to
+                        (readSecret("provider")?.let { ProviderSettings.read(JSONObject(it)) } ?: ProviderSettings())
+                }
+                draft = restored.first
+                ai = restored.second
+                retrospectives = withContext(Dispatchers.IO) { readRetrospectives() }
+                recovery = draft != null
+                needsSave = recovery
+                storageReady = true
+            } catch (_: Exception) { message = "Der lokale Speicher konnte nicht geöffnet werden." }
+        }
+    }
+
+    private fun readSecret(name: String): String? = secrets.getString(name,null)?.let {
+        vault.open(android.util.Base64.decode(it,android.util.Base64.NO_WRAP),name).decodeToString()
+    }
+    private fun setSecret(name: String,value: String?): Boolean {
+        val edit = secrets.edit()
+        if (value == null) edit.remove(name) else edit.putString(name,android.util.Base64.encodeToString(
+            vault.seal(value.toByteArray(),name),android.util.Base64.NO_WRAP))
+        return edit.commit()
+    }
+
+    fun <T> option(key: Preferences.Key<T>,value: T) {
+        viewModelScope.launch { app.settingsStore.edit { it[key]=value } }
+    }
+
+    fun navigate(target: String) {
+        if (page == "write" && target != "write" && needsSave) { save(false,target); return }
+        page = target
+        if (target != "reflections") stopAi()
+    }
+
+    fun start(mode: Mode,palette: Int, question: String,existing: Note? = null) {
+        if (!storageReady || busy) return
+        val old = draft
+        if (needsSave && old != null && old.id != existing?.id && (!recovery || existing != null)) {
+            save(false,page) { start(mode,palette,question,existing) }
+            return
+        }
+        stopAi()
+        editorReturn = if (page == "write" || page == "settings") "today" else page
+        if (!recovery || old == null || existing != null && old.id != existing.id) {
+            draft = existing ?: Note(mode=mode,palette=palette,question=if(mode == Mode.FREE) "" else question)
+            needsSave = false
+        }
+        recovery = false
+        page = "write"
+    }
+
+    private var draftWrite: Job? = null
+    fun edit(transform: (Note) -> Note) {
+        val current = draft ?: return
+        if (busy) return
+        val changed = transform(current).copy(updated=System.currentTimeMillis())
+        if (changed == current) return
+        draft = changed
+        needsSave = true
+        draftWrite = viewModelScope.launch {
+            writes.lock()
+            try { withContext(Dispatchers.IO) { check(setSecret(DRAFT,changed.json().toString())) } }
+            catch (_: Exception) { message = "Der Entwurf konnte nicht gesichert werden." }
+            finally { writes.unlock() }
+        }
+    }
+
+    fun save(completed: Boolean,target: String = editorReturn,after: (() -> Unit)? = null) {
+        if (busy) return
+        val current = draft ?: return
+        if (!needsSave && !completed) { page=target; return }
+        busy = true
+        stopAi()
+        viewModelScope.launch {
+            writes.lock()
+            try {
+                withContext(Dispatchers.IO) {
+                    if (current.hasContent) {
+                        val note = current.copy(completed=current.completed || completed)
+                        dao.upsert(encrypt(note))
+                    }
+                    check(setSecret(DRAFT,null))
+                }
+                needsSave = false
+                recovery = false
+                draft=null
+                page=target
+                if (completed) message = "Eintrag gespeichert"
+                busy = false
+                after?.invoke()
+            } catch (_: Exception) { message="Speichern fehlgeschlagen. Dein Entwurf bleibt geöffnet." }
+            finally { busy=false; writes.unlock() }
+        }
+    }
+
+    private fun encrypt(note: Note) = SealedEntry(note.id,vault.seal(note.json().toString().toByteArray(),"entry:${note.id}"))
+
+    fun updateEntry(note: Note) {
+        viewModelScope.launch {
+            try { withContext(Dispatchers.IO) { dao.upsert(encrypt(note)) } }
+            catch (_: Exception) { message="Änderung konnte nicht gespeichert werden." }
+        }
+    }
+
+    fun delete(note: Note) {
+        viewModelScope.launch {
+            writes.lock()
+            try {
+                withContext(Dispatchers.IO) {
+                    if (draft?.id == note.id) check(setSecret(DRAFT,null))
+                    dao.delete(note.id)
+                }
+                if(draft?.id == note.id) { draft=null; needsSave=false; recovery=false }
+                message = "Eintrag gelöscht"
+            } catch (_: Exception) { message="Löschen fehlgeschlagen." }
+            finally { writes.unlock() }
+        }
+    }
+
+    fun saveProvider(settings: ProviderSettings) {
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { check(setSecret("provider",settings.json().toString())) }
+                ai = settings
+                message = "KI-Einstellungen gespeichert"
+            } catch (_: Exception) { message = "Einstellungen konnten nicht gespeichert werden." }
+        }
+    }
+
+    fun testProvider(settings: ProviderSettings) {
+        if (waiting) return
+        connectionStatus = "Verbindung wird geprüft …"
+        aiJob = viewModelScope.launch {
+            try {
+                waiting = true
+                callProvider(settings,"Antworte kurz auf diese Testfrage: Welche Farbe hat das Beispielwort Blau?")
+                connectionStatus = "Verbindung bestätigt"
+            } catch (e: CancellationException) { connectionStatus="Prüfung abgebrochen"; throw e }
+            catch (e: Exception) { connectionStatus = providerError(e) }
+            finally { waiting = false }
+        }
+    }
+
+    fun reflect(action: String, notes: List<Note> = emptyList(),retrospectiveKey: String = "") {
+        if (waiting) return
+        val current = draft
+        if (action == "next" && current != null) {
+            edit { it.copy(question=if(it.body.isBlank()) questions[Math.floorMod(it.step+1,questions.size)]
+                else localFollowUp(it.body,it.step),step=it.step+1) }
+            return
+        }
+        if (!ai.enabled) return
+        val settings = ai
+        val source = if (action == "retrospective") notes else listOfNotNull(current)
+        val prior = if (settings.history && action != "retrospective") entries.value.filter { it.id != current?.id }.take(4) else emptyList()
+        val material = (source+prior).distinctBy { it.id }.joinToString("\n\n") { "${it.day}\n${it.body.take(5500)}" }.take(24000)
+        if (material.isBlank()) return
+        val task = when(action) {
+            "deeper" -> "Stelle genau eine kurze, konkrete Rückfrage zum jüngsten Text. Sprich die Person mit du an."
+            "title" -> "Schlage genau einen schlichten, kurzen Titel vor. Gib nur den Titel aus."
+            "summary" -> "Fasse den heutigen Eintrag in höchstens drei kurzen Sätzen zusammen."
+            else -> "Schreibe einen knappen Rückblick. Nenne belegte Momente, Aktivitäten und gegebenenfalls wiederkehrende Themen. Erfinde keine Details."
+        }
+        aiJob = viewModelScope.launch {
+            try {
+                waiting = true
+                val response = callProvider(settings,reflectionPrompt(task,material))
+                when(action) {
+                    "deeper" -> edit { it.copy(question=response.lineSequence().first().take(240),step=it.step+1) }
+                    "title" -> edit { it.copy(title=response.lineSequence().first().trim('"','„','“').take(100)) }
+                    "summary" -> edit { it.copy(reflection=response.take(1500)) }
+                    else -> {
+                        val updated = withContext(Dispatchers.IO) {
+                            val all = readRetrospectives().toMutableMap()
+                            all[retrospectiveKey] = response
+                            check(setSecret("retrospectives",JSONObject(all).toString()))
+                            all.toMap()
+                        }
+                        retrospectives = updated
+                    }
+                }
+            } catch(e: CancellationException) { throw e }
+            catch(e: Exception) { message=providerError(e) }
+            finally { waiting=false }
+        }
+    }
+
+    fun stopAi() { aiJob?.cancel(); aiJob=null; waiting=false }
+    private fun readRetrospectives(): Map<String,String> {
+        val history = readSecret("retrospectives")?.let(::JSONObject) ?: return emptyMap()
+        return history.keys().asSequence().associateWith { history.getString(it) }
+    }
+
+    suspend fun export(format: String,password: CharArray): ByteArray = withContext(Dispatchers.IO) {
+        val rows = dao.all().map { Note.read(JSONObject(vault.open(it.payload,"entry:${it.id}").decodeToString())) }.toMutableList()
+        readSecret(DRAFT)?.let { Note.read(JSONObject(it)) }?.takeIf { it.hasContent }?.let { live ->
+            rows.removeAll { it.id == live.id }
+            rows.add(live)
+        }
+        val ordered = rows.sortedWith(compareBy<Note> { it.day }.thenBy { it.updated })
+        val history = readRetrospectives()
+        val json = JSONObject().put("version",1).put("entries",JSONArray().apply { ordered.forEach { put(it.json()) } })
+            .put("retrospectives",JSONObject(history))
+        when(format) {
+            "backup" -> Backup.encrypt(json.toString().toByteArray(),password)
+            "markdown" -> ordered.joinToString("\n\n") {
+                buildString {
+                    append("# ${it.day}")
+                    if(it.title.isNotBlank()) append(" · ${it.title.replace('\n',' ')}")
+                    append("\n\n")
+                    if(it.mood.isNotBlank()) append("Stimmung: ${it.mood}\n\n")
+                    if(it.tags.isNotBlank()) append("Schlagwörter: ${it.tags}\n\n")
+                    append(it.body)
+                    if(it.reflection.isNotBlank()) append("\n\n## Zusammenfassung\n\n${it.reflection}")
+                }
+            }.plus(history.entries.joinToString("") { (period,reflection) -> "\n\n# Rückblick · $period\n\n$reflection" }).toByteArray()
+            else -> json.toString(2).toByteArray()
+        }
+    }
+
+    suspend fun restore(bytes: ByteArray,password: CharArray): Int {
+        val restored = withContext(Dispatchers.IO) {
+            val raw = Backup.decrypt(bytes,password)
+            try {
+                val json = JSONObject(raw.decodeToString())
+                require(json.getInt("version")==1)
+                val array = json.getJSONArray("entries")
+                val notes = List(array.length()) { Note.read(array.getJSONObject(it)) }.distinctBy { it.id }
+                val history = readRetrospectives().toMutableMap()
+                json.optJSONObject("retrospectives")?.let { imported ->
+                    imported.keys().forEach { key -> history.putIfAbsent(key,imported.getString(key)) }
+                }
+                val count = app.journal.withTransaction {
+                    val existing = dao.all().associate { it.id to Note.read(JSONObject(vault.open(it.payload,"entry:${it.id}").decodeToString())).updated }
+                    val accepted = notes.filter { (existing[it.id] ?: Long.MIN_VALUE) < it.updated }
+                    dao.upsert(accepted.map(::encrypt))
+                    accepted.size
+                }
+                check(setSecret("retrospectives",JSONObject(history).toString()))
+                count to history.toMap()
+            } finally { raw.fill(0) }
+        }
+        retrospectives = restored.second
+        return restored.first
+    }
+}

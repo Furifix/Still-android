@@ -1,0 +1,17 @@
+# Architecture
+
+Still is a single-activity Kotlin and Compose application. Material 3 Adaptive supplies window size classes. Compact windows get a continuous dark bottom bar with three labeled destinations, medium windows center the writing measure, and expanded landscape windows expose a rail and a contextual archive pane.
+
+- `MainActivity.kt` handles destinations, edge-to-edge insets, splash, device authentication, and reminder intents.
+- `Design.kt` holds type, color, icon, target, and control conventions. Cormorant Garamond is the editorial face and Instrument Sans the control face. The display face has tight tracking and long entries use an open reading line height.
+- `Atmosphere.kt` implements two AGSL programs. The first forms an asymmetrical mesh from localized light fields. The two full-field palettes balance broad color washes with a shaped exposure limit in the reading area. The other palettes use an exact black base. A slow phase uniform drives domain warping. Texture is derived from pixel position with two spatial scales and luminance-sensitive gain. The lens takes the same atmosphere as a shader input, maps its local coordinates to the root, and selectively refracts and blurs that backdrop. The shader uses a rounded signed distance, edge normals, a thickness-controlled sampling distance, narrow RGB separation, and dark internal shading. The visual fallback uses localized radial fields and a dark surface. No screenshot or per-frame bitmap is needed.
+- `Journal.kt` exposes state through a ViewModel and Flows. Room contains an opaque random identifier and AES-GCM ciphertext per entry. Date, status, titles, moods, tags, and content are inside the authenticated payload. Search decrypts entries in memory, and Room has no plaintext full-text index. Sensitive drafts, reflection history, and provider credentials are encrypted before persistence.
+- `Speech.kt` is a foreground Android SpeechRecognizer session. RMS callbacks feed the waveform. The recognizer provides audio handling and transcription, and Still never writes a recording. Results and partial text use the current text selection for insertion.
+- `Provider.kt` adapts explicit user requests to the configured HTTPS API. It validates certificate trust through Android, rejects redirects, bounds response size, and never fails over to another service.
+- `Reminders.kt` schedules a single unique WorkManager check. It evaluates current local clock time and weekday and deduplicates each slot by local date. The notification content is generic and Android hides it on the lock screen.
+
+## Privacy and reliability
+
+Keys reside in Android Keystore. The app binds ciphertext to its record or storage purpose via authenticated associated data. Android backup is disabled. Authentication uses the device's credentials and gates the UI, while the key remains available for encrypted background storage and reminder checks. Release windows use FLAG_SECURE. Completed writes wait for successful storage and failed saves keep the draft open. Exports are created only at the destination selected through Android's Storage Access Framework. Encrypted backups use PBKDF2-HMAC-SHA256 with a fresh salt and AES-GCM with a fresh nonce and authenticated format header.
+
+The phone and tablet use the same local data model. Still does not require an account, network access, or a resident development service. The release includes no synchronization service or analytics.
