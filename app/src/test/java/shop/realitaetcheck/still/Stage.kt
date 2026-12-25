@@ -109,7 +109,8 @@ internal class Stage(val rule: AndroidComposeTestRule<ActivityScenarioRule<Compo
         // Storage works on its own threads. Wait for it, not for a guessed time.
         val end=System.currentTimeMillis()+20_000
         while((!vm.storageReady || !vm.options.value.loaded) && System.currentTimeMillis()<end) { ShadowLooper.idleMainLooper(); Thread.sleep(10) }
-        vm.option(Preference.language,language); vm.option(Preference.welcomed,welcomed); setup(vm)
+        // The settings outlive a test. A lock left on by one would hide the app from all that follow.
+        vm.option(Preference.lock,false); vm.option(Preference.language,language); vm.option(Preference.welcomed,welcomed); setup(vm)
         while((vm.options.value.language!=language || vm.options.value.welcomed!=welcomed || !vm.entriesReady) && System.currentTimeMillis()<end) { ShadowLooper.idleMainLooper(); Thread.sleep(10) }
         settle()
         rule.setContent { StillApp(vm,0,shortcuts,{}) }

@@ -58,7 +58,7 @@ class MoreShots {
         s.start { it.option(Preference.lock,true); it.unlocked=false }
         s.shot("phone-locked")
         Assert.assertTrue(s.says("Entsperren")); Assert.assertFalse(s.says("Schreiben")); Assert.assertFalse(s.says("24. Dezember, ruhig"))
-        s.vm.unlocked=true; s.run(1200); Assert.assertTrue(s.says("Schreiben"))
+        rule.runOnUiThread { s.vm.unlocked=true; androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications() }; s.run(1200); s.shot("phone-unlocked"); Assert.assertTrue("open again",s.says("Schreiben"))
         s.vm.option(Preference.lock,false); s.run(300)
     }
     @Test fun licences() { s.start(); s.tap("Einstellungen",1200); s.tap("Still ${BuildConfig.VERSION_NAME}, Lizenzen"); s.shot("phone-licences") }

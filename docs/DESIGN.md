@@ -6,7 +6,7 @@ Still zeigt eine Frage, ein Licht und wenig dazwischen. Das Licht gehört zum In
 
 - Eine Stimmung ist immer ein Kreis.
 - Ein Tag ist immer ein rundes Fenster (42 × 52 dp, Radius 14). Im Rückblick wird es zur Kapsel (42 × 68 dp).
-- Geräuchertes Glas liegt nur auf Handlungen: Schreiben, Sprechen, Abschluss und runde Knöpfe. Text, Listen und die Leiste mit Geführt, Frei und Kurz stehen ohne Glas.
+- Geräuchertes Glas liegt nur auf Handlungen: Schreiben, Sprechen, Abschluss und runde Knöpfe. Text, Listen und die Leiste mit Mit Frage, Frei und Stimmung stehen ohne Glas.
 - Der eigene Schalter trägt eine ruhige Farbe. Die Lichtverläufe der Regler unterscheiden sich voneinander.
 
 ## Schrift
@@ -47,7 +47,7 @@ Der Text folgt der Schriftgröße des Systems und dem Regler Textgröße. Ab 150
 | | | | Unruhig | Glut |
 | | | | Gemischt | Pflaumendämmerung |
 
-Die Grundfläche ist #000000. Das Korn liegt nur auf dem Licht und bleibt an seiner Stelle. Beim Sprechen antwortet das Licht auf die Lautstärke.
+Die Grundfläche ist #000000. Im hellen Design ist sie ein warmes Weiß, das Licht liegt darauf als Pastell. Das Korn liegt nur auf dem Licht und bleibt an seiner Stelle. Beim Sprechen antwortet das Licht auf die Lautstärke.
 
 ## Bewegung
 
@@ -56,11 +56,16 @@ Alle Wege laufen über `Scene` in `Motion.kt`. Federn lassen sich jederzeit unte
 | Geste | Wirkung | Sichtbarer Weg |
 |---|---|---|
 | Woche nach unten ziehen | Kalender klappt auf | Datum antippen |
-| Seite nach oben ziehen | Schreiben beginnt | Schreiben |
+| Heute nach unten ziehen | Schreiben beginnt | Schreiben |
+| Über das Ende des Eintrags nach oben schieben | Schreiben schließt | Zurück |
+| Einstellungsseite nach rechts schieben | eine Seite zurück | Zurück |
 | Frage zur Seite wischen | andere Frage | Andere Frage |
 | Mikrofon halten | Aufnahme, solange gehalten | Sprechen antippen |
 | Eintrag zur Seite wischen | Nachbartag | Links am Ende des Eintrags |
 | Blatt nach unten ziehen | Blatt schließt | Schließen |
+| Eintrag oder Frage halten | Menü mit Bearbeiten, Merken, Löschen | Menü im Eintrag |
+
+Was eine Geste öffnet, schließt dieselbe Geste in die andere Richtung.
 
 Löschen ist nie eine Wischgeste.
 
@@ -69,3 +74,11 @@ Löschen ist nie eine Wischgeste.
 **Text.** `Flow.kt` trennt Messen und Setzen. `prepare()` misst jedes Wort einmal, `flow()` rechnet danach nur noch mit Zahlen. Darum kann jedes Wort der Frage einzeln an seinen neuen Platz gleiten, und der diktierte Text bricht in jedem Bild neu um. Die Idee stammt von [Pretext](https://github.com/chenglou/pretext) von Cheng Lou, einer Bibliothek für den Browser. Still enthält davon keinen Code.
 
 **Ruhe.** „Aus“ unter Bewegung und Androids Einstellung zum Entfernen von Animationen ersetzen Wege durch Überblendungen. Der Energiesparmodus, der Hintergrund und verdeckte Flächen halten das Licht an.
+
+## Große und gefaltete Bildschirme
+
+Heute, Einträge, Träume und Schreiben teilen sich ein Raster: links das Licht, rechts die Liste, der Wechsel verschiebt nichts. Flächen beginnen unter der Statusleiste und haben keine Kontur. Geprüft an 360 × 880, 412 × 412, 673 × 841, 840 × 720 und 1280 × 800 dp.
+
+## Sprachen
+
+Kein Text steht fest in einer Breite. Datumsangaben folgen der Reihenfolge der Sprache. Wo der ganze Wochentag die Zeile bräche, steht seine Kurzform.

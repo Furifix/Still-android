@@ -70,3 +70,16 @@ Offen ohne Gerät: Bildrate und Akku, Mikrofon und Spracherkennung auf echter Ha
 - In den Einstellungen öffnet jede Zeile eine Seite von rechts. Auf dem Tablet rückt der Rest um eine Spalte nach links. Ungesicherte Eingaben werden vor dem Verlassen erfragt.
 - Neues App-Icon: zwei Anführungszeichen im Licht zweier Stimmungen auf Schwarz. Benachrichtigungen zeigen dieselbe Form einfarbig.
 - 69 Tests bestanden (vor dem Tausch der Icon-Dateien), danach App-Bau und Lint mit 0 Fehlern.
+
+## Update 2.2.0
+
+- 135 Tests in der App und 1 Test in der Uhr-App bestanden. Android Lint meldet 0 Fehler, 6 Warnungen in der App und 7 in der Uhr-App.
+- Neun Sprachen: Ein Test liest den Quelltext und vergleicht jeden Text mit jeder Sprachdatei, auch Platzhalter und Leerzeichen am Rand. Heute, Einträge, Träume und Einstellungen wurden in allen acht neuen Sprachen als Bilder gespeichert und stichprobenartig angesehen. Die Übersetzungen hat noch niemand gegengelesen, der die Sprache als Muttersprache spricht.
+- Gesten: Ein Test zieht Einstellungsseiten nach rechts zu und schiebt das Schreiben nach oben weg. Dabei fiel auf, dass die Seite unter dem Finger mitlief und nur der halbe Weg zählte. Behoben.
+- Größe: Die Test-APK für arm64 hat 35 MB, vorher 129 MB. Komprimiert sind es 13,6 MB, das ist eine Schätzung für den Download aus Google Play. Das Sprachmodell lädt Still beim ersten Diktat.
+- Formate: Klappgeräte offen, hoch und geschlossen, quadratisch, Tablet quer und hoch, hell und dunkel, als Bilder aus Robolectric.
+- Die App-Bilder und die Testbuilds entstehen aus demselben Quelltext. Die mit R8 verkleinerte APK wurde gebaut, aber auf keinem Gerät gestartet.
+
+Offen ohne Gerät: Start der verkleinerten APK, Verbindung zwischen Uhr und Handy, Kauf über Google Play, Download des Sprachmodells auf dem Handy, Antwort einer echten KI, Mikrofon, Haptik, Biometrie, TalkBack, Bildrate, Akku und das Update über eine installierte 1.1.0.
+
+Nur vorbereitet: Konto und Sync. Vor einer Veröffentlichung müssen das Produkt `still_pro` in der Play Console angelegt, der Testschalter für die Bezahlschranke entfernt und die Lizenz des Sprachmodells geklärt werden.

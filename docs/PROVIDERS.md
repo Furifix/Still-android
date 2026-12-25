@@ -1,6 +1,6 @@
 # KI-Schreibbegleitung
 
-Lokale Fragen funktionieren offline. Externe KI ist bei der Installation aus. In **Einstellungen → KI-Schreibbegleitung** sind Verbindungstest, Basisadresse, Modell, Schlüssel, Zeitlimit und der Zugriff auf frühere Einträge konfigurierbar. Der Verbindungstest sendet einen synthetischen Satz über die Farbe Blau. Beim späteren Senden zeigt Still den Anbieter und den Host zur Freigabe an.
+Lokale Fragen funktionieren offline. Externe KI ist bei der Installation aus und gehört zu Still Pro. Pro darf sie höchstens 20-mal am Tag fragen. Vor jedem Senden zeigt Still, wohin welcher Text geht und was das für die Daten heißt. In **Einstellungen → KI-Schreibbegleitung** sind Verbindungstest, Basisadresse, Modell, Schlüssel, Zeitlimit und der Zugriff auf frühere Einträge konfigurierbar. Der Verbindungstest sendet einen synthetischen Satz über die Farbe Blau. Beim späteren Senden zeigt Still den Anbieter und den Host zur Freigabe an.
 
 | Anbieter | Beispiel für die Basisadresse | App-Pfad |
 | --- | --- | --- |
@@ -8,7 +8,8 @@ Lokale Fragen funktionieren offline. Externe KI ist bei der Installation aus. In
 | Ollama | `https://<dein-privater-host>` | `/api/chat` |
 | NVIDIA NIM | `https://integrate.api.nvidia.com/v1` | `/chat/completions` |
 | Gemini | `https://generativelanguage.googleapis.com/v1beta` | `/models/<modell>:generateContent` |
-| Finns Browser-KI | `https://<autorisierter-gateway-host>/v1` | `/chat/completions` mit einer Textnachricht |
+| Groq | `https://api.groq.com/openai/v1` | `/chat/completions` |
+| Eigener Server (Browser-KI) | `https://<autorisierter-gateway-host>/v1` | `/chat/completions` mit einer Textnachricht |
 
 Verwende bei Ollama eine autorisierte private Adresse mit einem vom Gerät als vertrauenswürdig anerkannten TLS-Zertifikat. Belasse den Modelldienst im privaten Netz. Das Gateway von Finn benötigt eine selbst verifizierte Basisadresse und die für dieses Gerät freigegebene Berechtigung. Der Cloudflare-Login für Finn Memory erfordert interaktive Authentifizierung. Der produktive Gateway-Vertrag und die Jobs-API waren für diese Entwicklung nicht zugänglich. Die Browser-KI-Option unterstützt den kompatiblen POST-Aufruf. Die App hat keine fest eingetragene Gateway-Adresse.
 
