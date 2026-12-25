@@ -8,7 +8,7 @@
 
 Ein ruhiges Tagebuch für Android. Verschlüsselt auf deinem Gerät, ohne Konto, in neun Sprachen.
 
-[**Testversion 2.3.0 laden**](https://github.com/Furifix/Still-android/releases/tag/v2.3.0-test) · [Stabile Version 1.1.0](https://github.com/Furifix/Still-android/releases/tag/v1.1.0) · [Selbst bauen](#selbst-bauen)
+[**Testversion 2.3.0 laden**](https://github.com/Furifix/Still-android/releases) · [Stabile Version 1.1.0](https://github.com/Furifix/Still-android/releases/tag/v1.1.0) · [Selbst bauen](#selbst-bauen)
 
 <br>
 
@@ -115,7 +115,7 @@ Pro soll ein einmaliger Kauf über Google Play werden und ist noch nicht erhält
 
 Still läuft ab Android 10. Das volle Licht und das echte Glas brauchen Android 13, darunter zeichnet Still eine einfachere Fassung.
 
-1. Lade die APK aus der [Vorabversion 2.3.0](https://github.com/Furifix/Still-android/releases/tag/v2.3.0-test).
+1. Lade die APK aus der [Vorabversion 2.3.0](https://github.com/Furifix/Still-android/releases).
 2. Öffne sie auf dem Gerät. Android fragt beim ersten Mal, ob du Apps aus dieser Quelle erlaubst.
 
 **Das ist eine Testversion.** Sie heißt „Still Test“, ist mit einem Debug-Schlüssel signiert und liegt neben einer installierten Version 1.1.0, ohne deren Einträge zu sehen. Auf echten Geräten wurde sie noch nicht geprüft. Nimm sie zum Ausprobieren, nicht als einziges Tagebuch.
