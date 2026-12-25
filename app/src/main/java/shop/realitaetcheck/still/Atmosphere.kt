@@ -240,6 +240,11 @@ uniform float day;
 
 float sdr(float2 p) { float2 b = abs(p-size*.5)-size*.5+radius; return length(max(b,0.0))+min(max(b.x,b.y),0.0)-radius; }
 float h1(float2 p) { return fract(52.9829189*fract(dot(p,float2(.06711056,.00583715)))); }
+float h2(float2 p) { float3 q = fract(float3(p.x,p.y,p.x)*.1031); q += dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+float vn(float2 p) {
+    float2 i = floor(p); float2 f = fract(p); f = f*f*(3.0-2.0*f);
+    return mix(mix(h2(i),h2(i+float2(1,0)),f.x),mix(h2(i+float2(0,1)),h2(i+float2(1,1)),f.x),f.y);
+}
 float3 expo(float3 c,float limit) {
     float l = dot(pow(c,float3(2.2)),float3(.2126,.7152,.0722));
     float t = l < limit*.6 ? l : limit*.6+limit*.4*(1.0-exp(-(l-limit*.6)/(limit*.4)));
@@ -254,20 +259,29 @@ half4 main(float2 xy) {
     float bezel = min(14.0*density,min(size.x,size.y)*.42);
     float t = clamp(1.0+d/bezel,0.0,1.0);
     float bend = 1.0-sqrt(max(0.0,1.0-t*t));
-    float2 off = -n*bend*bezel*2.4*mix(.7,1.7,clear);
-    float2 ca = n*bend*2.6*density;
-    float3 s = float3(0.0);
-    for (int k = 0; k < 9; k++) {
-        float a = float(k)*2.39996; float r = sqrt(float(k)/9.0)*9.0*density;
-        float2 at = xy+off+float2(cos(a),sin(a))*r;
-        s += float3(content.eval(at+ca).r,content.eval(at).g,content.eval(at-ca).b);
+    // Prism warp: the edge bends what lies behind it, and red less than blue. Frost veil: every pixel looks a little past its neighbour.
+    float2 warp = float2(vn(p/density*.034+3.0),vn(p/density*.034+17.0))-.5;
+    float2 off = -n*bend*bezel*2.6*mix(.7,1.7,clear)+warp*mix(7.0,15.0,clear)*density*(1.0-t);
+    float split = bend*1.25+.05;
+    float frost = mix(12.0,6.5,clear)*density*(1.0-.62*bend);
+    float spin = h1(xy)*6.2832;
+    float3 s = float3(0.0); float3 total = float3(0.0);
+    for (int k = 0; k < 10; k++) {
+        float at = (float(k)+.5)/10.0;
+        float3 ray = clamp(1.45-abs(4.0*at-float3(1.0,2.0,3.0)),0.0,1.0);
+        float a = float(k)*2.39996+spin; float r = sqrt(fract(at*3.7+.13))*frost;
+        s += float3(content.eval(xy+off*(1.0+(at-.5)*split*1.5)+n*bend*(at-.5)*7.0*density+float2(cos(a),sin(a))*r).rgb)*ray;
+        total += ray;
     }
-    s /= 9.0;
+    s /= total;
+    float veil = vn(p/density*.021+float2(5.0,9.0));
+    float3 prism = .5+.5*cos(6.2832*(dot(n,float2(.42,.27))+d/density*.05+float3(.02,.36,.70)));
     if (day > 0.5) {
         // Frosted by day: brighter than what lies behind it, with a white rim above and a warm one below.
         float mean = dot(s,float3(.3333));
         float3 f0 = mix(float3(mean),s,1.35);
-        f0 = mix(f0,float3(1.0,.985,.97),mix(.62,.34,clear)-.16*tint);
+        f0 = mix(f0,float3(1.0,.985,.97),mix(.62,.34,clear)-.16*tint+(veil-.5)*.14);
+        f0 = mix(f0,f0*mix(float3(1.0),.72+.5*prism,.55),pow(t,3.0)*.75);
         f0 = mix(f0,f0*float3(.985,.90,.87),tint*.55);
         float side = dot(n,normalize(float2(-.55,-.84)));
         float h = (d/density+.9)/.75; float line = exp(-h*h);
@@ -282,12 +296,13 @@ half4 main(float2 xy) {
     // A darkened yellow stays amber and never turns olive.
     smoke *= mix(float3(1.0),float3(1.10,.84,.98),clamp((min(smoke.r,smoke.g)-smoke.b)*3.5,0.0,1.0));
     smoke = expo(max(smoke,0.0),mix(.122,.075,contrast));
-    smoke += float3(1.0,.90,.88)*.030*(1.0-p.y/size.y);
+    smoke += float3(1.0,.93,.93)*(.018+.030*veil)*(1.0-.55*p.y/size.y)*(1.0-bend);
     float ld = dot(n,normalize(float2(-.55,-.84)));
     float e = (d/density+.9)/.75; float hair = exp(-e*e);
     float glow = pow(t,5.0);
     float sp = pow(max(ld,0.0),1.6)*.62+pow(max(-ld,0.0),2.6)*.36+.10+.30*contrast;
-    smoke += float3(1.0,.93,.90)*(hair*sp*.72+glow*sp*.12)*(.55+.9*clamp(lum*2.4+.12,0.0,1.0));
+    float bright = .55+.9*clamp(lum*2.4+.12,0.0,1.0);
+    smoke += mix(float3(1.0,.93,.90),prism*1.25,.30)*hair*sp*.72*bright+mix(float3(1.0,.93,.90),prism*1.5,.72)*glow*sp*.17*bright;
     float f = (d/density+4.0)/3.0; smoke *= 1.0-.18*exp(-f*f)*max(-ld,0.0);
     smoke += float3(1.0,.92,.88)*press*.045;
     smoke += (h1(xy)-.5)/255.0;

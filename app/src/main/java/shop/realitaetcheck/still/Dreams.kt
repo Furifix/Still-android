@@ -78,7 +78,7 @@ internal fun nightOf(note: Note,year: Boolean=false): String = LocalDate.parse(n
     // One dream is no picture yet.
     val drawn=again.isNotEmpty() || dreams.count { it.day>date.minusDays(NIGHTS.toLong()).toString() }>=2
     fun LazyListScope.nights() {
-        if(drawn) item(key="graph") { DreamGraphs(dreams,again,personal,date,nightly,{ nightly=it },if(motif!=null || single) picked else "",if(frame.low) 168.dp else if(again.size<=4) 190.dp else 224.dp) { picked=it } }
+        if(drawn) item(key="graph") { DreamGraphs(dreams,again,personal,date,nightly,{ nightly=it },if(motif!=null || single) picked else "",if(frame.low) 168.dp else if(again.size<=4) 208.dp else 252.dp) { picked=it } }
         if(dreams.isEmpty()) item(key="none") { Column(Modifier.padding(top=10.dp)) {
             Body(tr("Ein paar Worte nach dem Aufwachen genügen."),Modifier.padding(bottom=10.dp))
             RowLink(tr("Morgens nach dem Traum fragen"),tr("Leise, bevor er verblasst"),leading={ Glyph("clock",color=Accent) }) { settings("moment") }
