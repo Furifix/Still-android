@@ -1,0 +1,14 @@
+<resources>
+    <string name="ask">Comment vas-tu là ?</string>
+    <string name="calm">Calme</string>
+    <string name="light">Léger</string>
+    <string name="awake">Éveillé</string>
+    <string name="heavy">Lourd</string>
+    <string name="restless">Agité</string>
+    <string name="mixed">Mêlé</string>
+    <string name="keep">Touche pour garder</string>
+    <string name="kept">C’est gardé</string>
+    <string name="sends">En route vers ton téléphone</string>
+    <string name="waits">Arrivera quand ton téléphone sera proche</string>
+    <string name="again">Encore une fois</string>
+</resources>

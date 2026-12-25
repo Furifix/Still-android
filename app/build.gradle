@@ -4,7 +4,8 @@ plugins {
     id 'org.jetbrains.kotlin.plugin.compose'
     id 'org.jetbrains.kotlin.kapt'
 }
-// The German speech model and its runtime. Too large for Git, so the build fetches them once and checks every byte.
+// The runtime of the German speech model goes into the app. The model itself is loaded on the phone when somebody
+// wants to speak; the build only fetches it for the test that listens to a real recording.
 def voiceDir = rootProject.file('.gradle/voice')
 def voiceModel = 'https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-de-kroko-2025-08-06/resolve/887db3d083240198c2d2b99fb66cfcfe6948ced8'
 def voiceFiles = [
@@ -41,9 +42,6 @@ android {
     buildToolsVersion "36.0.0"
     buildFeatures { buildConfig true; resValues true }
     sourceSets.main.assets.srcDir rootProject.file("licenses")
-    sourceSets.main.assets.srcDir new File(voiceDir, 'assets')
-    // The model is read in one go, unpacking it first would only cost time.
-    androidResources { noCompress 'onnx' }
     packaging.jniLibs.excludes += ['lib/*/libsherpa-onnx-c-api.so', 'lib/*/libsherpa-onnx-cxx-api.so',
         'lib/armeabi-v7a/libsherpa*', 'lib/x86/libsherpa*', 'lib/x86_64/libsherpa*',
         'lib/armeabi-v7a/libonnx*', 'lib/x86/libonnx*', 'lib/x86_64/libonnx*']
@@ -73,7 +71,7 @@ android {
         includeAndroidResources = true
         all {
             maxHeapSize = '2g'
-            maxParallelForks = 3
+            maxParallelForks = 2
             systemProperty 'robolectric.graphicsMode', 'NATIVE'
             systemProperty 'robolectric.pixelCopyRenderMode', 'hardware'
             systemProperty 'still.shots', rootProject.file('build/shots').path
@@ -91,10 +89,16 @@ android {
         preview {
             initWith debug
             debuggable false
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'keep.pro'
             signingConfig signingConfigs.debug
             matchingFallbacks = ['release']
         }
         release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'keep.pro'
             resValue 'string', 'app_name', 'Still'
             if (System.getenv('STILL_SIGNING_FILE')) signingConfig signingConfigs.personal
         }
@@ -115,6 +119,7 @@ dependencies {
     implementation 'androidx.datastore:datastore-preferences:1.2.0'
     implementation 'androidx.work:work-runtime-ktx:2.11.0'
     implementation 'com.android.billingclient:billing:8.3.0'
+    implementation 'com.google.android.gms:play-services-wearable:20.0.1'
     implementation 'androidx.biometric:biometric:1.1.0'
     implementation 'androidx.core:core-splashscreen:1.2.0'
     implementation 'androidx.lifecycle:lifecycle-runtime-compose:2.10.0'

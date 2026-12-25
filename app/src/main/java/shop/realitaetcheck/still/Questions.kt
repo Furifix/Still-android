@@ -113,13 +113,26 @@ internal fun questionOf(pool: List<String>,date: LocalDate,turned: Int=0): Strin
     return pool.shuffled(Random(Math.floorDiv(n,pool.size)*31+7))[Math.floorMod(n,pool.size)]
 }
 
-/** A few beginnings for a letter to oneself. */
-internal val letterStarts = listOf(
-    "Was möchtest du deinem späteren Ich erzählen?",
-    "Was soll sich bis dahin verändert haben?",
-    "Was möchtest du nicht vergessen?",
-    "Wovor hast du gerade Respekt?",
-    "Wer ist gerade wichtig für dich?",
-    "Was wünschst du dir für den Tag, an dem du das liest?"
+/** The ends by which a dream can be pulled back. */
+internal val dreamStarts = listOf(
+    "Was ist das Letzte, das du gesehen hast?",
+    "Mit welchem Gefühl bist du aufgewacht?",
+    "Wo warst du?",
+    "Wer war bei dir?",
+    "Was weißt du noch von deinem Traum?",
+    "Was war anders als in Wirklichkeit?"
 )
+private val dreamFollowUps = listOf(
+    "Was kam davor?",
+    "Was hast du in dem Moment gefühlt?",
+    "Woran erinnert dich dieser Ort?",
+    "Wen aus deinem Leben hättest du dort erwartet?",
+    "Welche Farbe oder welches Licht war da?",
+    "Was wolltest du gerade tun?",
+    "Was hat dich im Traum gar nicht gewundert?",
+    "Kennst du etwas davon aus einem anderen Traum?",
+    "Wie hätte er weitergehen sollen?",
+    "Was davon ist dir gestern begegnet?"
+)
+internal fun dreamFollowUp(step: Int,seed: Int): String = dreamFollowUps.shuffled(Random(seed)).let { it[Math.floorMod(step,it.size)] }
 internal const val PAST_QUESTION = "Was möchtest du von diesem Tag festhalten?"

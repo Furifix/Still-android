@@ -1,0 +1,14 @@
+<resources>
+    <string name="ask">Jak się teraz czujesz?</string>
+    <string name="calm">Spokojnie</string>
+    <string name="light">Lekko</string>
+    <string name="awake">Rześko</string>
+    <string name="heavy">Ciężko</string>
+    <string name="restless">Niespokojnie</string>
+    <string name="mixed">Różnie</string>
+    <string name="keep">Dotknij, by zapisać</string>
+    <string name="kept">Zapisane</string>
+    <string name="sends">W drodze na telefon</string>
+    <string name="waits">Dotrze, gdy telefon będzie blisko</string>
+    <string name="again">Jeszcze raz</string>
+</resources>

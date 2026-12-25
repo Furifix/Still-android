@@ -108,7 +108,7 @@ private const val STEPS=6
                     4 -> {
                         FlowRow(horizontalArrangement=Arrangement.spacedBy(10.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) { moods.forEachIndexed { i,m -> Pick(p.nameOf(m),m==mood,{ MoodDot(p.colorOf(m) ?: 6,.3f+.09f*i,26.dp) }) { mood=if(mood==m) "" else m } } }
                         Text(tr("Hell oder dunkel?"),Modifier.padding(top=24.dp),color=Ink,style=Type.text(620))
-                        Words(listOf(tr("Wie das Handy"),tr("Hell"),tr("Dunkel")),options.theme,tr("Hell oder dunkel?")) { vm.option(Preference.theme,it) }
+                        Words(listOf(tr("Wie das Handy"),tr("Hell"),tr("Dunkel")),options.theme,tr("Hell oder dunkel?"),onLight=true) { vm.option(Preference.theme,it) }
                     }
                     else -> {
                         listOf("lock" to tr("Verschlüsselt mit einem Schlüssel, der dieses Gerät nicht verlässt."),"shield" to tr("Kein Konto, keine Werbung, keine Auswertung."),"mic" to tr("Still speichert keine Tonaufnahmen."))

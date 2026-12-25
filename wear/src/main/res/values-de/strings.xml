@@ -1,0 +1,14 @@
+<resources>
+    <string name="ask">Wie geht es dir gerade?</string>
+    <string name="calm">Ruhig</string>
+    <string name="light">Leicht</string>
+    <string name="awake">Wach</string>
+    <string name="heavy">Schwer</string>
+    <string name="restless">Unruhig</string>
+    <string name="mixed">Gemischt</string>
+    <string name="keep">Tippen zum Festhalten</string>
+    <string name="kept">Festgehalten</string>
+    <string name="sends">Unterwegs zu deinem Handy</string>
+    <string name="waits">Kommt an, sobald dein Handy in der Nähe ist</string>
+    <string name="again">Noch einmal</string>
+</resources>

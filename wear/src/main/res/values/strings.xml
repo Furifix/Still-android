@@ -1,0 +1,14 @@
+<resources>
+    <string name="ask">How are you right now?</string>
+    <string name="calm">Calm</string>
+    <string name="light">Light</string>
+    <string name="awake">Awake</string>
+    <string name="heavy">Heavy</string>
+    <string name="restless">Restless</string>
+    <string name="mixed">Mixed</string>
+    <string name="keep">Tap to keep</string>
+    <string name="kept">Kept</string>
+    <string name="sends">On its way to your phone</string>
+    <string name="waits">Goes to your phone as soon as it is near</string>
+    <string name="again">Once more</string>
+</resources>

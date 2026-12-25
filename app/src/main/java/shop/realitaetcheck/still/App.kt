@@ -42,7 +42,7 @@ import java.time.LocalTime
 import kotlin.math.*
 
 private data class Destination(val id: String,val label: String)
-private val destinations = listOf(Destination("today","Heute"),Destination("journal","Einträge"),Destination("letters","Briefe"))
+private val destinations = listOf(Destination("today","Heute"),Destination("journal","Einträge"),Destination("dreams","Träume"))
 
 /** Sizes that every page shares. */
 @Immutable internal data class Frame(val width: Dp,val height: Dp,val top: Dp,val bottom: Dp,val left: Dp,val right: Dp,val wide: Boolean,val large: Boolean,val scale: Float) {
@@ -68,6 +68,9 @@ private val destinations = listOf(Destination("today","Heute"),Destination("jour
     /** Right edge of the light on Heute, with the month beside it. */
     val aside get()=400.dp+right
     val stageEnd get()=if(wide && large) width-aside else if(wide) width-right-rim else width
+    /** Where the light ends when a list stands beside it: the same line on all three tabs. */
+    val half get()=if(large) stageEnd else rail+(stageEnd-rail)*.5f
+    val gap get()=if(large) 36.dp else 24.dp
     /** From the lower edge of a wide screen to the two actions. */
     val lower get()=sill+hug
     val dockHome get()=(if(stack) action*2+10.dp else action)+hug+8.dp
@@ -164,7 +167,7 @@ private fun Unlocked(vm: JournalModel,options: Options,notes: List<Note>,date: L
     var query by rememberSaveable { mutableStateOf("") }
     var dayFilter by rememberSaveable { mutableStateOf<String?>(null) }
     var monthOpen by rememberSaveable { mutableStateOf(false) }
-    val letters by vm.letters.collectAsStateWithLifecycle()
+    val dreams by vm.dreams.collectAsStateWithLifecycle()
     var mode by rememberSaveable { mutableStateOf(Mode.GUIDED) }
     var turned by rememberSaveable { mutableIntStateOf(0) }
     var focusMode by rememberSaveable { mutableStateOf(false) }
@@ -174,7 +177,7 @@ private fun Unlocked(vm: JournalModel,options: Options,notes: List<Note>,date: L
     var other by rememberSaveable { mutableStateOf(if(base=="today") "journal" else base) }
     if(base!="today" && other!=base) other=base
 
-    val reading=notes.firstOrNull { it.id==readingId } ?: letters.firstOrNull { it.id==readingId && !it.sealed(date) }
+    val reading=notes.firstOrNull { it.id==readingId } ?: dreams.firstOrNull { it.id==readingId }
     var lastRead by remember { mutableStateOf<Note?>(null) }
     if(reading!=null) lastRead=reading
     var lastDraft by remember { mutableStateOf<Note?>(null) }
@@ -258,6 +261,8 @@ private fun Unlocked(vm: JournalModel,options: Options,notes: List<Note>,date: L
         }
     }
 
+    var dreamTurn by rememberSaveable { mutableIntStateOf(0) }
+    val dreamQuestion=tr(dreamStarts[Math.floorMod(date.toEpochDay().toInt()+dreamTurn,dreamStarts.size)])
     var focusSoon by remember { mutableStateOf(false) }
     var pane0 by remember { mutableStateOf(false) }
     LaunchedEffect(writing) { if(writing) scribe.warm() }
@@ -267,11 +272,10 @@ private fun Unlocked(vm: JournalModel,options: Options,notes: List<Note>,date: L
         focusSoon=soon && !voice && kind!=Mode.QUICK
         scribe.speakSoon=voice
         focusMode=false
-        val open=if(kind==Mode.GUIDED) notes.firstOrNull { it.day==day.toString() && !it.completed } else null
-        vm.start(open?.mode ?: kind,ambientPalette,when { kind==Mode.QUICK -> ""; kind==Mode.LETTER -> tr(letterStarts.random()); day!=date -> tr(PAST_QUESTION); else -> question },open,day)
+        val open=if(kind==Mode.DREAM) dreams.firstOrNull { it.day==day.toString() && !it.completed } else if(kind==Mode.GUIDED) notes.firstOrNull { it.day==day.toString() && !it.completed } else null
+        vm.start(open?.mode ?: kind,ambientPalette,when { kind==Mode.QUICK -> ""; kind==Mode.DREAM -> dreamQuestion; day!=date -> tr(PAST_QUESTION); else -> question },open,day)
     }
     fun offerPro(reason: String) { sheets.show(tr("Still Pro")) { close -> ProSheet(vm,reason,close) } }
-    fun letter() { if(!options.pro && letters.count { it.sealed(date) }>=FREE_LETTERS) offerPro(tr("Drei Briefe können gleichzeitig verschlossen sein. Mit Still Pro sind es beliebig viele.")) else begin(Mode.LETTER,soon=true) }
     fun leave() {
         if(scribe.recording) scribe.keep()
         scribe.speakSoon=false
@@ -287,22 +291,10 @@ private fun Unlocked(vm: JournalModel,options: Options,notes: List<Note>,date: L
         val automatic=note.mood.isBlank() || note.moodRead
         vm.edit { d -> d.copy(mood=read,moodRead=automatic && read.isNotEmpty(),palette=if(d.ownColor) d.palette else personal.colorOf(read) ?: d.palette) }
         focus.clearFocus(); keyboard?.hide()
-        if(note.letter && note.opens.isBlank()) { sheets.show(tr("Wann soll er sich öffnen?")) { close -> SealSheet(scene,date) { day ->
-            close(); feel.performHapticFeedback(HapticFeedbackType.Confirm)
-            vm.edit { it.copy(opens=day.toString()) }; vm.save(true)
-        } }; return }
         feel.performHapticFeedback(HapticFeedbackType.Confirm)
         vm.save(true)
     }
     fun open(note: Note,from: String) { origin=from; readingId=note.id; if(from=="") scene.windows.remove("/${note.day}") }
-    fun openLetter(note: Note) {
-        when {
-            note.opens.isBlank() -> { focusSoon=false; focusMode=false; vm.start(Mode.LETTER,note.palette,note.question,note,LocalDate.parse(note.day)) }
-            note.sealed(date) -> sheets.show(tr("Noch verschlossen")) { close -> SealedSheet(note,date,{ close(); vm.openLetter(note); open(note,"") },{ close(); vm.delete(note) },close) }
-            else -> { vm.openLetter(note); open(note,"letters") }
-        }
-    }
-    fun letterMenu(note: Note) { sheets.show(if(note.opens.isBlank()) tr("Entwurf") else LocalDate.parse(note.opens).formatDe("d. MMMM yyyy")) { close -> LetterMenu(note,date,{ close(); openLetter(note) },{ close(); if(readingId==note.id) readingId=null; vm.delete(note) },close) } }
     fun edit(note: Note) { focusSoon=false; scribe.speakSoon=false; focusMode=false; vm.start(note.mode,note.palette,note.question,note) }
     fun tab(target: String) {
         if(target!="journal") { readingId=null; dayFilter=null; searching=false; query="" }
@@ -330,7 +322,7 @@ private fun Unlocked(vm: JournalModel,options: Options,notes: List<Note>,date: L
 
     var handledReminder by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(reminder,vm.storageReady) {
-        if(reminder!=handledReminder && vm.storageReady) { handledReminder=reminder; if(vm.page!="write") { if(shortcuts.letters) { shortcuts.letters=false; tab("letters") } else begin(Mode.GUIDED) } }
+        if(reminder!=handledReminder && vm.storageReady) { handledReminder=reminder; if(vm.page!="write") { if(shortcuts.dream) { shortcuts.dream=false; tab("dreams"); begin(Mode.DREAM,soon=true) } else begin(Mode.GUIDED) } }
     }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -373,8 +365,8 @@ private fun Unlocked(vm: JournalModel,options: Options,notes: List<Note>,date: L
                 val left=mix(frame.rail.toPx(),0f,cc)
                 val above=if(frame.wide) mix(frame.lintel.toPx(),0f,cc) else -44.dp.toPx()
                 val chip=if(cc>.9f && r<.1f) scene.chip else Rect.Zero
-                // Einträge and Briefe keep a last glow of the same light at their head.
-                val rest=(1f-h)*(1f-cc)*scene.swap.value*beneath(scene.day.value)
+                // Einträge keeps a last glow of the same light at its head. Träume has a light of its own.
+                val rest=(if(beside=="dreams" || pane && notes.isNotEmpty()) 0f else 1f)*(1f-h)*(1f-cc)*scene.swap.value*beneath(scene.day.value)
                 if(rest>.01f) glowAtHead(light,labs.value,scene.time,rest,look)
                 light(Rect(left,above,right,bottom),Beam(labs.value,seed,strength,sink,voice=voice.value*r,time=scene.time,grain=look.grain,top=if(frame.wide) radius else 0f,bottom=radius,bed=chip,contrast=look.contrast))
                 // Whatever way the light takes, the question keeps a calm ground.
@@ -383,11 +375,11 @@ private fun Unlocked(vm: JournalModel,options: Options,notes: List<Note>,date: L
             })
 
             // Pages below the editor
-            val covered: ()->Float={ leaving(scene.open.value)*(if(pane && lastRead?.letter!=true) 1f else beneath(scene.day.value)) }
-            if(whileVisible(covered)) Box(Modifier.fillMaxSize().seen(covered).then(if(writing || reading!=null && (!pane || reading.letter)) Modifier.clearAndSetSemantics {} else Modifier)) {
+            val covered: ()->Float={ leaving(scene.open.value)*(if(pane && lastRead?.dream!=true) 1f else beneath(scene.day.value)) }
+            if(whileVisible(covered)) Box(Modifier.fillMaxSize().seen(covered).then(if(writing || reading!=null && (!pane || reading.dream)) Modifier.clearAndSetSemantics {} else Modifier)) {
                 if(whileVisible { scene.home.value }) Box(Modifier.fillMaxSize().graphicsLayer { alpha=coming(scene.home.value); if(!look.calm) translationY=-18.dp.toPx()*scene.open.value }) {
                     Today(scene,frame,stage,date,now,question,mode,{ mode=it },notes,personal,active=base=="today" && !writing,monthOpen,{ monthOpen=it },holdDay=::holdDay,
-                        arrived=letters.firstOrNull { it.opens.isNotBlank() && !it.sealed(date) && !it.opened },openLetter={ tab("letters"); openLetter(it) },
+                        dreamt=if(now.hour in 4..10 && dreams.none { it.day==date.toString() }) ({ begin(Mode.DREAM,soon=true) }) else null,
                         turn={ turned+=it; mode=Mode.GUIDED },write={ begin(mode,soon=true) },openDay={ openDay(it,"today"); if(pane && readingId!=null) tab("journal") },open={ open(it,""); if(pane) tab("journal") },
                         settings={ chapter -> settings("today",chapter) })
                 }
@@ -397,7 +389,8 @@ private fun Unlocked(vm: JournalModel,options: Options,notes: List<Note>,date: L
                             if(pane) reading else null,pane,vm=vm,holdDay=::holdDay,openDay={ day -> openDay(day,"journal") },open={ open(it,if(searching) "" else "journal") },edit=::edit,
                             favorite={ vm.updateEntry(it.copy(favorite=!it.favorite,updated=System.currentTimeMillis())) },
                             delete={ readingId=null; vm.delete(it) },write={ begin(Mode.GUIDED,soon=true) },settings={ settings("journal",it) })
-                        else Letters(scene,frame,stage,letters,personal,date,options.pro,write=::letter,open=::openLetter,hold={ feel.performHapticFeedback(HapticFeedbackType.LongPress); letterMenu(it) },settings={ settings("letters",it) })
+                        else Dreams(frame,dreams,personal,date,dreamQuestion,base=="dreams" && !writing && reading==null,vm.storageReady && !vm.busy,turn={ dreamTurn+=it },write={ begin(Mode.DREAM,soon=true) },speak={ begin(Mode.DREAM,voice=true) },open={ if(it.completed) open(it,"") else edit(it) },
+                            hold={ held -> feel.performHapticFeedback(HapticFeedbackType.LongPress); sheets.entry(held,::edit,{ vm.updateEntry(it.copy(favorite=!it.favorite,updated=System.currentTimeMillis())) },{ vm.delete(it) }) },settings={ settings("dreams",it) })
                     }
                 }
                 Navigation(frame,base,Modifier.graphicsLayer { if(!look.calm) translationY=20.dp.toPx()*scene.open.value },::tab)
@@ -405,9 +398,10 @@ private fun Unlocked(vm: JournalModel,options: Options,notes: List<Note>,date: L
 
             // One entry, grown out of its day
             val shown=reading ?: lastRead
-            if(shown!=null && (!pane || shown.letter) && whileVisible { scene.day.value }) Reader(scene,frame,shown,personal,if(shown.letter) emptyList() else notes,origin,Modifier.seen { leaving(scene.open.value) },active=reading!=null && !writing,
+            if(shown!=null && (!pane || shown.dream) && whileVisible { scene.day.value }) Reader(scene,frame,shown,personal,if(shown.dream) dreams else notes,origin,Modifier.seen { leaving(scene.open.value) },active=reading!=null && !writing,
                 close={ readingId=null },edit={ edit(shown) },favorite={ vm.updateEntry(shown.copy(favorite=!shown.favorite,updated=System.currentTimeMillis())) },
-                delete={ readingId=null; vm.delete(shown) },turn={ readingId=it.id })
+                delete={ readingId=null; vm.delete(shown) },turn={ readingId=it.id },
+                below=if(shown.dream) ({ Reading(shown,dreams,personal,vm,options.pro,::offerPro) { settings("dreams","companion") } }) else null)
 
             if(draft!=null && whileVisible { scene.open.value }) Editor(scene,frame,stage,draft,vm,scribe,writing,focusMode,{ focusMode=!focusMode },focusSoon,{ focusSoon=false },options,::offerPro,::leave)
             QuestionMorph(scene,frame,base=="today",writing)
@@ -425,7 +419,7 @@ private fun Unlocked(vm: JournalModel,options: Options,notes: List<Note>,date: L
         val free=sheets.current==null
         val top=page!="write" && page!="settings" && free
         val journalBusy=base=="journal" && (searching || dayFilter!=null)
-        val inReader=readingId!=null && (!pane || reading?.letter==true)
+        val inReader=readingId!=null && (!pane || reading?.dream==true)
         BackGesture(top && base!="today" && !inReader && !journalBusy,{ p,_ -> scene.home.snapTo(p*.8f) },{ scene.home.animateTo(0f,tween(180)) }) { tab("today") }
         BackGesture(top && !inReader && journalBusy,{ _,_ -> },{}) { if(searching) { searching=false; query="" } else dayFilter=null }
         BackGesture(top && base=="today" && !inReader && monthOpen,{ p,_ -> scene.month.snapTo(1f-.8f*p) },{ scene.month.animateTo(1f,look.of(Springs.day)) }) { monthOpen=false }
@@ -501,7 +495,7 @@ internal fun neighbour(notes: List<Note>,note: Note,step: Int): Note? {
     val first=if(unfinished) tr("Weiterschreiben") else tr("Schreiben")
     val homeWords=wordsOf(first,tr("Sprechen"),homeWidth-with(density) { 10.dp.toPx() },frame.stack)
     val voiceWords=wordsOf(tr("Verwerfen"),tr("Übernehmen"),editorWidth-with(density) { 12.dp.toPx() },false)
-    val done=if(draft?.letter==true) tr("Versiegeln") else if(draft!=null && draft.day!=date.toString()) tr("Tag festhalten") else tr("Für heute fertig")
+    val done=if(draft?.dream==true) tr("Traum festhalten") else if(draft!=null && draft.day!=date.toString()) tr("Tag festhalten") else tr("Für heute fertig")
     val doneWords=wordsOf(done,"",editorWidth-with(density) { 12.dp.toPx()+frame.editorAction.toPx() },true)
     fun rects(): Pair<Rect,Rect> = with(density) {
         val c=scene.open.value; val r=scene.record.value

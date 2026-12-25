@@ -29,8 +29,8 @@ import javax.crypto.spec.SecretKeySpec
 
 internal enum class Mode(val label: String) {
     GUIDED("Geführter Eintrag"), FREE("Freies Schreiben"), QUICK("Kurz innehalten"),
-    /** Written to oneself and closed until [Note.opens]. */
-    LETTER("Brief an dich")
+    /** A dream belongs to the morning it ended with. */
+    DREAM("Traum")
 }
 /** The one clock of the app. Tests hold it still, so that every picture shows the same moment. */
 internal object Clock {
@@ -60,13 +60,9 @@ internal data class Note(
     /** The mood was read from the text and may still change with it. */
     val moodRead: Boolean = false,
     /** The colour was chosen for this entry alone. */
-    val ownColor: Boolean = false,
-    /** The day a letter opens, and whether it has been read since. */
-    val opens: String = "",
-    val opened: Boolean = false
+    val ownColor: Boolean = false
 ) {
-    val letter get() = mode==Mode.LETTER
-    fun sealed(on: LocalDate) = letter && opens.isNotBlank() && !opened && LocalDate.parse(opens).isAfter(on)
+    val dream get() = mode==Mode.DREAM
     /** Only what the person wrote, without the questions that were asked in between. */
     val own get() = body.lineSequence().filterNot { it.startsWith(ASKED) }.joinToString("\n").trim()
     val headline get() = title.ifBlank { body.lineSequence().firstOrNull { it.isNotBlank() && !it.startsWith(ASKED) }?.trim() ?: tr(mood).ifBlank { tr("Eintrag") } }
@@ -75,7 +71,6 @@ internal data class Note(
         .put("mode",mode.name).put("mood",mood).put("tags",tags).put("favorite",favorite)
         .put("palette",palette).put("question",question).put("step",step).put("reflection",reflection)
         .put("completed",completed).put("updated",updated).put("moodRead",moodRead).put("ownColor",ownColor)
-        .apply { if(opens.isNotBlank()) put("opens",opens).put("opened",opened) }
     companion object {
         fun read(j: JSONObject): Note {
             val id = UUID.fromString(j.getString("id")).toString()
@@ -84,8 +79,7 @@ internal data class Note(
                 runCatching { Mode.valueOf(j.optString("mode")) }.getOrDefault(Mode.FREE),
                 j.optString("mood"),j.optString("tags"),j.optBoolean("favorite"),j.optInt("palette").coerceIn(palettes.indices),
                 j.optString("question"),j.optInt("step").coerceAtLeast(0),j.optString("reflection"),
-                j.optBoolean("completed"),j.optLong("updated"),j.optBoolean("moodRead"),j.optBoolean("ownColor"),
-                j.optString("opens").let { raw -> if(raw.isBlank()) "" else runCatching { LocalDate.parse(raw).toString() }.getOrDefault("") },j.optBoolean("opened"))
+                j.optBoolean("completed"),j.optLong("updated"),j.optBoolean("moodRead"),j.optBoolean("ownColor"))
         }
     }
 }
@@ -208,7 +202,6 @@ internal data class Options(
     /** Free keeps everything on the device. Pro may also ask a cloud. */
     val pro get() = !paywall || bought
 }
-internal const val FREE_LETTERS = 3
 internal const val AI_PER_DAY = 20
 internal val Context.journal: JournalDatabase get() = DatabaseSingleton.get(this)
 private object DatabaseSingleton {
@@ -279,18 +272,17 @@ internal class JournalModel(private val app: Application) : AndroidViewModel(app
             it[Preference.welcomed]?:false,it[Preference.nudge]?:true)
     }.stateIn(viewModelScope,SharingStarted.Eagerly,Options())
 
-    /** Everything that is kept, letters included. */
+    /** Everything that is kept, dreams included. */
     private val all = dao.observe().map { rows ->
         rows.map { Note.read(JSONObject(vault.open(it.payload,"entry:${it.id}").decodeToString())) }
             .sortedWith(compareByDescending<Note> { it.day }.thenByDescending { it.updated })
     }.flowOn(Dispatchers.IO).catch { message = tr("Das Journal konnte nicht geöffnet werden.") }
         .onEach { entriesReady = true }
         .stateIn(viewModelScope,SharingStarted.Eagerly,emptyList())
-    val entries = all.map { rows -> rows.filterNot(Note::letter) }.stateIn(viewModelScope,SharingStarted.Eagerly,emptyList())
-    val letters = all.map { rows -> rows.filter(Note::letter) }.stateIn(viewModelScope,SharingStarted.Eagerly,emptyList())
+    val entries = all.map { rows -> rows.filterNot(Note::dream) }.stateIn(viewModelScope,SharingStarted.Eagerly,emptyList())
+    val dreams = all.map { rows -> rows.filter(Note::dream) }.stateIn(viewModelScope,SharingStarted.Eagerly,emptyList())
 
     init {
-        viewModelScope.launch { letters.collect { if(entriesReady) scheduleLetters(app,it) } }
         viewModelScope.launch {
             try {
                 personal = withContext(Dispatchers.IO) { readPersonal() }
@@ -331,13 +323,13 @@ internal class JournalModel(private val app: Application) : AndroidViewModel(app
     fun start(mode: Mode,palette: Int, question: String,existing: Note? = null,day: LocalDate = Clock.date()) {
         if (!storageReady || busy) return
         val old = draft
-        if (needsSave && old != null && old.id != existing?.id && (!recovery || existing != null || old.day != day.toString() || old.letter != (mode==Mode.LETTER))) {
+        if (needsSave && old != null && old.id != existing?.id && (!recovery || existing != null || old.day != day.toString() || old.dream != (mode==Mode.DREAM))) {
             save(false,page) { start(mode,palette,question,existing,day) }
             return
         }
         stopAi()
         editorReturn = if (page == "write" || page == "settings") "today" else page
-        if (!recovery || old == null || existing != null && old.id != existing.id || existing == null && (old.day != day.toString() || old.letter != (mode==Mode.LETTER))) {
+        if (!recovery || old == null || existing != null && old.id != existing.id || existing == null && (old.day != day.toString() || old.dream != (mode==Mode.DREAM))) {
             draft = existing ?: Note(day=day.toString(),mode=mode,palette=palette,question=if(mode == Mode.FREE) "" else question)
             needsSave = false
         }
@@ -407,7 +399,7 @@ internal class JournalModel(private val app: Application) : AndroidViewModel(app
                     dao.delete(note.id)
                 }
                 if(draft?.id == note.id) { draft=null; needsSave=false; recovery=false }
-                message = if(note.letter) tr("Brief gelöscht") else tr("Eintrag gelöscht")
+                message = if(note.dream) tr("Traum gelöscht") else tr("Eintrag gelöscht")
             } catch (_: Exception) { message=tr("Löschen fehlgeschlagen.") }
             finally { writes.unlock() }
         }
@@ -454,14 +446,14 @@ internal class JournalModel(private val app: Application) : AndroidViewModel(app
         if (waiting) return
         val current = draft
         if (action == "next" && current != null) {
-            if (current.body.isBlank()) edit { it.copy(question=(if(it.letter) letterStarts else personal.questions()).map { q -> tr(q) }.filter { q -> q!=it.question }.ifEmpty { questions.map { q -> tr(q) } }.random(),step=it.step+1) }
+            if (current.body.isBlank()) edit { it.copy(question=(if(it.dream) dreamStarts else personal.questions()).map { q -> tr(q) }.filter { q -> q!=it.question }.ifEmpty { questions.map { q -> tr(q) } }.random(),step=it.step+1) }
             else ask(nextFollowUp(current))
             return
         }
         if (!ai.enabled || !options.value.pro) return
         val settings = ai
         val source = if (action == "retrospective") notes else listOfNotNull(current)
-        val prior = if (settings.history && action != "retrospective") entries.value.filter { it.id != current?.id }.take(4) else emptyList()
+        val prior = if (settings.history && action != "retrospective") (if(current?.dream==true) dreams else entries).value.filter { it.id != current?.id }.take(4) else emptyList()
         val material = (source+prior).distinctBy { it.id }.joinToString("\n\n") { "${it.day}\n${it.own.take(5500)}" }.take(24000)
         if (material.isBlank()) return
         val task = when(action) {
@@ -496,7 +488,7 @@ internal class JournalModel(private val app: Application) : AndroidViewModel(app
     }
 
     /** What Still would ask next about this text. It changes with every step and every entry. */
-    fun nextFollowUp(note: Note,further: Int = 0) = tr(localFollowUp(note.own,note.step+further,note.id.hashCode()))
+    fun nextFollowUp(note: Note,further: Int = 0) = tr(if(note.dream) dreamFollowUp(note.step+further,note.id.hashCode()) else localFollowUp(note.own,note.step+further,note.id.hashCode()))
     fun loadVoice(done: ()->Unit = {}) = VoiceModel.load(app,viewModelScope) { good -> if(good) done() else message = tr("Das Sprachmodell konnte nicht geladen werden. Prüfe deine Verbindung.") }
     fun removeVoice() = VoiceModel.remove(app)
     /** Sets a question under what is already written. The person's own words above it stay as they are. */
@@ -511,7 +503,23 @@ internal class JournalModel(private val app: Application) : AndroidViewModel(app
         }
         return free
     }
-    fun openLetter(note: Note) { if(!note.opened) updateEntry(note.copy(opened=true,updated=System.currentTimeMillis())) }
+    /** A reading of one kept dream, only when asked for and only with that dream. */
+    fun interpret(note: Note) {
+        if(waiting || !ai.enabled || !options.value.pro) return
+        val settings = ai
+        val prior = if(settings.history) dreams.value.filter { it.id!=note.id }.take(4) else emptyList()
+        val material = (listOf(note)+prior).joinToString("\n\n") { "${it.day}\n${it.own.take(5500)}" }.take(24000)
+        aiJob = viewModelScope.launch {
+            try {
+                waiting = true
+                if(!mayAsk()) { message = tr("Für heute sind deine %s KI-Anfragen aufgebraucht. Morgen geht es weiter.",AI_PER_DAY); return@launch }
+                val response = callProvider(settings,reflectionPrompt(DREAM_TASK,material)).take(1500)
+                updateEntry((dreams.value.firstOrNull { it.id==note.id } ?: return@launch).copy(reflection=response,updated=System.currentTimeMillis()))
+            } catch(e: CancellationException) { throw e }
+            catch(e: Exception) { message=providerError(e) }
+            finally { waiting=false }
+        }
+    }
 
     fun stopAi() { aiJob?.cancel(); aiJob=null; waiting=false }
     private fun readRetrospectives(): Map<String,String> {

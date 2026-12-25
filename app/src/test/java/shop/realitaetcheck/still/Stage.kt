@@ -99,15 +99,19 @@ internal object Sample {
 internal class Stage(val rule: AndroidComposeTestRule<ActivityScenarioRule<ComponentActivity>,ComponentActivity>) {
     lateinit var vm: JournalModel
     val shortcuts=Shortcuts()
-    fun start(font: Float=1f,setup: (JournalModel)->Unit={}): Stage {
+    fun start(font: Float=1f,bright: Boolean=false,language: String="de",welcomed: Boolean=true,setup: (JournalModel)->Unit={}): Stage {
+        Theme.held=!bright
         RuntimeEnvironment.setFontScale(font)
+        runCatching { androidx.work.WorkManager.initialize(ApplicationProvider.getApplicationContext(),androidx.work.Configuration.Builder().build()) }
         Clock.held=Sample.now
         rule.mainClock.autoAdvance=false
         vm=JournalModel(ApplicationProvider.getApplicationContext())
         // Storage works on its own threads. Wait for it, not for a guessed time.
         val end=System.currentTimeMillis()+20_000
         while((!vm.storageReady || !vm.options.value.loaded) && System.currentTimeMillis()<end) { ShadowLooper.idleMainLooper(); Thread.sleep(10) }
-        setup(vm); settle()
+        vm.option(Preference.language,language); vm.option(Preference.welcomed,welcomed); setup(vm)
+        while((vm.options.value.language!=language || vm.options.value.welcomed!=welcomed || !vm.entriesReady) && System.currentTimeMillis()<end) { ShadowLooper.idleMainLooper(); Thread.sleep(10) }
+        settle()
         rule.setContent { StillApp(vm,0,shortcuts,{}) }
         bars()
         // Long enough for the light to come up and the question to rise.

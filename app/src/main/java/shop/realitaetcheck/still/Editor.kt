@@ -82,13 +82,13 @@ internal fun Modifier.faded(top: Dp,bottom: Dp)=graphicsLayer { compositingStrat
             if(frame.roomy) Spacer(Modifier.width(48.dp))
             Column(Modifier.weight(1f).padding(horizontal=8.dp).semantics(mergeDescendants=true) { liveRegion=LiveRegionMode.Polite },horizontalAlignment=Alignment.CenterHorizontally) {
                 Capped(1.4f) {
-                    if(!focus || recording) Text(LocalDate.parse(note.day).formatDe("EEEE, d. MMMM"),color=Ink,style=Type.note(550),textAlign=TextAlign.Center,maxLines=1)
+                    if(!focus || recording) Text(if(note.dream) nightOf(note) else LocalDate.parse(note.day).formatDe("EEEE, d. MMMM"),color=Ink,style=Type.note(550),textAlign=TextAlign.Center,maxLines=1)
                     val state=when {
                         speech.finishing -> tr("Schreibt zu Ende")
                         speech.active -> if(scribe.remote) tr("Hört zu, über deinen Sprachdienst") else tr("Hört zu, nur auf dem Gerät")
                         vm.busy -> tr("Sichert")
                         note.hasContent -> tr("Gesichert")
-                        note.letter -> tr("Nur für dich")
+                        note.dream -> tr("Nur für dich")
                         else -> tr("Bleibt auf diesem Gerät")
                     }
                     if(!focus || recording) Text(state,color=Muted,style=Type.small(),textAlign=TextAlign.Center,maxLines=1)
@@ -97,7 +97,7 @@ internal fun Modifier.faded(top: Dp,bottom: Dp)=graphicsLayer { compositingStrat
             if(frame.roomy) RoundButton("focus",if(focus) tr("Fokusmodus beenden") else tr("Fokusmodus"),stage,selected=focus,onClick=toggleFocus)
             RoundButton("more",tr("Eintragsdetails"),stage) { keyboard?.hide(); sheets.show(tr("Dieser Eintrag")) { close -> EntryDetails(vm,scene,options,offerPro,close) } }
         }
-        val chip=!quick && !note.letter && !typing && !recording && !focus && !frame.low && note.hasContent
+        val chip=!quick && !typing && !recording && !focus && !frame.low && note.hasContent
         val top=frame.top+(if(frame.low) 54.dp else 60.dp)
         // One size from the first moment on. The keyboard only moves it, it never shrinks it again.
         val most=22; val least=22
@@ -109,7 +109,7 @@ internal fun Modifier.faded(top: Dp,bottom: Dp)=graphicsLayer { compositingStrat
                     else SideEffect { scene.editorQuestion.text="" }
                     Column(Modifier.seen { 1f-scene.record.value/.34f }) {
                         if(!focus) {
-                            if(note.mode==Mode.GUIDED && note.body.isBlank()) TextAction(tr("Andere Frage"),Modifier.padding(top=6.dp),!vm.waiting,"turn") { vm.reflect("next") }
+                            if((note.mode==Mode.GUIDED || note.dream) && note.body.isBlank()) TextAction(tr("Andere Frage"),Modifier.padding(top=6.dp),!vm.waiting,"turn") { vm.reflect("next") }
                             else Spacer(Modifier.height(if(quick) 26.dp else 22.dp))
                             if(quick) MoodChoice(note.mood,personal,frame) { mood -> vm.edit { it.copy(mood=if(it.mood==mood) "" else mood,moodRead=false) } }
                         }
@@ -298,7 +298,7 @@ internal fun Sheets.consent(settings: ProviderSettings,length: Int,send: ()->Uni
     TextAction(tr("Was heißt das für meine Daten?"),icon="shield",color=Accent,trailing=if(more) null else "down") { more=!more }
     if(more) Column(Modifier.padding(bottom=6.dp),verticalArrangement=Arrangement.spacedBy(9.dp)) {
         Body(tr("Übertragen wird verschlüsselt über HTTPS. Der Anbieter selbst kann den Text aber lesen, sonst könnte er nicht antworten."))
-        Body(tr("Mitgeschickt werden nur Text und Datum. Dein Name, deine Stimmung, Schlagwörter und Briefe bleiben hier."))
+        Body(tr("Mitgeschickt werden nur Text und Datum. Dein Name, deine Stimmung und deine Schlagwörter bleiben hier."))
         Body(tr("Ob der Anbieter Texte speichert oder auswertet, steht in seinen Bedingungen. Still kann das nicht prüfen."))
     }
     GlassAction(tr("Einmal senden"),Modifier.fillMaxWidth().padding(top=10.dp),onClick=send)
@@ -335,19 +335,17 @@ internal fun Sheets.consent(settings: ProviderSettings,length: Int,send: ()->Uni
     Field(note.title,{ value -> vm.edit { it.copy(title=value) } },tr("Titel"))
     Field(note.tags,{ value -> vm.edit { it.copy(tags=value) } },tr("Schlagwörter"),help=tr("Mit Kommas trennen"))
     val day=LocalDate.parse(note.day)
-    if(!note.letter) RowLink(tr("Tag"),day.formatDe("EEEE, d. MMMM yyyy"),leading={ Glyph("day") }) { sheets.show(tr("Zu welchem Tag gehört er?")) { shut ->
+    RowLink(tr("Tag"),day.formatDe("EEEE, d. MMMM yyyy"),leading={ Glyph("day") }) { sheets.show(tr("Zu welchem Tag gehört er?")) { shut ->
         var shown by remember { mutableStateOf(java.time.YearMonth.from(day)) }
         val today=Clock.date()
         Calendar(shown,today,today,emptyMap(),vm.personal,scene,"details",{ 1f },row=50.dp,change={ step -> shown.plusMonths(step.toLong()).let { if(it<=java.time.YearMonth.from(today)) shown=it } }) { to -> vm.edit { it.copy(day=to) }; shut() }
     } }
-    if(!note.letter) SwitchRow(tr("Lesezeichen"),note.favorite) { on -> vm.edit { it.copy(favorite=on) } }
-    if(!note.letter) {
+    SwitchRow(tr("Lesezeichen"),note.favorite) { on -> vm.edit { it.copy(favorite=on) } }
     FineLine()
     val mood=note.mood
     RowLink(tr("Stimmung"),if(mood.isBlank()) tr("Noch keine") else vm.personal.nameOf(mood)+(if(note.moodRead) tr(", aus dem Text gelesen") else ""),
         leading=if(mood.isBlank()) null else ({ MoodDot(vm.personal.colorOf(mood) ?: 6,.64f,32.dp) })) { sheets.show(tr("Stimmung")) { shut -> MoodSheet(vm,shut) } }
     FineLine()
-    }
     SwitchRow(tr("Eigene Farbe"),note.ownColor,sub=if(note.ownColor) tr(palettes[note.palette].name) else tr("Sonst folgt das Licht der Stimmung")) { on -> vm.edit { it.copy(ownColor=on) } }
     if(note.ownColor) PaletteChoice(note.palette,Modifier.padding(bottom=10.dp)) { i -> vm.edit { it.copy(palette=i,ownColor=true) } }
     if(vm.ai.enabled && note.body.isNotBlank()) {

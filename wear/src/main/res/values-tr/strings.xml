@@ -1,0 +1,14 @@
+<resources>
+    <string name="ask">Şu an nasılsın?</string>
+    <string name="calm">Sakin</string>
+    <string name="light">Hafif</string>
+    <string name="awake">Uyanık</string>
+    <string name="heavy">Ağır</string>
+    <string name="restless">Huzursuz</string>
+    <string name="mixed">Karışık</string>
+    <string name="keep">Kaydetmek için dokun</string>
+    <string name="kept">Kaydedildi</string>
+    <string name="sends">Telefonuna gidiyor</string>
+    <string name="waits">Telefonun yakına gelince ulaşır</string>
+    <string name="again">Bir kez daha</string>
+</resources>

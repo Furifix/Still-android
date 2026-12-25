@@ -24,8 +24,8 @@ import androidx.fragment.app.FragmentActivity
     var search: ()->Unit={}
     var finish: (()->Unit)?=null
     var neighbour: ((Int)->Unit)?=null
-    /** Opened from the notice that a letter has arrived. */
-    var letters=false
+    /** Opened from the morning notice that asks for a dream. */
+    var dream=false
 }
 
 class MainActivity : FragmentActivity() {
@@ -53,8 +53,8 @@ class MainActivity : FragmentActivity() {
         called(intent)
     }
     private fun called(intent: Intent) {
-        shortcuts.letters=intent.action==LETTERS
-        if(intent.action==REFLECT || intent.action==LETTERS) reminder++
+        shortcuts.dream=intent.action==DREAM
+        if(intent.action==REFLECT || intent.action==DREAM) reminder++
     }
 
     override fun onStart() {

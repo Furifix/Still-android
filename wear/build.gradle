@@ -1,0 +1,62 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+    id 'org.jetbrains.kotlin.plugin.compose'
+}
+android {
+    namespace 'shop.realitaetcheck.still.wear'
+    compileSdk 36
+    buildToolsVersion "36.0.0"
+    buildFeatures { resValues true }
+    defaultConfig {
+        // The same id and the same signature as the phone app. Only then may the two talk to each other.
+        applicationId 'shop.realitaetcheck.still'
+        minSdk 30
+        targetSdk 35
+        versionCode 100008
+        versionName '2.2.0'
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    kotlinOptions { jvmTarget = '17' }
+    signingConfigs {
+        if (System.getenv('STILL_SIGNING_FILE')) {
+            personal {
+                storeFile file(System.getenv('STILL_SIGNING_FILE'))
+                storePassword System.getenv('STILL_SIGNING_PASSWORD')
+                keyAlias System.getenv('STILL_SIGNING_ALIAS')
+                keyPassword System.getenv('STILL_SIGNING_KEY_PASSWORD') ?: storePassword
+            }
+        }
+    }
+    testOptions.unitTests {
+        includeAndroidResources = true
+        all {
+            maxHeapSize = '1500m'
+            systemProperty 'robolectric.graphicsMode', 'NATIVE'
+            systemProperty 'robolectric.pixelCopyRenderMode', 'hardware'
+            systemProperty 'still.shots', rootProject.file('build/shots').path
+        }
+    }
+    buildTypes {
+        debug { applicationIdSuffix '.debug'; versionNameSuffix '-test'; resValue 'string', 'app_name', 'Still Test' }
+        preview { initWith debug; debuggable false; minifyEnabled true; shrinkResources true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'); signingConfig signingConfigs.debug; matchingFallbacks = ['release'] }
+        release {
+            minifyEnabled true; shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+            resValue 'string', 'app_name', 'Still'
+            if (System.getenv('STILL_SIGNING_FILE')) signingConfig signingConfigs.personal
+        }
+    }
+}
+dependencies {
+    implementation platform('androidx.compose:compose-bom:2026.01.01')
+    implementation 'androidx.activity:activity-compose:1.12.2'
+    implementation 'androidx.compose.foundation:foundation'
+    implementation 'androidx.wear.compose:compose-foundation:1.5.6'
+    implementation 'com.google.android.gms:play-services-wearable:20.0.1'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.18.1'
+    testImplementation platform('androidx.compose:compose-bom:2026.01.01')
+    testImplementation 'androidx.compose.ui:ui-test-junit4'
+    debugImplementation 'androidx.compose.ui:ui-test-manifest'
+}

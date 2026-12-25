@@ -66,7 +66,7 @@ private tailrec fun Context.activity(): Activity?=when(this) { is Activity -> th
 }
 @Composable private fun Gains() {
     Gain("question",tr("Persönliche Nachfragen"),tr("Eine KI liest genau den Text, den du ihr gibst, und fragt nach. Bis zu %s Mal am Tag.",AI_PER_DAY))
-    Gain("letter",tr("Beliebig viele Briefe"),tr("Ohne Pro können %s zugleich verschlossen sein.",FREE_LETTERS))
+    Gain("dreams",tr("Traumdeutung"),tr("Eine mögliche Lesart zu genau dem Traum, den du auswählst."))
     Gain("turn",tr("Titel, Zusammenfassung, Rückblick"),tr("Auf Wunsch geschrieben, nie von allein."))
 }
 @Composable private fun ColumnScope.Buy(vm: JournalModel,options: Options) {

@@ -235,7 +235,8 @@ internal fun Modifier.grown(value: ()->Float,from: ()->Rect?,radius: Dp,lift: ()
             Outline.Rounded(RoundRect(Rect(0f,0f,size.width,min(size.height,r.height/s)),CornerRadius(corner))) }
     }.drawWithContent {
         val v=value()
-        drawRect(Raised)
+        // A page that has arrived lies on the ground like every other page. Only what floats stays raised.
+        drawRect(if(radius>0.dp) Raised else androidx.compose.ui.graphics.lerp(Raised,Ground,smooth(.7f,1f,v)))
         drawContent()
         if(!calm && v<.7f) drawRect(Raised.copy(alpha=1f-smooth(.12f,.7f,v)))
         val edge=if(radius>0.dp) 1f else 1f-smooth(.9f,1f,v)

@@ -1,0 +1,183 @@
+package shop.realitaetcheck.still
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.*
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.*
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.*
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import kotlin.math.*
+
+/** Something that came up in more than one dream, and in which ones. */
+internal data class Motif(val word: String,val dreams: Set<String>,val palette: Int)
+
+private val small=setOf("mann","frau","leute","menschen","jemand","traum","träume","mal","tag","nacht","morgen","abend","uhr","zeit","stunde","minuten","moment","anfang","ende","seite","art","weise","ding","dinge","sache","sachen","teil","stück","gefühl","ich","er","sie","es","wir",
+    "about","after","again","because","before","could","dream","dreamt","every","first","found","going","their","there","these","thing","things","think","those","through","under","until","where","which","while","would","people","someone","something","suddenly","always","really","still","around","other","being")
+
+/**
+ * What returns from dream to dream, found on the device. In German nouns carry a capital letter, which is all the
+ * grammar this needs; elsewhere the longer words have to do. What the person tagged always counts.
+ */
+internal fun motifs(dreams: List<Note>,personal: Personal=Personal(),most: Int=7): List<Motif> {
+    val german=Tongue.code=="de"
+    val stop=if(german) small else small+Tongue.word("@small").split('|')
+    val found=LinkedHashMap<String,Pair<String,MutableSet<String>>>()
+    fun add(word: String,id: String) {
+        val key=word.lowercase(Tongue.locale)
+        if(key in stop) return
+        // One tree and many trees are the same picture.
+        val home=found.keys.firstOrNull { it==key || min(it.length,key.length)>=4 && abs(it.length-key.length)<=2 && (it.startsWith(key) || key.startsWith(it)) } ?: key
+        val old=found[home]
+        found[home]=(if(old!=null && old.first.length<=word.length) old.first else word) to (old?.second ?: mutableSetOf()).apply { add(id) }
+    }
+    dreams.sortedBy(Note::day).forEach { note ->
+        note.tags.split(',').map(String::trim).filter(String::isNotBlank).forEach { add(it,note.id) }
+        for(sentence in note.own.split(Regex("[.!?\\n:„“\"»«]+"))) sentence.trim().split(Regex("[^\\p{L}-]+")).filter(String::isNotBlank).forEachIndexed { i,w ->
+            if(if(german) i>0 && w.length>=3 && w[0].isUpperCase() && w.drop(1).none(Char::isUpperCase) else w.length>=5) add(w,note.id)
+        }
+    }
+    val light=dreams.associate { it.id to personal.colorOf(it) }
+    return found.values.filter { it.second.size>=2 }.sortedWith(compareByDescending<Pair<String,Set<String>>> { it.second.size }.thenBy { it.first }).take(most).map { (word,ids) ->
+        Motif(word.replaceFirstChar(Char::uppercase),ids,ids.mapNotNull { light[it] }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key ?: 2)
+    }
+}
+/** The night a dream belongs to, named after the morning it ended with. */
+internal fun nightOf(note: Note,year: Boolean=false): String = LocalDate.parse(note.day).let { tr("Nacht auf %s",it.formatDe(if(year || it.year!=Clock.date().year) "EEEE, d. MMMM yyyy" else "EEEE, d. MMMM")) }
+
+/**
+ * Träume is built like Heute: the question in the light, with the two ways to answer at its foot, and beside or
+ * below it the nights that are already kept. The light is the one of the latest dream.
+ */
+@Composable internal fun Dreams(
+    frame: Frame,dreams: List<Note>,personal: Personal,date: LocalDate,question: String,active: Boolean,ready: Boolean,
+    turn: (Int)->Unit,write: ()->Unit,speak: ()->Unit,open: (Note)->Unit,hold: (Note)->Unit,settings: (String)->Unit
+) {
+    var picked by rememberSaveable { mutableStateOf("") }
+    val again=remember(dreams,personal) { motifs(dreams,personal) }
+    val motif=again.firstOrNull { it.word==picked }
+    BackGesture(active && motif!=null && LocalSheets.current.current==null,{ _,_ -> },{}) { picked="" }
+    val shown=if(motif==null) dreams else dreams.filter { it.id in motif.dreams }
+    val hero: @Composable (Modifier)->Unit={ Night(frame,dreams,personal,date,question,active,ready,it,turn,write,speak,settings) }
+    val tabs: @Composable ()->Unit={
+        if(again.isNotEmpty()) Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+            Words(listOf(tr("Alle"))+again.map { "${it.word} ${it.dreams.size}" },again.indexOf(motif)+1,tr("Was wiederkehrt")) { picked=if(it==0) "" else again[it-1].word }
+        }
+    }
+    fun LazyListScope.nights() {
+        if(dreams.isEmpty()) item(key="none") { Column(Modifier.padding(top=10.dp)) {
+            Body(tr("Ein paar Worte direkt nach dem Aufwachen genügen. Was in mehreren Träumen vorkommt, zeigt dir Still dann hier."),Modifier.padding(bottom=10.dp))
+            RowLink(tr("Morgens nach dem Traum fragen"),tr("Leise, bevor er verblasst"),leading={ Glyph("clock",color=Accent) }) { settings("moment") }
+            RowLink(tr("Bleibt auf diesem Gerät"),tr("Verschlüsselt und ohne Konto"),line=true,leading={ Glyph("lock",color=Accent) }) { settings("privacy") }
+        } }
+        shown.groupBy { it.day.take(7) }.forEach { (month,all) ->
+            val first=LocalDate.parse("$month-01")
+            item(key=month) { Text(first.formatDe(if(first.year==date.year) "LLLL" else "LLLL yyyy"),Modifier.padding(top=14.dp,bottom=2.dp).semantics { heading() },color=Muted,style=Type.note(620)) }
+            itemsIndexed(all,{ _,it -> it.id }) { i,note -> NoteRow(note,personal,i>0,window=true,hold={ hold(note) }) { open(note) } }
+        }
+    }
+    val pad=PaddingValues(bottom=26.dp)
+    if(frame.wide) Row(Modifier.fillMaxSize()) {
+        // The same light in the same place as on Heute, so changing the tab changes the question and not the room.
+        hero(Modifier.padding(start=frame.rail,top=frame.lintel,bottom=frame.sill).width(frame.half-frame.rail).fillMaxHeight())
+        Column(Modifier.weight(1f).fillMaxHeight().padding(start=frame.gap,end=frame.gap+frame.right,top=frame.lintel+(if(frame.low) 2.dp else 16.dp),bottom=frame.sill)) {
+            tabs()
+            LazyColumn(Modifier.weight(1f).faded(4.dp,20.dp),contentPadding=pad) { nights() }
+        }
+    } else if(frame.stack || frame.height<620.dp) {
+        // Very large letters: everything moves together, so the list never shrinks to a slit.
+        Box(Modifier.fillMaxSize().padding(bottom=frame.bar)) {
+            val place=rememberLazyListState()
+            LazyColumn(Modifier.fillMaxSize().faded(0.dp,20.dp),place,contentPadding=pad) {
+                item(key="night") { hero(Modifier.fillMaxWidth()) }
+                item(key="tabs") { Box(Modifier.padding(horizontal=frame.margin)) { tabs() } }
+                item(key="nights") { Column(Modifier.padding(horizontal=frame.margin)) {
+                    if(dreams.isEmpty()) Body(tr("Ein paar Worte direkt nach dem Aufwachen genügen. Was in mehreren Träumen vorkommt, zeigt dir Still dann hier."),Modifier.padding(top=16.dp))
+                    shown.forEachIndexed { i,note -> key(note.id) { NoteRow(note,personal,i>0,month=true,window=true,hold={ hold(note) }) { open(note) } } }
+                } }
+            }
+            if(place.canScrollBackward) Spacer(Modifier.fillMaxWidth().height(frame.top).background(Ground.copy(alpha=.72f)))
+        }
+    } else Column(Modifier.fillMaxSize().padding(bottom=frame.bar),horizontalAlignment=Alignment.CenterHorizontally) {
+        hero(Modifier.fillMaxWidth())
+        Column(Modifier.weight(1f).widthIn(max=640.dp+frame.margin*2).fillMaxWidth().padding(horizontal=frame.margin).padding(top=if(again.isEmpty()) 4.dp else 8.dp)) {
+            tabs()
+            LazyColumn(Modifier.weight(1f).faded(4.dp,20.dp),contentPadding=pad) { nights() }
+        }
+    }
+}
+
+/** The question about last night. Its light and its two actions stand exactly as on Heute. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable private fun Night(frame: Frame,dreams: List<Note>,personal: Personal,date: LocalDate,question: String,active: Boolean,ready: Boolean,modifier: Modifier,turn: (Int)->Unit,write: ()->Unit,speak: ()->Unit,settings: (String)->Unit) {
+    val back=rememberBackdrop()
+    val ambient=LocalAmbient.current
+    val look=LocalLook.current
+    val density=LocalDensity.current.density
+    val scope=rememberCoroutineScope()
+    val side=remember { Sideways() }
+    val last=dreams.firstOrNull()
+    var bed by remember { mutableStateOf(Rect.Zero) }
+    fun another(step: Int) { scope.launch { side.turn(step,density,look) { turn(step) } } }
+    val inset=if(frame.wide) frame.inset else frame.margin
+    Box(modifier) {
+        LightPatch(labsOf(last?.let { personal.colorOf(it) } ?: 2),last?.let { seedOf(it.day) } ?: .62f,Modifier.matchParentSize(),if(frame.wide) frame.round else 0.dp,crop=false,center=false,bottom=frame.round,quiet=1f,bed=bed,into=back) { ambient?.time ?: 0f }
+        Column(Modifier.fillMaxWidth().then(if(frame.wide) Modifier.fillMaxHeight() else Modifier).padding(top=if(frame.wide) (if(frame.low) 6.dp else 16.dp) else frame.top+8.dp)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal=inset),verticalAlignment=Alignment.CenterVertically) {
+                Text(tr("Nacht auf %s",date.formatDe(if(frame.wide && !frame.large) "EE, d. MMMM" else "EEEE, d. MMMM")),Modifier.weight(1f),color=OnLight,style=Type.text(550))
+                RoundButton("settings",tr("Einstellungen"),back) { settings("") }
+            }
+            if(frame.large) Spacer(Modifier.height(frame.height*.16f))
+            Box(Modifier.fillMaxWidth().then(if(frame.wide) Modifier.weight(1f) else Modifier).sideways(side,active) { another(it) }) {
+                Column(Modifier.fillMaxWidth().padding(horizontal=inset).padding(top=if(frame.low) 2.dp else 18.dp,bottom=if(frame.low) 0.dp else 14.dp).shifted(side)) {
+                    Title(question,Modifier.widthIn(max=if(frame.large) 660.dp else 600.dp).onGloballyPositioned { p ->
+                        val at=p.positionInRoot()-back.origin
+                        bed=Rect(-4000f,at.y-26*density,8000f,at.y+p.size.height+30*density)
+                    },size=if(frame.roomy && !frame.low && (!frame.wide || frame.large)) 44 else 30)
+                    TextAction(tr("Andere Frage"),Modifier.padding(top=4.dp),icon="turn") { if(!side.fade.isRunning) another(1) }
+                }
+            }
+            Capture(back,frame,ready,write,speak)
+        }
+    }
+}
+
+/** Half awake, the voice is quicker than the thumb. So both ways stand side by side and weigh the same. */
+@Composable private fun Capture(source: Backdrop,frame: Frame,ready: Boolean,write: ()->Unit,speak: ()->Unit) {
+    val ways: @Composable (Modifier)->Unit={ m ->
+        GlassAction(tr("Schreiben"),m.semantics { contentDescription=tr("Traum aufschreiben") },"pen",source,.45f,ready,frame.action,onClick=write)
+        GlassAction(tr("Sprechen"),m.semantics { contentDescription=tr("Traum erzählen") },"mic",source,.15f,ready,frame.action,onClick=speak)
+    }
+    val room=Modifier.fillMaxWidth().padding(start=frame.hug,end=frame.hug,bottom=frame.hug)
+    if(frame.stack) Column(room,verticalArrangement=Arrangement.spacedBy(10.dp)) { ways(Modifier.fillMaxWidth()) }
+    else Row(room,horizontalArrangement=Arrangement.spacedBy(10.dp)) { ways(Modifier.weight(1f)) }
+}
+
+/** What stands below a dream: what it shares with others, and on request a reading of it. */
+@Composable internal fun Reading(note: Note,dreams: List<Note>,personal: Personal,vm: JournalModel,pro: Boolean,offerPro: (String)->Unit,connect: ()->Unit) {
+    val sheets=LocalSheets.current
+    val shared=remember(note,dreams,personal) { motifs(dreams,personal,99).filter { note.id in it.dreams }.take(3).map(Motif::word) }
+    Column {
+        if(shared.isNotEmpty()) Body(if(shared.size==1) tr("%s kam auch in einem anderen Traum vor.",shared[0]) else tr("%s kamen auch in anderen Träumen vor.",together(shared)),Modifier.padding(top=26.dp),color=OnLight)
+        fun ask() { if(!pro) offerPro(tr("Eine Deutung schreibt eine KI aus genau diesem Traum. Sie gehört zu Still Pro.")) else if(!vm.ai.enabled) connect() else sheets.consent(vm.ai,note.own.length) { vm.interpret(note) } }
+        if(note.reflection.isNotBlank()) {
+            Text(tr("Eine mögliche Deutung"),Modifier.padding(top=30.dp,bottom=6.dp).semantics { heading() },color=Muted,style=Type.note(620))
+            Text(note.reflection,color=Ink,style=Type.text())
+            Body(tr("Von einer KI geschrieben. Was dein Traum bedeutet, weißt am Ende nur du."),Modifier.padding(top=10.dp))
+        }
+        if(vm.waiting) Waiting { vm.stopAi() }
+        else if(note.own.isNotBlank()) FlowRowActions {
+            TextAction(if(note.reflection.isBlank()) tr("Traum deuten lassen") else tr("Noch einmal deuten"),icon=if(pro) "dreams" else "lock",color=Accent) { ask() }
+            if(note.reflection.isNotBlank()) TextAction(tr("Deutung entfernen"),color=Muted) { vm.updateEntry(note.copy(reflection="",updated=System.currentTimeMillis())) }
+        }
+    }
+}
+@OptIn(ExperimentalLayoutApi::class)
+@Composable private fun FlowRowActions(content: @Composable ()->Unit) = FlowRow(Modifier.padding(top=14.dp),horizontalArrangement=Arrangement.spacedBy(20.dp)) { content() }

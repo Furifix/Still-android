@@ -1,0 +1,14 @@
+<resources>
+    <string name="ask">Hoe gaat het nu met je?</string>
+    <string name="calm">Rustig</string>
+    <string name="light">Licht</string>
+    <string name="awake">Wakker</string>
+    <string name="heavy">Zwaar</string>
+    <string name="restless">Onrustig</string>
+    <string name="mixed">Gemengd</string>
+    <string name="keep">Tik om te bewaren</string>
+    <string name="kept">Bewaard</string>
+    <string name="sends">Onderweg naar je telefoon</string>
+    <string name="waits">Komt aan zodra je telefoon dichtbij is</string>
+    <string name="again">Nog een keer</string>
+</resources>

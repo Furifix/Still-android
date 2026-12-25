@@ -174,7 +174,7 @@ private val outlines = mapOf(
     "clock" to "${ring(12f,12f,8f)} M12 7.5V12l3 2",
     "more" to "M5 8h14M5 16h9","focus" to "M9 4H4v5M15 4h5v5M20 15v5h-5M9 20H4v-5",
     "lock" to "M8 11V8a4 4 0 0 1 8 0v3 ${pill(5f,11f,14f,9.5f,3f)}",
-    "letter" to "${pill(3.5f,5.5f,17f,13f,3f)} M4.5 7.5l7.5 6 7.5-6","shield" to "M12 3.5l7 2.6v5.4c0 4.4-2.9 7.6-7 9-4.1-1.4-7-4.6-7-9V6.1z M9 12l2.2 2.2L15.2 10",
+    "dreams" to "M20.2 14.4A8.4 8.4 0 1 1 9.6 3.8a6.8 6.8 0 0 0 10.6 10.6z","shield" to "M12 3.5l7 2.6v5.4c0 4.4-2.9 7.6-7 9-4.1-1.4-7-4.6-7-9V6.1z M9 12l2.2 2.2L15.2 10",
     "question" to "M9 9.2a3 3 0 1 1 4.4 2.7c-1 .6-1.4 1.1-1.4 2.3M12 17.8v.1","day" to "${pill(4f,5.5f,16f,14f,3.2f)} M4.5 10h15M8.5 3.5v3.5M15.5 3.5v3.5",
     "trash" to "M5 7h14M9.5 7V4.5h5V7M7 7l.8 12.5h8.4L17 7"
 )
@@ -182,7 +182,7 @@ private val solids = mapOf(
     "stop" to pill(7f,7f,10f,10f,2.5f),
     "today" to "M4.2 14.2a7.8 7.8 0 1 1 15.6 0z ${pill(3f,16.6f,18f,2f,1f)}",
     "journal" to listOf(4f to 3.5f,13f to 3.5f,4f to 13f,13f to 13f).joinToString(" ") { (x,y) -> pill(x,y,7f,7.8f,2.4f) },
-    "letters" to "M6 5h12a3 3 0 0 1 3 3v.4l-9 5.4-9-5.4V8a3 3 0 0 1 3-3zM3 10.8l8.3 5a1.4 1.4 0 0 0 1.4 0l8.3-5V16a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3z",
+    "dreams" to "M20.9 14.6A9 9 0 1 1 9.4 3.1a7 7 0 0 0 11.5 11.5z",
     "reflections" to listOf(3.5f,10f,16.5f).joinToString(" ") { pill(it,5f,4.2f,14f,2.1f) }
 )
 @Composable internal fun Glyph(id: String,modifier: Modifier=Modifier,color: Color=Ink,size: Dp=22.dp,filled: Boolean=false) {
@@ -256,12 +256,12 @@ internal fun Modifier.pressable(source: MutableInteractionSource,press: State<Fl
 }
 
 /** A choice in plain words: the active one is bright and heavier, the others step back. */
-@Composable internal fun Words(options: List<String>,selected: Int,label: String,modifier: Modifier=Modifier,onSelect: (Int)->Unit) {
+@Composable internal fun Words(options: List<String>,selected: Int,label: String,modifier: Modifier=Modifier,onLight: Boolean=false,onSelect: (Int)->Unit) {
     val feel=LocalHapticFeedback.current
     Row(modifier.offset(x=(-13).dp).selectableGroup().semantics { contentDescription=label }) {
         options.forEachIndexed { index,name ->
             val on=index==selected
-            val shade by animateColorAsState(if(on) Ink else if(LocalLook.current.contrast) Muted else Resting,tween(200),label="word")
+            val shade by animateColorAsState(if(on) Ink else if(onLight) Softened else if(LocalLook.current.contrast) Muted else Resting,tween(200),label="word")
             Box(Modifier.heightIn(min=48.dp).clip(RoundedCornerShape(14.dp)).selectable(on,role=Role.Tab) {
                 if(!on) { feel.performHapticFeedback(HapticFeedbackType.SegmentTick); onSelect(index) }
             }.padding(horizontal=13.dp),contentAlignment=Alignment.Center) {

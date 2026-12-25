@@ -44,7 +44,7 @@ class PhoneShots {
         s.tap("Für heute fertig",1200); s.shot("phone-saved")
         assertEquals("today",s.vm.page)
     }
-    @Test fun quick() { s.start(); s.tap("Kurz"); s.shot("phone-quick-home"); s.tap("Schreiben",1200); s.tap("Ruhig"); s.shot("phone-quick") }
+    @Test fun quick() { s.start(); s.tap("Stimmung"); s.shot("phone-quick-home"); s.tap("Schreiben",1200); s.tap("Ruhig"); s.shot("phone-quick") }
 }
 
 @RunWith(RobolectricTestRunner::class)
@@ -66,8 +66,8 @@ class ArchiveShots {
         s.backTo(.6f); s.shot("phone-read-back"); s.backCancel()
         s.tap("Weitere Aktionen"); s.shot("phone-actions"); s.tap("Eintrag löschen"); s.shot("phone-delete")
     }
-    @Test fun review() { s.start(); s.tap("Rückblick"); s.shot("phone-week"); s.scrollEnd(); s.shot("phone-week-end"); }
-    @Test fun reviewMonth() { s.start(); s.tap("Rückblick"); s.tap("Monat"); s.shot("phone-month") }
+    @Test fun review() { s.start(); s.tap("Einträge"); s.shot("phone-journal-review"); s.scrollEnd(); s.touch("Dein Dezember") { click() }; s.shot("phone-review"); assertTrue(s.says("Rückblick")) }
+    @Test fun months() { s.start(); s.tap("Einträge"); s.tap("Dezember"); s.shot("phone-months"); assertTrue(s.says("Januar")) }
 }
 
 @RunWith(RobolectricTestRunner::class)
@@ -100,8 +100,8 @@ class SettingsShots {
     private val s by lazy { Stage(rule) }
     private fun page(title: String,name: String,then: ()->Unit={}) { s.start(); s.tap("Einstellungen",1200); s.tap(title,1200); s.shot(name); then() }
     @Test fun index() { s.start(); s.tap("Einstellungen",1200); s.shot("phone-settings"); s.tap("Deine Fragen",1200); s.shot("phone-set-questions"); s.backTo(.6f); s.shot("phone-settings-back"); s.back(); s.tap("Deine Stimmungen",1200); s.shot("phone-set-moods"); s.tap("Leicht"); s.shot("phone-set-mood") }
-    @Test fun moment() = page("Dein Moment","phone-set-moment")
-    @Test fun appearance() = page("Darstellung","phone-set-look") { s.scrollEnd(); s.shot("phone-set-look-end") }
+    @Test fun moment() = page("Benachrichtigungen","phone-set-moment")
+    @Test fun appearance() = page("Darstellung und Sprache","phone-set-look") { s.scrollEnd(); s.shot("phone-set-look-end") }
     @Test fun earlier() = page("Früher an diesem Tag","phone-set-earlier")
     @Test fun privacy() = page("Privatsphäre und Sicherung","phone-set-privacy") { s.tap("Verschlüsselte Sicherung"); s.shot("phone-set-backup") }
     @Test fun companion() = page("Schreibbegleitung","phone-set-companion") { s.tap("Externe KI verwenden"); s.shot("phone-set-companion-on") }

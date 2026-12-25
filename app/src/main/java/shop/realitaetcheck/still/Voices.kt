@@ -7,7 +7,7 @@ import java.time.LocalTime
 
 /** Said after an entry is closed. */
 internal fun kept(note: Note,first: Boolean=false,time: LocalTime=Clock.now().toLocalTime()): String {
-    if(note.letter) return if(note.opens.isBlank()) tr("Dein Brief ist gesichert.") else tr("Versiegelt bis zum %s.",LocalDate.parse(note.opens).formatDe("d. MMMM yyyy"))
+    if(note.dream) return if(time.hour<5) tr("Traum festgehalten. Schlaf weiter.") else tr("Traum festgehalten. Er kann dir nicht mehr entwischen.")
     val day=LocalDate.parse(note.day)
     return when {
         day!=Clock.date() -> tr("Für den %s festgehalten.",day.formatDe("d. MMMM"))

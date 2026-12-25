@@ -108,7 +108,7 @@ internal fun earlierOf(notes: List<Note>,date: LocalDate,personal: Personal): Pa
         val now=day==date
         val touch=remember { MutableInteractionSource() }
         val said=day.formatDe("d. MMMM")+(if(now) tr(", heute") else "")+(note?.let { ", "+(if(it.mood.isBlank()) tr("Eintrag") else personal.nameOf(it.mood).lowercase(Tongue.locale)) } ?: if(ahead) "" else tr(", kein Eintrag"))
-        // Days that have come can still be written, days to come only take a letter.
+        // Days that have come can still be written, days to come cannot.
         val live=if(ahead) day.isAfter(date) else !day.isAfter(date)
         Box(Modifier.fillMaxWidth().height(high).graphicsLayer { if(!inside) this.alpha=1f-.72f*progress().coerceIn(0f,1f) }
             .then(if(live) Modifier.pressable(touch,pressure(touch),round).combinedClickable(touch,null,role=Role.Button,onClickLabel=if(ahead) tr("Diesen Tag wählen") else if(note!=null) tr("Eintrag lesen") else tr("Eintrag schreiben"),
@@ -126,7 +126,7 @@ internal fun earlierOf(notes: List<Note>,date: LocalDate,personal: Personal): Pa
 
 @Composable internal fun Today(
     scene: Scene,frame: Frame,stage: Backdrop,date: LocalDate,now: java.time.LocalTime,question: String,mode: Mode,setMode: (Mode)->Unit,notes: List<Note>,personal: Personal,active: Boolean,
-    monthOpen: Boolean,setMonth: (Boolean)->Unit,holdDay: (String)->Unit,arrived: Note?,openLetter: (Note)->Unit,turn: (Int)->Unit,write: ()->Unit,openDay: (String)->Unit,open: (Note)->Unit,settings: (String)->Unit
+    monthOpen: Boolean,setMonth: (Boolean)->Unit,holdDay: (String)->Unit,dreamt: (()->Unit)?,turn: (Int)->Unit,write: ()->Unit,openDay: (String)->Unit,open: (Note)->Unit,settings: (String)->Unit
 ) {
     val look=LocalLook.current
     val density=LocalDensity.current.density
@@ -181,7 +181,7 @@ internal fun earlierOf(notes: List<Note>,date: LocalDate,personal: Personal): Pa
                 HomeQuestion(scene,question,most,{ if(calendar) scene.month.value else 0f },Modifier.fillMaxSize().widthIn(max=if(frame.large) 660.dp else 600.dp)) {
                     val fades=Modifier.seen { 1f-smooth(0f,.5f,scene.month.value) }
                     if(mode==Mode.GUIDED && !monthOpen) TextAction(tr("Andere Frage"),fades,enabled=true,icon="turn") { if(!scene.side.fade.isRunning) another(1) }
-                    if(arrived!=null && !monthOpen) TextAction(tr("Ein Brief von dir ist angekommen"),fades,icon="letter",color=Accent) { openLetter(arrived) }
+                    if(dreamt!=null && !monthOpen) TextAction(tr("Hast du geträumt?"),fades,icon="dreams",onClick=dreamt)
                     else if(memory!=null && !monthOpen && !frame.low && !frame.stack) TextAction(ago(memory.first),fades,icon="previous") { open(memory.second) }
                 }
             }

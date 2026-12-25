@@ -1,0 +1,14 @@
+<resources>
+    <string name="ask">¿Cómo estás ahora?</string>
+    <string name="calm">En calma</string>
+    <string name="light">Ligero</string>
+    <string name="awake">Despierto</string>
+    <string name="heavy">Pesado</string>
+    <string name="restless">Inquieto</string>
+    <string name="mixed">Mezclado</string>
+    <string name="keep">Toca para guardar</string>
+    <string name="kept">Guardado</string>
+    <string name="sends">De camino a tu móvil</string>
+    <string name="waits">Llegará cuando tu móvil esté cerca</string>
+    <string name="again">Otra vez</string>
+</resources>

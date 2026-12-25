@@ -249,8 +249,8 @@ private val LocalBeside=staticCompositionLocalOf { false }
         Body(tr("Benachrichtigungen sind für Still noch nicht erlaubt."),color=Ink)
         TextAction(tr("Benachrichtigungen erlauben"),color=Accent) { ask.launch(Manifest.permission.POST_NOTIFICATIONS) }
     }
-    plan.slots.forEachIndexed { i,slot ->
-        if(i>0) FineLine()
+    @Composable fun Slot(i: Int) {
+        val slot=plan.slots[i]
         fun change(next: Reminder) = apply(plan.copy(slots=plan.slots.toMutableList().also { it[i]=next }))
         Row(verticalAlignment=Alignment.CenterVertically) {
             TextAction(slot.time,Modifier.widthIn(min=76.dp).semantics { contentDescription=tr("%s, Uhrzeit %s ändern",tr(slot.name),slot.time) },color=if(slot.enabled) Accent else Muted) {
@@ -263,13 +263,15 @@ private val LocalBeside=staticCompositionLocalOf { false }
             SwitchRow(tr(slot.name),slot.enabled,Modifier.weight(1f)) { on -> change(slot.copy(enabled=on)); if(on && !allowed && Build.VERSION.SDK_INT>=33) ask.launch(Manifest.permission.POST_NOTIFICATIONS) }
         }
     }
+    repeat(DREAM_SLOT) { i -> if(i>0) FineLine(); Slot(i) }
+    Section(tr("Für deine Träume"))
+    Slot(DREAM_SLOT)
+    Body(tr("Fragt früh, bevor der Traum verblasst."))
     Section(tr("An diesen Tagen"),Modifier.padding(bottom=6.dp))
     Weekdays(plan.days) { apply(plan.copy(days=it)) }
     Spacer(Modifier.height(18.dp)); FineLine()
     SwitchRow(tr("Fertige Tage auslassen"),plan.skip,sub=tr("Keine Erinnerung, wenn du schon geschrieben hast")) { apply(plan.copy(skip=it)) }
     Body(tr("Android kann Erinnerungen verzögern. Nach mehr als zwei Stunden entfällt die Erinnerung."),Modifier.padding(top=14.dp))
-    Section(tr("Briefe an dich"))
-    Body(tr("Am Tag, an dem sich ein Brief öffnet, sagt Still dir morgens Bescheid."),color=Ink)
 }
 @Composable private fun TimeChoice(time: MutableState<LocalTime>) {
     val now=time.value
@@ -398,7 +400,7 @@ private class Transfer { var secret=CharArray(0); var working by mutableStateOf(
     }
     Intro(tr("Privatsphäre und Sicherung"),tr("Nur du kannst lesen, was du schreibst."))
     Column(Modifier.fillMaxWidth().background(Recess,RoundedCornerShape(26.dp)).padding(horizontal=18.dp,vertical=10.dp)) {
-        listOf("lock" to "Jeder Eintrag, jeder Brief und jeder Entwurf liegt mit AES-256 verschlüsselt auf diesem Gerät. Der Schlüssel steckt im geschützten Speicher von Android und kommt dort nicht heraus.",
+        listOf("lock" to "Jeder Eintrag, jeder Traum und jeder Entwurf liegt mit AES-256 verschlüsselt auf diesem Gerät. Der Schlüssel steckt im geschützten Speicher von Android und kommt dort nicht heraus.",
             "shield" to tr("Es gibt keinen Server mit deinen Texten, kein Konto und keine Auswertung. Auch wir können nichts davon lesen."),
             "mic" to tr("Tonaufnahmen werden nie gespeichert."),
             "question" to tr("Ein Text geht nur an eine KI, wenn du ihn selbst sendest. Still fragt jedes Mal.")).forEach { (icon,line) ->

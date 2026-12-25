@@ -15,7 +15,7 @@ class TabletShots {
     @Before fun keys() { MemoryKeys.install(); Sample.plant() }
     private val s by lazy { Stage(rule) }
     @Test @Config(qualifiers="w1280dp-h800dp-land-mdpi") fun land() {
-        s.start().shot("tablet-today"); s.tap("Einträge"); s.shot("tablet-journal"); s.tap("Rückblick"); s.shot("tablet-week"); s.tap("Einstellungen",1200); s.shot("tablet-settings")
+        s.start().shot("tablet-today"); s.tap("Einträge"); s.shot("tablet-journal"); s.tap("Träume"); s.shot("tablet-dreams"); s.tap("Einstellungen",1200); s.shot("tablet-settings")
     }
     @Test @Config(qualifiers="w1280dp-h800dp-land-mdpi") fun landWrite() { s.start(); s.microphone(); s.tap("Schreiben",1300); s.write(SONG); s.shot("tablet-write"); s.tap("Diktieren",400); s.hear("Und dann habe ich gemerkt, dass ich das Lied noch kenne",9f); s.run(1300); s.shot("tablet-voice") }
     @Test @Config(qualifiers="w800dp-h1280dp-port-mdpi") fun port() {
@@ -29,9 +29,9 @@ class EdgeShots {
     @get:Rule val rule=createAndroidComposeRule<ComponentActivity>()
     @Before fun keys() { MemoryKeys.install(); Sample.plant() }
     private val s by lazy { Stage(rule) }
-    @Test @Config(qualifiers="w390dp-h844dp-xhdpi") fun first() { Sample.plant(entries=emptyList()); s.start().shot("empty-today"); s.tap("Einträge"); s.shot("empty-journal"); s.tap("Rückblick"); s.shot("empty-week") }
-    @Test @Config(qualifiers="w1280dp-h800dp-land-mdpi") fun firstOnATablet() { Sample.plant(entries=emptyList()); s.start().shot("tabletempty-today"); s.tap("Einträge"); s.shot("tabletempty-journal"); s.tap("Rückblick"); s.shot("tabletempty-week"); s.tap("Monat"); s.shot("tabletempty-month"); s.tap("Tag"); s.shot("tabletempty-day"); Assert.assertFalse(s.says("Jetzt schreiben")) }
-    @Test @Config(qualifiers="w800dp-h1280dp-port-mdpi") fun firstOnATallTablet() { Sample.plant(entries=emptyList()); s.start().shot("tallempty-today"); s.tap("Einträge"); s.shot("tallempty-journal"); s.tap("Rückblick"); s.shot("tallempty-week") }
+    @Test @Config(qualifiers="w390dp-h844dp-xhdpi") fun first() { Sample.plant(entries=emptyList()); s.start().shot("empty-today"); s.tap("Einträge"); s.shot("empty-journal"); s.tap("Träume"); s.shot("empty-dreams") }
+    @Test @Config(qualifiers="w1280dp-h800dp-land-mdpi") fun firstOnATablet() { Sample.plant(entries=emptyList()); s.start().shot("tabletempty-today"); s.tap("Einträge"); s.shot("tabletempty-journal"); s.tap("Träume"); s.shot("tabletempty-dreams"); Assert.assertFalse(s.says("Jetzt schreiben")) }
+    @Test @Config(qualifiers="w800dp-h1280dp-port-mdpi") fun firstOnATallTablet() { Sample.plant(entries=emptyList()); s.start().shot("tallempty-today"); s.tap("Einträge"); s.shot("tallempty-journal"); s.tap("Träume"); s.shot("tallempty-dreams") }
     /** Nobody has to choose: the words set the mood, and the circle in the entry changes it. */
     @Test @Config(qualifiers="w390dp-h844dp-xhdpi") fun theWordsSetTheMood() {
         Sample.plant(entries=emptyList()); s.start(); Assert.assertFalse(s.says("Unruhig")); s.tap("Schreiben",1300)
@@ -39,10 +39,10 @@ class EdgeShots {
         Assert.assertEquals("Ruhig",s.vm.draft?.mood); Assert.assertTrue(s.vm.draft!!.moodRead)
     }
     @Test @Config(qualifiers="w390dp-h844dp-xhdpi") fun big() {
-        s.start(2f).shot("big-today"); s.tap("Einträge"); s.shot("big-journal"); s.tap("Rückblick"); s.shot("big-week"); s.tap("Einstellungen",1200); s.shot("big-settings"); s.tap("Darstellung",1200); s.shot("big-look")
+        s.start(2f).shot("big-today"); s.tap("Einträge"); s.shot("big-journal"); s.tap("Träume"); s.shot("big-dreams"); s.tap("Einstellungen",1200); s.shot("big-settings"); s.tap("Darstellung und Sprache",1200); s.shot("big-look")
     }
     @Test @Config(qualifiers="w390dp-h844dp-xhdpi") fun bigWrite() { s.start(2f); s.microphone(); s.tap("Schreiben",1300); s.write(SONG); s.shot("big-write"); s.tap("Diktieren",400); s.hear("Und dann habe ich gemerkt",9f); s.run(1300); s.shot("big-voice") }
-    @Test @Config(qualifiers="w360dp-h640dp-xhdpi") fun small() { s.start().shot("small-today"); s.tap("Einträge"); s.shot("small-journal"); s.tap("Heute"); s.tap("Kurz"); s.tap("Schreiben",1300); s.shot("small-quick") }
+    @Test @Config(qualifiers="w360dp-h640dp-xhdpi") fun small() { s.start().shot("small-today"); s.tap("Einträge"); s.shot("small-journal"); s.tap("Heute"); s.tap("Stimmung"); s.tap("Schreiben",1300); s.shot("small-quick") }
     @Test @Config(qualifiers="w360dp-h640dp-xhdpi") fun narrow() { s.start(1.3f); s.microphone(); s.tap("Schreiben",1300); s.write(SONG); s.shot("narrow-write"); s.tap("Diktieren",400); s.hear("Und dann",7f); s.run(1300); s.shot("narrow-voice"); s.back(); s.back(); s.shot("narrow-today") }
     @Test @Config(qualifiers="w844dp-h390dp-land-xhdpi") fun low() { s.start().shot("low-today"); s.tap("Einträge"); s.shot("low-journal"); s.tap("Heute"); s.tap("Schreiben",1300); s.write(SONG); s.shot("low-write") }
     @Test @Config(qualifiers="w390dp-h844dp-xhdpi",sdk=[31]) fun old() { s.start().shot("old-today"); s.tap("Einträge"); s.shot("old-journal") }
@@ -63,15 +63,15 @@ class MoreShots {
     }
     @Test fun licences() { s.start(); s.tap("Einstellungen",1200); s.tap("Still ${BuildConfig.VERSION_NAME}, Lizenzen"); s.shot("phone-licences") }
     @Test @Config(qualifiers="w1280dp-h800dp-land-mdpi") fun tabletPages() {
-        s.start(); s.tap("Einstellungen",1200); s.tap("Darstellung",900); s.shot("tablet-set-look"); s.tap("Deine Stimmungen",900); s.shot("tablet-set-moods"); film("tabdeep",40,100,180,320) { s.tap("Leicht",0) }; s.shot("tablet-set-mood"); s.tap("Schwer"); s.shot("tablet-set-mood2")
+        s.start(); s.tap("Einstellungen",1200); s.tap("Darstellung und Sprache",900); s.shot("tablet-set-look"); s.tap("Deine Stimmungen",900); s.shot("tablet-set-moods"); film("tabdeep",40,100,180,320) { s.tap("Leicht",0) }; s.shot("tablet-set-mood"); s.tap("Schwer"); s.shot("tablet-set-mood2")
         s.back(); Assert.assertFalse(s.says("Fertig")); Assert.assertTrue(s.says("Schreibbegleitung")); s.shot("tablet-set-back"); s.back(); Assert.assertTrue(s.says("Sprechen"))
     }
     private fun film(name: String,vararg at: Int,act: ()->Unit) { act(); var now=0; at.forEachIndexed { i,t -> s.run((t-now).toLong()); now=t; s.shot("way-$name-$i") } }
     @Test fun aSettingOpensAsAPage() {
         s.start(); s.tap("Einstellungen",1200); s.tap("Deine Stimmungen",900); film("deep",60,140,320) { s.tap("Leicht",0) }; s.run(600); s.shot("phone-set-mood")
         s.back(); Assert.assertFalse(s.says("Fertig")); s.shot("phone-set-moods-back"); s.back()
-        s.tap("Deine Fragen",900); s.tap("Frage schreiben",900); s.write("Was war heute leicht?"); s.back(); Assert.assertTrue(s.says("Verwerfen")); s.shot("phone-set-unsaved")
-        s.tap("Verwerfen",900); Assert.assertFalse(s.says("Verwerfen")); Assert.assertTrue(s.says("Frage schreiben"))
+        s.tap("Deine Fragen",900); s.tap("Eigene Frage schreiben",900); s.write("Was war heute leicht?"); s.back(); Assert.assertTrue(s.says("Verwerfen")); s.shot("phone-set-unsaved")
+        s.tap("Verwerfen",900); Assert.assertFalse(s.says("Verwerfen")); Assert.assertTrue(s.says("Eigene Frage schreiben"))
     }
     /** However far the finger goes, the question stays inside its light. */
     @Test @Config(qualifiers="w1280dp-h800dp-land-mdpi") fun theQuestionStaysInside() {
@@ -163,10 +163,10 @@ class WayShots {
     @Test fun calendar() { s.start(); film("calendar",80,200,400,700,1100,1800) { s.touch("Freitag, 25. Dezember",0) { click() } } }
     @Test fun settings() { s.start(); film("settings",30,90,160,240,360,600) { s.touch("Einstellungen",0) { click() } }; film("chapter",30,80,140,220,320) { s.tap("Deine Fragen",0) } }
     @Test fun menu() { s.start(); s.tap("24. Dezember, ruhig",1400); film("menu",30,90,160,240,360,600) { s.touch("Weitere Aktionen",0) { click() } }; film("menuback",40,110,200,320) { s.back(0) } }
-    @Test fun tabs() { s.start(); film("tabs",60,120,180,240,320,420) { s.tap("Einträge",0) }; film("tabs2",60,120,180,240,320,420) { s.tap("Rückblick",0) } }
+    @Test fun tabs() { s.start(); film("tabs",60,120,180,240,320,420) { s.tap("Einträge",0) }; film("tabs2",60,120,180,240,320,420) { s.tap("Träume",0) } }
     @Test fun light() { s.start(); film("light",100,3000,6000,9000,12000) {} }
     @Test @Config(qualifiers="w1280dp-h800dp-land-mdpi") fun tablet() {
-        s.start(); film("tabsettings",60,160,300,600) { s.touch("Einstellungen",0) { click() } }; film("tabchapter",30,100,180,320) { s.tap("Darstellung",0) }
+        s.start(); film("tabsettings",60,160,300,600) { s.touch("Einstellungen",0) { click() } }; film("tabchapter",30,100,180,320) { s.tap("Darstellung und Sprache",0) }
         s.tap("Zurück"); s.tap("Einträge"); film("tabmenu",60,160,300,600) { s.touch("Weitere Aktionen",0) { click() } }
     }
 }
