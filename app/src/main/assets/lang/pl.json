@@ -281,7 +281,6 @@
 "Titel, Zusammenfassung, Rückblick": "Tytuł, podsumowanie, spojrzenie wstecz",
 "Auf Wunsch geschrieben, nie von allein.": "Pisane na życzenie, nigdy samoczynnie.",
 "Still Pro ist freigeschaltet. Danke dir.": "Still Pro jest odblokowany. Dziękujemy.",
-"Für %s freischalten": "Odblokuj za %s",
 "Preis wird geladen …": "Wczytuję cenę …",
 "Noch nicht erhältlich": "Jeszcze niedostępne",
 "Kauf wiederherstellen": "Przywróć zakup",
@@ -742,5 +741,10 @@
 "Bild teilen": "Udostępnij obraz",
 "Das Bild ließ sich nicht erstellen.": "Nie udało się utworzyć obrazu.",
 "Licht einfangen": "Złap światło",
-"Farben aus einem Foto": "Kolory ze zdjęcia"
+"Farben aus einem Foto": "Kolory ze zdjęcia",
+"%s im Monat": "%s miesięcznie",
+"%s im Jahr": "%s rocznie",
+"Verlängert sich automatisch. Jederzeit bei Google Play kündbar.": "Odnawia się automatycznie. Anulujesz w dowolnym momencie w Google Play.",
+"Abo verwalten": "Zarządzaj subskrypcją",
+"Pro ist ein Abo, weil jede KI-Antwort Geld kostet.": "Pro to subskrypcja, ponieważ każda odpowiedź AI kosztuje pieniądze."
 }

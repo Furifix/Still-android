@@ -281,7 +281,6 @@
 "Titel, Zusammenfassung, Rückblick": "Başlık, özet, geriye bakış",
 "Auf Wunsch geschrieben, nie von allein.": "İstediğinde yazılır, asla kendiliğinden değil.",
 "Still Pro ist freigeschaltet. Danke dir.": "Still Pro açık. Teşekkürler.",
-"Für %s freischalten": "%s karşılığında aç",
 "Preis wird geladen …": "Fiyat yükleniyor …",
 "Noch nicht erhältlich": "Henüz satışta değil",
 "Kauf wiederherstellen": "Satın almayı geri yükle",
@@ -742,5 +741,10 @@
 "Bild teilen": "Resmi paylaş",
 "Das Bild ließ sich nicht erstellen.": "Resim oluşturulamadı.",
 "Licht einfangen": "Işığı yakala",
-"Farben aus einem Foto": "Bir fotoğraftan renkler"
+"Farben aus einem Foto": "Bir fotoğraftan renkler",
+"%s im Monat": "ayda %s",
+"%s im Jahr": "yılda %s",
+"Verlängert sich automatisch. Jederzeit bei Google Play kündbar.": "Otomatik olarak yenilenir. İstediğin zaman Google Play üzerinden iptal edebilirsin.",
+"Abo verwalten": "Aboneliği yönet",
+"Pro ist ein Abo, weil jede KI-Antwort Geld kostet.": "Pro bir abonelik, çünkü her yapay zekâ yanıtının bir maliyeti var."
 }

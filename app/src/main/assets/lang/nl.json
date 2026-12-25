@@ -281,7 +281,6 @@
 "Titel, Zusammenfassung, Rückblick": "Titel, samenvatting, terugblik",
 "Auf Wunsch geschrieben, nie von allein.": "Geschreven op verzoek, nooit vanzelf.",
 "Still Pro ist freigeschaltet. Danke dir.": "Still Pro is ontgrendeld. Dank je wel.",
-"Für %s freischalten": "Voor %s ontgrendelen",
 "Preis wird geladen …": "Prijs wordt geladen …",
 "Noch nicht erhältlich": "Nog niet verkrijgbaar",
 "Kauf wiederherstellen": "Aankoop herstellen",
@@ -742,5 +741,10 @@
 "Bild teilen": "Afbeelding delen",
 "Das Bild ließ sich nicht erstellen.": "De afbeelding kon niet worden gemaakt.",
 "Licht einfangen": "Licht vangen",
-"Farben aus einem Foto": "Kleuren uit een foto"
+"Farben aus einem Foto": "Kleuren uit een foto",
+"%s im Monat": "%s per maand",
+"%s im Jahr": "%s per jaar",
+"Verlängert sich automatisch. Jederzeit bei Google Play kündbar.": "Wordt automatisch verlengd. Op elk moment op te zeggen via Google Play.",
+"Abo verwalten": "Abonnement beheren",
+"Pro ist ein Abo, weil jede KI-Antwort Geld kostet.": "Pro is een abonnement, omdat elk AI-antwoord geld kost."
 }

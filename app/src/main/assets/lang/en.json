@@ -281,7 +281,6 @@
 "Titel, Zusammenfassung, Rückblick": "Title, summary, looking back",
 "Auf Wunsch geschrieben, nie von allein.": "Written when you ask, never on its own.",
 "Still Pro ist freigeschaltet. Danke dir.": "Still Pro is unlocked. Thank you.",
-"Für %s freischalten": "Unlock for %s",
 "Preis wird geladen …": "Loading the price …",
 "Noch nicht erhältlich": "Not available yet",
 "Kauf wiederherstellen": "Restore purchase",
@@ -742,5 +741,10 @@
 "Bild teilen": "Share image",
 "Das Bild ließ sich nicht erstellen.": "The image couldn't be created.",
 "Licht einfangen": "Catch the light",
-"Farben aus einem Foto": "Colours from a photo"
+"Farben aus einem Foto": "Colours from a photo",
+"%s im Monat": "%s per month",
+"%s im Jahr": "%s per year",
+"Verlängert sich automatisch. Jederzeit bei Google Play kündbar.": "Renews automatically. Cancel anytime in Google Play.",
+"Abo verwalten": "Manage subscription",
+"Pro ist ein Abo, weil jede KI-Antwort Geld kostet.": "Pro is a subscription because every AI response costs money."
 }

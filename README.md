@@ -132,7 +132,7 @@ In einer kleinen Messung auf einem Server lag die Wortfehlerrate je nach Sprache
 | Traumdeutung als eine mögliche Lesart | | ✓ |
 | Titel, Zusammenfassung und Rückblick von der KI | | ✓ |
 
-Pro soll ein einmaliger Kauf über Google Play werden und ist noch nicht erhältlich. In der Testversion sperrt oder öffnet ein Schalter unter **Einstellungen → Still Pro** die Funktionen. Für die KI trägst du einen eigenen Schlüssel ein, zum Beispiel von Google Gemini, Groq oder NVIDIA. Mehr dazu unter [KI-Anbieter](docs/PROVIDERS.md).
+Pro wird ein Abo über Google Play, monatlich oder jährlich, weil jede Antwort der KI Geld kostet. Es ist noch nicht erhältlich. In der Testversion sperrt oder öffnet ein Schalter unter **Einstellungen → Still Pro** die Funktionen. Für die KI trägst du einen eigenen Schlüssel ein, zum Beispiel von Google Gemini, Groq oder NVIDIA. Mehr dazu unter [KI-Anbieter](docs/PROVIDERS.md).
 
 ## Installieren
 

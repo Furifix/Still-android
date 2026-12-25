@@ -281,7 +281,6 @@
 "Titel, Zusammenfassung, Rückblick": "Titolo, riassunto, sguardo indietro",
 "Auf Wunsch geschrieben, nie von allein.": "Scritti su richiesta, mai da soli.",
 "Still Pro ist freigeschaltet. Danke dir.": "Still Pro è sbloccato. Grazie.",
-"Für %s freischalten": "Sblocca per %s",
 "Preis wird geladen …": "Carico il prezzo …",
 "Noch nicht erhältlich": "Non ancora in vendita",
 "Kauf wiederherstellen": "Ripristina acquisto",
@@ -742,5 +741,10 @@
 "Bild teilen": "Condividi immagine",
 "Das Bild ließ sich nicht erstellen.": "Impossibile creare l'immagine.",
 "Licht einfangen": "Cattura la luce",
-"Farben aus einem Foto": "Colori da una foto"
+"Farben aus einem Foto": "Colori da una foto",
+"%s im Monat": "%s al mese",
+"%s im Jahr": "%s all'anno",
+"Verlängert sich automatisch. Jederzeit bei Google Play kündbar.": "Si rinnova automaticamente. Annullabile in qualsiasi momento in Google Play.",
+"Abo verwalten": "Gestisci abbonamento",
+"Pro ist ein Abo, weil jede KI-Antwort Geld kostet.": "Pro è un abbonamento perché ogni risposta dell'IA costa denaro."
 }

@@ -118,6 +118,7 @@ internal fun StillApp(vm: JournalModel,reminder: Int,shortcuts: Shortcuts,unlock
     val origin=remember { Origin() }
     val sheets=remember { Sheets(origin) }
     CompositionLocalProvider(LocalLook provides look,LocalSheets provides sheets,LocalOrigin provides origin) {
+        if(options.loaded && options.bought) StillSubscribed(vm)
         LaunchedEffect(options.loaded,options.ear,Tongue.code) { if(options.loaded) vm.tuneVoice() }
         // Whether last night's dream is written down is known once the journal has been read. If that fails, the door opens anyway.
         LaunchedEffect(options.loaded) { if(options.loaded && vm.arrivals==0) { withTimeoutOrNull(1500) { snapshotFlow { vm.entriesReady }.first { it } }; vm.arrive(reminder>0) } }

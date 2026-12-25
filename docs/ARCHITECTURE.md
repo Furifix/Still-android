@@ -31,4 +31,4 @@ The phone and tablet use the same local data model. Still does not require an ac
 ## Prepared, not connected
 
 - Sync and sign-in exist as contracts with tests, not as a service. `Sync.kt` seals every record on the device with a random 256-bit key. A server would hold ciphertext, and that key only wrapped in the user's recovery password. Settings say plainly that this is not available yet.
-- Pro is an entitlement from Google Play Billing (`still_pro`, one-time product). The product does not exist in the Play Console yet. The switch for the paywall under Still Pro is for testing and has to go before a store release.
+- Pro is an entitlement from Google Play Billing (`still_pro`, a subscription with a monthly `P1M` and a yearly `P1Y` base plan). It does not exist in the Play Console yet. A running subscription is looked up once per start, so an ended one closes Pro again. Today the AI runs on the person's own key; paid AI needs a server of ours that holds the key and checks the purchase, and that server does not exist. The switch for the paywall under Still Pro is for testing and has to go before a store release.
