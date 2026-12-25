@@ -94,6 +94,7 @@ private fun send(context: Context,mood: Mood,done: (Boolean)->Unit) {
         drawCircle(Brush.radialGradient(0f to mix(Mood::light).copy(alpha=.75f),1f to Color.Transparent,center=l,radius=r*.72f),r*.72f,l)
         // The name keeps a calm ground in every light.
         val calm=lerp(Color.Black,mix(Mood::deep),grown.coerceIn(0f,1f)*.8f)
+        drawRect(Color.Black.copy(alpha=.3f*grown.coerceIn(0f,1f)))
         drawRect(Brush.radialGradient(0f to calm.copy(alpha=.42f+.36f*grown.coerceIn(0f,1f)),1f to calm.copy(alpha=0f),center=center,radius=size.minDimension*(.42f+.28f*grown)))
     }) {
         if(kept==null) {

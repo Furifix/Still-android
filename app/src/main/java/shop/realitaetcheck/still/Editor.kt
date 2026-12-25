@@ -21,8 +21,10 @@ import androidx.compose.ui.platform.*
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.input.nestedscroll.*
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import kotlin.math.*
 
@@ -57,6 +59,29 @@ internal fun Modifier.faded(top: Dp,bottom: Dp)=graphicsLayer { compositingStrat
     LaunchedEffect(auto,note.id) {
         if(auto && writing) { delay(if(look.calm) 40 else 260); runCatching { requester.requestFocus() }; keyboard?.show(); consumeAuto() }
     }
+    // A pull down on Heute opens this page, a push up past its end puts it away again. Never while the keyboard is up.
+    val density=LocalDensity.current
+    val scope=rememberCoroutineScope()
+    val going by rememberUpdatedState(leave)
+    val push=remember { object: NestedScrollConnection {
+        var pushed=0f
+        fun set(v: Float) { pushed=v; val p=(pushed/with(density) { 300.dp.toPx() }).coerceIn(0f,1f); scope.launch { scene.open.snapTo(1f-.5f*p) } }
+        override fun onPreScroll(available: Offset,source: NestedScrollSource): Offset {
+            if(pushed<=0f || available.y<=0) return Offset.Zero
+            val used=min(available.y,pushed); set(pushed-used); return Offset(0f,used)
+        }
+        override fun onPostScroll(consumed: Offset,available: Offset,source: NestedScrollSource): Offset {
+            if(available.y>=0 || source!=NestedScrollSource.UserInput) return Offset.Zero
+            set(pushed-available.y); return Offset(0f,available.y)
+        }
+        override suspend fun onPreFling(available: Velocity): Velocity {
+            if(pushed<=0f) return Velocity.Zero
+            val far=with(density) { pushed>110.dp.toPx() && available.y<300.dp.toPx() }
+            pushed=0f
+            if(far) going() else scene.open.animateTo(1f,look.of(Springs.action))
+            return available
+        }
+    } }
     var spoke by remember { mutableStateOf(false) }
     LaunchedEffect(recording) {
         if(recording) { spoke=true; scroll.animateScrollTo(0) }
@@ -103,7 +128,7 @@ internal fun Modifier.faded(top: Dp,bottom: Dp)=graphicsLayer { compositingStrat
         val most=22; val least=22
         val lead=if(frame.large || frame.roomy) 40.dp else if(frame.low) 2.dp else 16.dp
         Box(Modifier.fillMaxSize().imePadding().padding(top=top,bottom=(if(typing) 28.dp+frame.editorAction else foot+12.dp)+(if(chip) 56.dp else 0.dp)),contentAlignment=Alignment.TopCenter) {
-            Column(Modifier.faded(0.dp,22.dp).fillMaxSize().verticalScroll(scroll,enabled=!recording),horizontalAlignment=Alignment.CenterHorizontally) {
+            Column(Modifier.faded(0.dp,22.dp).fillMaxSize().then(if(typing || recording) Modifier else Modifier.nestedScroll(push)).verticalScroll(scroll,enabled=!recording),horizontalAlignment=Alignment.CenterHorizontally) {
                 Column(Modifier.widthIn(max=column).fillMaxWidth().padding(horizontal=if(frame.roomy) 0.dp else frame.margin+4.dp).padding(top=lead,bottom=26.dp)) {
                     if(!focus) EditorQuestion(scene,headerOf(note),most,least)
                     else SideEffect { scene.editorQuestion.text="" }

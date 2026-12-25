@@ -158,6 +158,35 @@ internal fun Modifier.sideways(side: Sideways,enabled: Boolean=true,turn: (Int)-
     }
 }
 
+/** What came from the right goes back to the right, from anywhere on the page. The other direction stays with the content. */
+internal fun Modifier.backwards(enabled: Boolean,follow: suspend (Float)->Unit,cancel: suspend ()->Unit,commit: suspend ()->Unit): Modifier = composed {
+    val scope=rememberCoroutineScope()
+    val feel=LocalHapticFeedback.current
+    val width=LocalWindowInfo.current.containerSize.width
+    val onFollow by rememberUpdatedState(follow); val onCancel by rememberUpdatedState(cancel); val onCommit by rememberUpdatedState(commit)
+    var left by remember { mutableFloatStateOf(0f) }
+    onGloballyPositioned { left=it.positionInRoot().x }.pointerInput(enabled,width) {
+        if(enabled) awaitEachGesture {
+            val down=awaitFirstDown(requireUnconsumed=false)
+            val at=left+down.position.x
+            if(at<32.dp.toPx() || at>width-32.dp.toPx()) return@awaitEachGesture
+            val start=awaitHorizontalTouchSlopOrCancellation(down.id) { change,over -> if(over>0f) change.consume() } ?: return@awaitEachGesture
+            val speed=VelocityTracker()
+            var dx=0f; var told=false
+            val done=horizontalDrag(start.id) {
+                dx=(dx+it.positionChange().x).coerceAtLeast(0f); speed.addPosition(it.uptimeMillis,it.position); it.consume()
+                val past=dx>96.dp.toPx()
+                if(past!=told) { told=past; if(past) feel.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate) }
+                val now=(dx/width).coerceIn(0f,1f)
+                scope.launch { onFollow(now) }
+            }
+            val v=speed.calculateVelocity().x
+            val far=dx>96.dp.toPx() && v>-300.dp.toPx() || dx>24.dp.toPx() && v>500.dp.toPx()
+            scope.launch { if(done && far) onCommit() else onCancel() }
+        }
+    }
+}
+
 /** A vertical pull with its own progress, for the light and for the calendar. */
 internal fun Modifier.pull(enabled: Boolean,distance: Dp,follow: suspend (Float)->Unit,release: suspend (Float,Boolean)->Unit): Modifier = composed {
     val scope=rememberCoroutineScope()

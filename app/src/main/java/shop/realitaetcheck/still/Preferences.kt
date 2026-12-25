@@ -115,7 +115,9 @@ internal fun momentLine(plan: ReminderPlan): String {
     } } }
     // Titles and rows pass under the button, and the glass shows them.
     val under=rememberBackdrop(); val over=rememberBackdrop(); val above=rememberBackdrop()
-    CompositionLocalProvider(LocalSheets provides leaves,LocalBeside provides pane) { Box(modifier.fillMaxSize().grown({ scene.settings.value },{ scene.settingsFrom },0.dp)) {
+    CompositionLocalProvider(LocalSheets provides leaves,LocalBeside provides pane) { Box(modifier.fillMaxSize()
+        // Read on the ground that stays, never on the page that moves away under the finger.
+        .backwards(!pane && page.isEmpty() && leaf==null,{ p -> scene.settings.snapTo(1f-.5f*p) },{ scene.settings.animateTo(1f,look.of(Springs.grow)) }) { close() }.grown({ scene.settings.value },{ scene.settingsFrom },0.dp)) {
         val head=Modifier.padding(top=frame.top+(if(frame.low) 2.dp else 8.dp),start=(if(frame.wide) frame.left else 0.dp)+frame.margin-2.dp)
         if(pane) {
             BoxWithConstraints(Modifier.fillMaxSize().seenThrough(under)) {
@@ -141,11 +143,13 @@ internal fun momentLine(plan: ReminderPlan): String {
                 Box(Modifier.fillMaxSize().seenThrough(under)) { PageLight(210.dp); index(Modifier.fillMaxSize()) }
                 RoundButton("back",tr("Zurück"),under,head,onClick=close)
             }
-            if(whileVisible { scene.sub.value }) Box(Modifier.fillMaxSize().laid { scene.sub.value }.then(if(page.isEmpty() || leaf!=null) Modifier.clearAndSetSemantics {} else Modifier)) {
+            if(whileVisible { scene.sub.value }) Box(Modifier.fillMaxSize().backwards(page.isNotEmpty() && leaf==null,{ p -> scene.sub.snapTo(1f-p) },{ scene.sub.animateTo(1f,look.of(slideIn)) }) { setPage("") }
+                .laid { scene.sub.value }.then(if(page.isEmpty() || leaf!=null) Modifier.clearAndSetSemantics {} else Modifier)) {
                 Box(Modifier.fillMaxSize().seenThrough(over)) { PageLight(210.dp); detail(last,Modifier.fillMaxSize()) }
                 RoundButton("back",tr("Zurück zu den Einstellungen"),over,head) { setPage("") }
             }
-            if(leaf!=null) Box(Modifier.fillMaxSize().laid { deep.value }) {
+            if(leaf!=null) Box(Modifier.fillMaxSize().backwards(true,{ p -> deep.snapTo(1f-p) },{ deep.animateTo(1f,look.of(slideIn)) }) { leave() }
+                .laid { deep.value }) {
                 Box(Modifier.fillMaxSize().seenThrough(above)) { PageLight(210.dp); third(leaf,Modifier.fillMaxSize()) }
                 RoundButton("back",tr("Zurück zu %s",tr(chapters.firstOrNull { it.first==last }?.second ?: tr("Einstellungen"))),above,head) { leave() }
             }
