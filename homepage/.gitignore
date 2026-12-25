@@ -1,0 +1,5 @@
+node_modules/
+web/
+fertig/
+src/
+package-lock.json
