@@ -1,0 +1,193 @@
+package shop.realitaetcheck.still
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.*
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.layout.*
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.*
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.YearMonth
+import kotlin.math.*
+
+/** Every day keeps the same crop of light wherever it appears. */
+internal fun seedOf(day: String): Float { val x=LocalDate.parse(day).toEpochDay()*.61803f; return .1f+.8f*(x-floor(x)) }
+internal fun ago(years: Int)=when(years) { 1 -> "Vor einem Jahr"; 2 -> "Vor zwei Jahren"; 3 -> "Vor drei Jahren"; else -> "Vor $years Jahren" }
+/** An entry from this date in an earlier year, unless its mood is one the person does not want to meet again. */
+internal fun earlierOf(notes: List<Note>,date: LocalDate,personal: Personal): Pair<Int,Note>? {
+    if(!personal.earlier) return null
+    return notes.firstNotNullOfOrNull { note ->
+        val day=LocalDate.parse(note.day)
+        if(day.year<date.year && day.month==date.month && day.dayOfMonth==date.dayOfMonth && note.completed && note.mood !in personal.spared) date.year-day.year to note else null
+    }
+}
+@Composable internal fun Capped(most: Float,content: @Composable ()->Unit) {
+    val d=LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(d.density,min(d.fontScale,most)),content=content)
+}
+
+/**
+ * One calendar for Heute and Einträge. At 0 it shows the week of [focus], at 1 the whole month,
+ * and in between it follows whatever [progress] says: a finger, a scroll or a spring.
+ */
+@Composable internal fun Calendar(month: YearMonth,focus: LocalDate,date: LocalDate,days: Map<String,List<Note>>,personal: Personal,scene: Scene,page: String,progress: ()->Float,modifier: Modifier=Modifier,row: Dp=60.dp,onLight: Boolean=false,change: ((Int)->Unit)?=null,openDay: (String)->Unit) {
+    val first=remember(month) { month.atDay(1).minusDays(month.atDay(1).dayOfWeek.value-1L) }
+    val rows=remember(month) { ceil((month.atDay(1).dayOfWeek.value-1+month.lengthOfMonth())/7f).toInt() }
+    val mine=((focus.toEpochDay()-first.toEpochDay())/7).toInt().coerceIn(0,rows-1)
+    val whole=whileVisible(progress)
+    val names=listOf("Mo","Di","Mi","Do","Fr","Sa","So")
+    val head=if(change!=null) 48.dp else 0.dp
+    Layout(modifier=modifier.fillMaxWidth().semantics { isTraversalGroup=true },contents=listOf(
+        { if(whole && change!=null) Row(Modifier.height(48.dp).seen { smooth(.78f,1f,progress()) },verticalAlignment=Alignment.CenterVertically) {
+            Text(month.atDay(1).formatDe(if(month.year==date.year) "MMMM" else "MMMM yyyy"),Modifier.weight(1f).semantics { heading() },color=Ink,style=Type.text(620))
+            Flat("previous","Voriger Monat") { change(-1) }
+            Flat("chevron","Nächster Monat",Modifier.offset(x=13.dp)) { change(1) }
+        } },
+        { if(whole) Weekdays(names,-1,onLight,Modifier.seen { smooth(.78f,1f,progress()) }) },
+        { Weekdays(names,if(focus==date) date.dayOfWeek.value-1 else -1,onLight,Modifier.seen { 1f-smooth(0f,.35f,progress()) }) },
+        { for(r in if(whole) 0 until rows else mine..mine) key(first.plusDays(r*7L)) {
+            Week(r,first.plusDays(r*7L),month,date,days,personal,scene,page,onLight,{ if(r==mine) 1f else smooth(.05f,.7f,progress()) },progress,openDay)
+        } }
+    )) { (title,above,below,weeks),constraints ->
+        val p=progress().coerceIn(-.05f,1.05f)
+        val free=constraints.copy(minWidth=0,minHeight=0)
+        val rowPx=row.toPx(); val headPx=head.toPx(); val labelPx=26.dp.toPx()
+        val t=title.map { it.measure(free) }; val u=above.map { it.measure(free) }; val l=below.map { it.measure(free) }
+        val w=weeks.map { it.measure(free) }
+        val closed=80.dp.toPx(); val open=headPx+labelPx+rows*rowPx-(row-52.dp).toPx()
+        layout(constraints.maxWidth,mix(closed,open,p).roundToInt()) {
+            t.forEach { it.place(0,0) }
+            u.forEach { it.place(0,headPx.roundToInt()) }
+            l.forEach { it.place(0,(57.dp.toPx()+p*30.dp.toPx()).roundToInt()) }
+            w.forEachIndexed { i,placed ->
+                val r=if(w.size==1) mine else i
+                val y=mix((r-mine)*rowPx,headPx+labelPx+r*rowPx,p)
+                // Weeks above come out of the dark and never cross the line of modes.
+                placed.placeWithLayer(0,y.roundToInt()) { alpha=if(r==mine) 1f else smooth(-rowPx*.3f,rowPx*.1f,y) }
+            }
+        }
+    }
+}
+@Composable private fun Flat(icon: String,label: String,modifier: Modifier=Modifier,onClick: ()->Unit) {
+    val touch=remember { MutableInteractionSource() }
+    Box(modifier.size(48.dp).pressable(touch,pressure(touch),24.dp).clickable(touch,null,role=Role.Button,onClick=onClick).semantics { contentDescription=label },contentAlignment=Alignment.Center) { Glyph(icon,size=20.dp) }
+}
+@Composable private fun Weekdays(names: List<String>,today: Int,onLight: Boolean,modifier: Modifier) = Capped(1.3f) {
+    Days7(modifier.clearAndSetSemantics {}) { i,_ -> Text(names[i],Modifier.fillMaxWidth(),color=if(i==today) Ink else if(onLight) Softened else Muted,style=Type.small(550),textAlign=TextAlign.Center,maxLines=1) }
+}
+/** Seven columns whose outer windows sit flush with the margins. */
+@Composable private fun Days7(modifier: Modifier=Modifier,cell: @Composable (Int,Dp)->Unit) {
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val step=(maxWidth-42.dp)/6
+        repeat(7) { i -> Box(Modifier.offset(x=step*i-(step-42.dp)/2).width(step)) { cell(i,step) } }
+    }
+}
+@Composable private fun Week(index: Int,start: LocalDate,month: YearMonth,date: LocalDate,days: Map<String,List<Note>>,personal: Personal,scene: Scene,page: String,onLight: Boolean,alpha: ()->Float,progress: ()->Float,openDay: (String)->Unit) {
+    Days7(Modifier.seen(alpha).semantics { traversalIndex=index.toFloat() }) { i,_ ->
+        val day=start.plusDays(i.toLong())
+        val note=days[day.toString()]?.firstOrNull()
+        val inside=YearMonth.from(day)==month
+        val now=day==date
+        val touch=remember { MutableInteractionSource() }
+        val said=day.formatDe("d. MMMM")+(if(now) ", heute" else "")+(note?.let { ", "+(if(it.mood.isBlank()) "Eintrag" else personal.nameOf(it.mood).lowercase(German)) } ?: ", kein Eintrag")
+        Box(Modifier.fillMaxWidth().height(52.dp).graphicsLayer { if(!inside) this.alpha=1f-.72f*progress().coerceIn(0f,1f) }
+            .then(if(note!=null || now) Modifier.pressable(touch,pressure(touch),14.dp).clickable(touch,null,role=Role.Button) { openDay(day.toString()) } else Modifier)
+            .semantics(mergeDescendants=true) { contentDescription=said },contentAlignment=Alignment.Center) {
+            Box(Modifier.size(42.dp,52.dp).onGloballyPositioned { if(note!=null) scene.windows["$page/$day"]=it.boundsInRoot() },contentAlignment=Alignment.Center) {
+                if(note!=null) LightPatch(labsOf(personal.colorOf(note)),seedOf(day.toString()),Modifier.fillMaxSize(),14.dp,level=1.05f)
+                if(now) Spacer(Modifier.fillMaxSize().border(1.5.dp,Accent,RoundedCornerShape(14.dp)))
+                Capped(1.35f) { Text(day.dayOfMonth.toString(),Modifier.clearAndSetSemantics {},color=if(note!=null || now) Ink else if(onLight) Softened else Quiet,style=Type.note(620),maxLines=1) }
+            }
+        }
+    }
+}
+
+@Composable internal fun Today(
+    scene: Scene,frame: Frame,stage: Backdrop,date: LocalDate,question: String,mode: Mode,setMode: (Mode)->Unit,notes: List<Note>,personal: Personal,active: Boolean,
+    monthOpen: Boolean,setMonth: (Boolean)->Unit,turn: (Int)->Unit,write: ()->Unit,openDay: (String)->Unit,open: (Note)->Unit,settings: ()->Unit
+) {
+    val look=LocalLook.current
+    val density=LocalDensity.current.density
+    val scope=rememberCoroutineScope()
+    val days=remember(notes) { notes.groupBy(Note::day) }
+    var shown by rememberSaveable { mutableStateOf(YearMonth.from(date).toString()) }
+    val folded by remember { derivedStateOf { scene.month.value<.01f } }
+    LaunchedEffect(folded,date) { if(folded) shown=YearMonth.from(date).toString() }
+    val calendar=!frame.large && !frame.low
+    val memory=remember(notes,date,personal) { earlierOf(notes,date,personal) }
+    val row=if(frame.height<740.dp) 54.dp else 60.dp
+    fun another(step: Int) { scope.launch { scene.side.turn(step,density,look) { turn(step) } } }
+
+    Box(Modifier.fillMaxSize().pull(active,220.dp,{ p -> scene.open.snapTo((p*.9f).coerceIn(0f,.36f)) }) { p,far ->
+        if(far && p>0) write() else scene.open.animateTo(0f,look.of(Springs.action))
+    }.semantics { customActions=listOf(CustomAccessibilityAction("Schreiben") { write(); true }) }) {
+        Column(Modifier.fillMaxHeight().width(frame.stageEnd).padding(start=if(frame.wide) frame.rail+(if(frame.roomy && !frame.low) 26.dp else 12.dp) else frame.margin,end=if(frame.wide) frame.right+20.dp else frame.margin,
+            top=frame.top+(if(frame.large) 26.dp else if(frame.low) 2.dp else 8.dp),bottom=if(frame.wide) frame.bottom.coerceAtLeast(16.dp)+16.dp+frame.action+16.dp else frame.bar+frame.dockHome)) {
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                Box(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
+                    Words(listOf("Geführt","Frei","Kurz"),when(mode) { Mode.GUIDED -> 0; Mode.FREE -> 1; else -> 2 },"Art des Eintrags") { setMode(listOf(Mode.GUIDED,Mode.FREE,Mode.QUICK)[it]) }
+                }
+                RoundButton("settings","Einstellungen",stage,onClick=settings)
+            }
+            if(calendar) {
+                Spacer(Modifier.height(if(frame.height<740.dp) 10.dp else 22.dp))
+                val month=YearMonth.parse(shown)
+                Calendar(month,date,date,days,personal,scene,"today",{ scene.month.value },
+                    Modifier.widthIn(max=430.dp).pull(active,row*4,{ p -> scene.month.snapTo(((if(monthOpen) 1f else 0f)+p).coerceIn(-.03f,1.05f)) }) { p,far ->
+                        val target=if(far) p>0 else monthOpen
+                        setMonth(target)
+                        scene.month.animateTo(if(target) 1f else 0f,look.of(Springs.day))
+                    }.semantics { customActions=listOf(CustomAccessibilityAction(if(monthOpen) "Nur die Woche zeigen" else "Monat zeigen") { setMonth(!monthOpen); true }) },
+                    row,true,{ step -> shown=month.plusMonths(step.toLong()).toString() },openDay)
+            }
+            if(frame.large) Spacer(Modifier.height(frame.height*.09f))
+            // The date doubles as the visible way to the calendar.
+            val touch=remember { MutableInteractionSource() }
+            Row(Modifier.seen { 1f-scene.open.value*4f }.padding(top=if(calendar) (if(frame.height<740.dp) 2.dp else 14.dp) else 0.dp).heightIn(min=if(calendar) 48.dp else 32.dp).padding(bottom=if(frame.stack) 8.dp else if(frame.roomy && !frame.low) 6.dp else 0.dp)
+                .then(if(calendar) Modifier.pressable(touch,pressure(touch),14.dp).clickable(touch,null,role=Role.Button,onClickLabel=if(monthOpen) "Kalender schließen" else "Kalender öffnen") { setMonth(!monthOpen) } else Modifier),
+                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)) {
+                Text(date.formatDe("EEEE, d. MMMM"),color=OnLight,style=Type.text(550))
+                if(calendar) Glyph("down",Modifier.graphicsLayer { rotationZ=180f*scene.month.value.coerceIn(0f,1f) },OnLight,17.dp)
+            }
+            val most=if(frame.roomy && !frame.low) 44 else 30
+            Box(Modifier.fillMaxWidth().weight(1f).sideways(scene.side,active && mode==Mode.GUIDED) { another(it) }) {
+                HomeQuestion(scene,question,most,{ if(calendar) scene.month.value else 0f },Modifier.fillMaxSize().widthIn(max=if(frame.large) 660.dp else 600.dp)) {
+                    val fades=Modifier.seen { 1f-smooth(0f,.5f,scene.month.value) }
+                    if(mode==Mode.GUIDED && !monthOpen) TextAction("Andere Frage",fades,icon="turn") { another(1) }
+                    if(memory!=null && !monthOpen && !frame.low && !frame.stack) TextAction(ago(memory.first),fades,icon="previous") { open(memory.second) }
+                }
+            }
+        }
+        if(frame.large) Recent(frame,notes.take(3),personal,open)
+    }
+}
+
+/** On a tablet the last days hang beside the light like open windows. */
+@Composable private fun BoxScope.Recent(frame: Frame,notes: List<Note>,personal: Personal,open: (Note)->Unit) {
+    Column(Modifier.align(Alignment.TopEnd).width(364.dp).fillMaxHeight().padding(start=40.dp,end=40.dp+frame.right,top=frame.top+38.dp,bottom=frame.bottom+24.dp),verticalArrangement=Arrangement.spacedBy(22.dp)) {
+        Text("Letzte Tage",Modifier.semantics { heading() },color=Ink,style=Type.text(620))
+        if(notes.isEmpty()) Body("Hier hängen bald deine letzten Tage, jeder in seinem Licht.")
+        notes.forEach { note ->
+            val touch=remember(note.id) { MutableInteractionSource() }
+            Column(Modifier.weight(1f).pressable(touch,pressure(touch),28.dp).clickable(touch,null,role=Role.Button) { open(note) }) {
+                LightPatch(labsOf(personal.colorOf(note)),seedOf(note.day),Modifier.fillMaxWidth().weight(1f),28.dp,center=false)
+                Text(note.headline,Modifier.padding(top=9.dp),color=Ink,style=Type.text(620),maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Body(LocalDate.parse(note.day).formatDe("EEEE")+(if(note.mood.isBlank()) "" else ", "+personal.nameOf(note.mood).lowercase(German)))
+            }
+        }
+        repeat(3-notes.size) { Spacer(Modifier.weight(1f)) }
+    }
+}

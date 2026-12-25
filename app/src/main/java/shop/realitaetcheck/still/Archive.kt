@@ -1,307 +1,303 @@
 package shop.realitaetcheck.still
 
-import androidx.compose.animation.*
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.*
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
+import androidx.compose.ui.focus.*
+import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.*
+import androidx.compose.ui.layout.*
+import androidx.compose.ui.platform.*
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.*
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.YearMonth
+import kotlin.math.*
 
-@Composable
-internal fun NoteRow(note: Note,onClick: ()->Unit) {
-    val date=LocalDate.parse(note.day)
-    val color=palettes[note.palette]
-    Column(Modifier.fillMaxWidth().clickable(role=Role.Button,onClick=onClick)) {
-        Row(Modifier.fillMaxWidth().padding(vertical=14.dp),verticalAlignment=Alignment.CenterVertically,
-            horizontalArrangement=Arrangement.spacedBy(14.dp)) {
-            Box(Modifier.size(42.dp,49.dp).clip(RoundedCornerShape(11.dp)).background(Color(color.night))) {
-                Box(Modifier.matchParentSize().background(Brush.radialGradient(listOf(Color(color.light).copy(alpha=.85f),
-                    Color(color.water),Color(color.night)),radius=92f)))
+@OptIn(ExperimentalFoundationApi::class)
+@Composable internal fun NoteRow(note: Note,personal: Personal,line: Boolean,modifier: Modifier=Modifier,chosen: Boolean=false,month: Boolean=false,tall: Dp=85.dp,hold: (()->Unit)?=null,onClick: ()->Unit) {
+    val day=LocalDate.parse(note.day)
+    val touch=remember { MutableInteractionSource() }
+    val stacked=LocalDensity.current.fontScale>=1.5f
+    Column(modifier.fillMaxWidth()) {
+        if(line) FineLine()
+        Row(Modifier.fillMaxWidth().heightIn(min=tall).pressable(touch,pressure(touch),16.dp).combinedClickable(touch,null,role=Role.Button,onLongClickLabel=if(hold==null) null else "Weitere Aktionen",onLongClick=hold,onClick=onClick)
+            .semantics { if(chosen) selected=true }.padding(vertical=14.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(16.dp)) {
+            Capped(1.5f) { Column(Modifier.width(42.dp).semantics(mergeDescendants=true) { contentDescription=day.formatDe("EEEE, d. MMMM") },horizontalAlignment=Alignment.CenterHorizontally) {
+                Text(day.dayOfMonth.toString(),color=if(chosen) Accent else Ink,style=Type.head(),maxLines=1)
+                Text(day.formatDe(if(month) "MMM" else "EE").removeSuffix("."),color=Muted,style=Type.small(),maxLines=1)
+            } }
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(1.dp)) {
+                Text(note.headline,color=Ink,style=Type.text(620),maxLines=if(stacked) 2 else 1,overflow=TextOverflow.Ellipsis)
+                val rest=note.body.replace('\n',' ').let { if(note.title.isBlank()) it.drop(note.headline.length).trim() else it }
+                val preview=listOf(if(note.mood.isBlank() || note.headline==note.mood) "" else personal.nameOf(note.mood)+".",if(note.completed) "" else "Entwurf.",rest).filter(String::isNotBlank).joinToString(" ")
+                if(preview.isNotBlank()) Body(preview,lines=if(stacked) 2 else 1)
             }
-            Column(Modifier.weight(1f)) {
-                Label(date.formatDe("d. MMMM").uppercase(German),color=Gold)
-                Text(note.title.ifBlank { note.body.lineSequence().firstOrNull { it.isNotBlank() } ?: note.mood.ifBlank { "Eintrag" } },
-                    maxLines=1,overflow=TextOverflow.Ellipsis,color=Ink,style=textStyle(16,23,true))
-                if(!note.completed) Body("Entwurf",size=11)
-            }
-            if(note.favorite) Glyph("bookmark",Modifier.size(16.dp),Gold,solid=true)
-            else Glyph("chevron",Modifier.size(16.dp),Muted)
+            if(note.favorite) Glyph("bookmark",Modifier.semantics { contentDescription="Mit Lesezeichen" },Accent,16.dp,filled=true)
         }
-        FineLine()
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun Archive(
-    notes: List<Note>,selected: Note?,tablet: Boolean,reduced: Boolean,select: (Note?)->Unit,
-    edit: (Note)->Unit,favorite: (Note)->Unit,delete: (Note)->Unit
+@Composable internal fun Archive(
+    scene: Scene,frame: Frame,stage: Backdrop,notes: List<Note>,personal: Personal,date: LocalDate,searching: Boolean,setSearching: (Boolean)->Unit,query: String,setQuery: (String)->Unit,
+    dayFilter: String?,setDayFilter: (String?)->Unit,selected: Note?,pane: Boolean,openDay: (String)->Unit,open: (Note)->Unit,edit: (Note)->Unit,favorite: (Note)->Unit,delete: (Note)->Unit,write: ()->Unit
 ) {
-    var search by rememberSaveable { mutableStateOf("") }
-    var favorites by rememberSaveable { mutableStateOf(false) }
-    var calendar by rememberSaveable { mutableStateOf(false) }
-    var day by rememberSaveable { mutableStateOf<String?>(null) }
-    var span by rememberSaveable { mutableStateOf("Alle") }
-    val now=LocalDate.now()
-    val filtered=notes.filter { note ->
-        val date=LocalDate.parse(note.day)
-        val period=when(span) {
-            "Heute" -> date==now
-            "Woche" -> date>=now.minusDays(6) && date<=now
-            "Monat" -> YearMonth.from(date)==YearMonth.from(now)
-            else -> true
-        }
-        (day==null || note.day==day) && period && (!favorites || note.favorite) &&
-            (search.isBlank() || listOf(note.title,note.body,note.tags,note.mood).any { it.contains(search.trim(),true) })
-    }
-
-    val list: @Composable (Modifier)->Unit = { modifier ->
-        Column(modifier.padding(horizontal=if(tablet) 22.dp else 25.dp)) {
-            Spacer(Modifier.height(14.dp))
-            Heading("Einträge",size=if(tablet) 57 else 48)
-            Spacer(Modifier.height(12.dp))
-            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                Row(Modifier.weight(1f).clip(RoundedCornerShape(15.dp)).background(Paper.copy(alpha=.67f)).padding(horizontal=11.dp),
-                    verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                    Glyph("search",Modifier.size(18.dp),Muted)
-                    BasicTextField(search,{ search=it },Modifier.weight(1f).defaultMinSize(minHeight=48.dp)
-                        .semantics { contentDescription="Einträge suchen" },singleLine=true,textStyle=textStyle(15,22).copy(color=Ink),
-                        cursorBrush=SolidColor(Gold),decorationBox={ inner ->
-                            Box(Modifier.heightIn(min=48.dp),contentAlignment=Alignment.CenterStart) {
-                                if(search.isBlank()) Body("Suchen",size=14)
-                                inner()
-                            }
-                        })
-                    if(search.isNotBlank()) IconAction("close","Suche leeren") { search="" }
-                }
-                IconAction("calendar",if(calendar) "Kalender schließen" else "Kalender öffnen",selected=calendar) { calendar=!calendar }
-                IconAction("bookmark","Lesezeichen filtern",selected=favorites) { favorites=!favorites }
-            }
-            FlowRow(horizontalArrangement=Arrangement.spacedBy(2.dp)) {
-                listOf("Alle","Heute","Woche","Monat").forEach { label ->
-                    TextAction(if(span==label) "✓ $label" else label) { day=null; span=label }
-                }
-            }
-            if(day!=null) TextAction("Filter: ${LocalDate.parse(day).formatDe("d. MMMM")} · Entfernen",icon="close") { day=null }
-            LazyColumn(Modifier.fillMaxWidth().weight(1f),contentPadding=PaddingValues(bottom=20.dp)) {
-                if(calendar) item("calendar") {
-                    CalendarPanel(notes,day,choose={ day=it; span="Alle"; calendar=false })
-                }
-                if(filtered.isEmpty() && !calendar) item("empty") {
-                    Spacer(Modifier.height(28.dp))
-                    FineLine()
-                    Spacer(Modifier.height(25.dp))
-                    Heading(if(notes.isEmpty()) "Hier beginnt dein Archiv." else "Keine passenden Einträge.",size=29)
-                    if(notes.isEmpty()) Body("Deine gespeicherten Einträge erscheinen hier.")
-                }
-                if(filtered.isNotEmpty()) filtered.groupBy { YearMonth.from(LocalDate.parse(it.day)) }.forEach { (month,entries) ->
-                    item(month.toString()) {
-                        Spacer(Modifier.height(16.dp))
-                        Label(month.atDay(1).formatDe("MMMM yyyy").uppercase(German),color=Muted)
-                        Spacer(Modifier.height(9.dp))
-                        FineLine()
-                    }
-                    items(entries,key={it.id}) { n -> NoteRow(n) { select(n) } }
-                }
-            }
-        }
-    }
-    if(tablet) {
-        Row(Modifier.fillMaxSize()) {
-            list(Modifier.widthIn(max=428.dp).weight(.9f).fillMaxHeight())
-            Box(Modifier.weight(1.3f).fillMaxHeight()) {
-                if(selected==null) Column(Modifier.align(Alignment.Center).padding(25.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-                    Glyph("journal",Modifier.size(26.dp),Gold)
-                    Spacer(Modifier.height(18.dp))
-                    Body("Wähle einen Eintrag zum Lesen.",color=Ink)
-                } else Reader(selected,{ select(null) },{ edit(selected) },{ favorite(selected) },{ delete(selected) })
-            }
-        }
-    } else {
-        AnimatedContent(selected?.id!=null,transitionSpec={
-            if(reduced) EnterTransition.None togetherWith ExitTransition.None
-            else (fadeIn(tween(190))+expandIn(tween(300),expandFrom=Alignment.BottomCenter))
-                .togetherWith(fadeOut(tween(120)))
-        },label="entry reader") { reading ->
-            if(reading && selected!=null) Reader(selected,{ select(null) },{ edit(selected) },{ favorite(selected) },{ delete(selected) })
-            else if(!reading) Box(Modifier.fillMaxSize(),contentAlignment=Alignment.TopCenter) {
-                list(Modifier.widthIn(max=660.dp).fillMaxSize())
-            }
-        }
-    }
-}
-
-@Composable
-private fun CalendarPanel(notes: List<Note>,day: String?,choose: (String)->Unit) {
-    val initial=day?.let { YearMonth.from(LocalDate.parse(it)) } ?: YearMonth.now()
-    var monthKey by rememberSaveable { mutableStateOf(initial.toString()) }
+    val look=LocalLook.current
+    val density=LocalDensity.current
+    val sheets=LocalSheets.current
+    val scope=rememberCoroutineScope()
+    val feel=LocalHapticFeedback.current
+    val days=remember(notes) { notes.groupBy(Note::day) }
+    var monthKey by rememberSaveable { mutableStateOf(YearMonth.from(dayFilter?.let(LocalDate::parse) ?: date).toString()) }
     val month=YearMonth.parse(monthKey)
-    val first=month.atDay(1).dayOfWeek.value-1
-    val known=notes.map(Note::day).toHashSet()
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Paper.copy(alpha=.82f)).padding(5.dp)) {
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-            IconAction("back","Vorheriger Monat") { monthKey=month.minusMonths(1).toString() }
-            Box(Modifier.weight(1f),contentAlignment=Alignment.Center) { Body(month.atDay(1).formatDe("MMMM yyyy"),color=Ink) }
-            IconAction("arrow","Nächster Monat") { monthKey=month.plusMonths(1).toString() }
+    var marked by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(dayFilter) { dayFilter?.let { monthKey=YearMonth.from(LocalDate.parse(it)).toString() } }
+    val whole=searching || marked
+    val shown=remember(notes,monthKey,query,searching,marked,dayFilter) { notes.filter { note ->
+        (whole || YearMonth.from(LocalDate.parse(note.day))==month) && (!marked || note.favorite) && (dayFilter==null || whole || note.day==dayFilter) &&
+            (!searching || query.isBlank() || listOf(note.title,note.body,note.tags,note.mood,personal.nameOf(note.mood)).any { it.contains(query.trim(),true) })
+    } }
+    val fold=remember { Animatable(1f) }
+    val list=rememberLazyListState()
+    val side=remember { Sideways() }
+    val row=if(frame.height<740.dp || pane) 57.dp else 60.dp
+    val travel=with(density) { (row*4+28.dp).toPx() }
+    LaunchedEffect(monthKey) { list.scrollToItem(0); if(fold.value<1f) fold.animateTo(1f,look.of(Springs.day)) }
+    // Scrolling down folds the month into the week of the entry on top. Pulling at the top opens it again.
+    val folding=remember(travel) { object : NestedScrollConnection {
+        override fun onPreScroll(available: Offset,source: NestedScrollSource): Offset {
+            if(available.y>=0 || fold.value<=0f) return Offset.Zero
+            val next=(fold.value+available.y/travel).coerceAtLeast(0f); val used=(next-fold.value)*travel
+            scope.launch(start=kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { fold.snapTo(next) }
+            return Offset(0f,used)
         }
-        Row(Modifier.fillMaxWidth()) {
-            listOf("Mo","Di","Mi","Do","Fr","Sa","So").forEach { label ->
-                Box(Modifier.weight(1f),contentAlignment=Alignment.Center) { Body(label,size=11) }
+        override fun onPostScroll(consumed: Offset,available: Offset,source: NestedScrollSource): Offset {
+            if(available.y<=0 || fold.value>=1f) return Offset.Zero
+            val next=(fold.value+available.y/travel).coerceAtMost(1f); val used=(next-fold.value)*travel
+            scope.launch(start=kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { fold.snapTo(next) }
+            return Offset(0f,used)
+        }
+        override suspend fun onPreFling(available: Velocity): Velocity {
+            if(fold.value<=0f || fold.value>=1f) return Velocity.Zero
+            fold.animateTo(if(available.y<-300) 0f else if(available.y>300) 1f else fold.value.roundToInt().toFloat(),look.of(Springs.day))
+            return available
+        }
+    } }
+    val focusDay by remember(shown,monthKey) { derivedStateOf {
+        shown.getOrNull(list.firstVisibleItemIndex)?.let { LocalDate.parse(it.day) } ?: if(YearMonth.from(date)==month) date else month.atDay(1)
+    } }
+    fun turn(step: Int) { scope.launch { side.turn(step,density.density,look) { setDayFilter(null); monthKey=month.plusMonths(step.toLong()).toString() } } }
+    fun actions(note: Note) { feel.performHapticFeedback(HapticFeedbackType.LongPress); sheets.entry(note,edit,favorite,delete) }
+
+    val page: @Composable (Modifier)->Unit={ modifier -> Column(modifier.padding(top=frame.top+(if(frame.large) 26.dp else if(frame.low) 2.dp else 8.dp))) {
+        if(searching) SearchField(query,setQuery) { setSearching(false) }
+        else Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+            val touch=remember { MutableInteractionSource() }
+            Row(Modifier.weight(1f).heightIn(min=48.dp).then(if(marked) Modifier else Modifier.pressable(touch,pressure(touch),14.dp).clickable(touch,null,role=Role.Button,onClickLabel="Monat wählen") {
+                sheets.show("Monat wählen") { close -> Months(notes,month,date,personal) { monthKey=it.toString(); setDayFilter(null); close() } }
+            }),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                Capped(1.3f) { Text(if(marked) "Gemerkt" else month.atDay(1).formatDe("MMMM"),Modifier.weight(1f,false).semantics { heading() },color=Ink,style=titleStyle(30,38),maxLines=1) }
+                if(!marked) { if(month.year!=date.year) Body(month.year.toString()); Glyph("down",color=Muted,size=20.dp) }
+            }
+            RoundButton("search","Einträge durchsuchen",null) { setSearching(true) }
+            RoundButton("bookmark",if(marked) "Alle Einträge zeigen" else "Nur Lesezeichen",null,selected=marked) { marked=!marked }
+        }
+        Spacer(Modifier.height(if(frame.low) 4.dp else 18.dp))
+        Column(Modifier.weight(1f).nestedScroll(folding).shifted(side)) {
+            if(!whole && !frame.low) Calendar(month,focusDay,date,days,personal,scene,"journal",{ fold.value },Modifier.sideways(side) { turn(it) }.semantics {
+                customActions=listOf(CustomAccessibilityAction("Voriger Monat") { turn(-1); true },CustomAccessibilityAction("Nächster Monat") { turn(1); true })
+            },row,openDay=openDay)
+            if(dayFilter!=null && !whole) TextAction(LocalDate.parse(dayFilter).formatDe("EEEE, d. MMMM"),Modifier.padding(top=8.dp),icon="close",color=Accent) { setDayFilter(null) }
+            if(shown.isEmpty()) Column(Modifier.padding(top=26.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                Text(when {
+                    notes.isEmpty() -> "Dein erster Tag bekommt hier sein Licht."
+                    searching && query.isNotBlank() -> "Zu „${query.trim()}“ steht nichts in deinem Journal."
+                    marked -> "Noch kein Eintrag gemerkt."
+                    else -> "Im ${month.atDay(1).formatDe("MMMM")} hast du nichts geschrieben."
+                },color=Ink,style=Type.text(550))
+                if(notes.isEmpty()) TextAction("Jetzt schreiben",icon="pen",color=Accent,onClick=write)
+            }
+            Spacer(Modifier.height(if(whole) 0.dp else 14.dp))
+            // The rows share the height below the open calendar, so the lower edge falls between two days and never through one.
+            var room by remember { mutableIntStateOf(0) }
+            val tall=with(density) { val h=room.toDp().value; val n=if(h<100f) 0 else ceil(h/86f).toInt().let { if(h/it>=77f) it else it-1 }
+                if(n==0 || density.fontScale>=1.5f) 85.dp else (h/n-1f).coerceIn(76f,130f).dp }
+            LazyColumn(Modifier.fillMaxSize().onSizeChanged { if(fold.value>=1f && !whole) room=it.height }.faded(if(whole) 0.dp else 10.dp,18.dp),list,contentPadding=PaddingValues(bottom=28.dp)) {
+                itemsIndexed(shown,key={ _,n -> n.id }) { i,note ->
+                    val fresh=whole && (i==0 || shown[i-1].day.take(7)!=note.day.take(7))
+                    if(fresh) Text(LocalDate.parse(note.day).formatDe("MMMM yyyy"),Modifier.padding(top=if(i==0) 6.dp else 24.dp,bottom=2.dp).semantics { heading() },color=Muted,style=Type.note(620))
+                    NoteRow(note,personal,i>0 && !fresh,Modifier.animateItem(),note.id==selected?.id && pane,tall=tall,hold={ actions(note) }) { open(note) }
+                }
             }
         }
-        repeat((first+month.lengthOfMonth()+6)/7) { week ->
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
-                repeat(7) { col ->
-                    val n=week*7+col-first+1
-                    if(n !in 1..month.lengthOfMonth()) Spacer(Modifier.weight(1f).height(48.dp))
-                    else {
-                        val date=month.atDay(n)
-                        val available=date.toString() in known
-                        Column(Modifier.weight(1f).height(48.dp).clip(CircleShape).clickable { choose(date.toString()) }
-                            .clearAndSetSemantics {
-                                contentDescription=date.formatDe("d. MMMM yyyy") + if(available) ", mit Eintrag" else ", ohne Eintrag"
-                                onClick { choose(date.toString()); true }
-                            },horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
-                            Body(n.toString(),color=if(available) Gold else Ink,size=13)
-                            if(available) Box(Modifier.size(3.dp).background(Gold,CircleShape))
-                        }
+    } }
+    if(pane) Row(Modifier.fillMaxSize().padding(start=frame.rail+16.dp,end=frame.right+24.dp)) {
+        page(Modifier.width(384.dp).fillMaxHeight().padding(bottom=frame.bottom))
+        Spacer(Modifier.width(36.dp))
+        val current=selected ?: shown.firstOrNull()
+        Box(Modifier.weight(1f).fillMaxHeight().padding(top=frame.top.coerceAtLeast(24.dp))) {
+            if(current!=null) androidx.compose.animation.Crossfade(current.id,animationSpec=tween(if(look.calm) 120 else 240),label="entry") { id ->
+                notes.firstOrNull { it.id==id }?.let { note -> ReadingPage(note,personal,notes,frame,true,null,{ edit(note) },{ favorite(note) },{ sheets.entry(note,edit,favorite,delete) },{ open(it) }) }
+            }
+        }
+    } else page(Modifier.fillMaxSize().padding(start=if(frame.wide) frame.rail+12.dp else 0.dp,bottom=if(frame.wide) 0.dp else frame.bar).wrapContentWidth().widthIn(max=560.dp).fillMaxWidth().padding(horizontal=frame.margin.coerceAtMost(24.dp)))
+}
+
+@Composable private fun SearchField(query: String,change: (String)->Unit,close: ()->Unit) {
+    val requester=remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { requester.requestFocus() } }
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+        BasicTextField(query,change,Modifier.weight(1f).focusRequester(requester).semantics { contentDescription="Einträge durchsuchen" },singleLine=true,textStyle=Type.text().copy(color=Ink),cursorBrush=SolidColor(Accent),decorationBox={ inner ->
+            Row(Modifier.heightIn(min=52.dp).clip(RoundedCornerShape(26.dp)).background(Recess).border(1.dp,Quiet.copy(alpha=.55f),RoundedCornerShape(26.dp)).padding(horizontal=18.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                Glyph("search",color=Muted,size=20.dp)
+                Box(Modifier.weight(1f)) { if(query.isEmpty()) Body("Wort, Schlagwort oder Stimmung",Modifier.clearAndSetSemantics {},style=Type.text(),lines=1); inner() }
+            }
+        })
+        RoundButton("close","Suche schließen",null,onClick=close)
+    }
+}
+
+@Composable private fun ColumnScope.Months(notes: List<Note>,current: YearMonth,date: LocalDate,personal: Personal,choose: (YearMonth)->Unit) {
+    val counts=remember(notes) { notes.groupBy { YearMonth.from(LocalDate.parse(it.day)) } }
+    val all=(counts.keys+YearMonth.from(date)+current).distinct().sortedDescending()
+    all.forEachIndexed { i,m ->
+        val found=counts[m].orEmpty()
+        RowLink(m.atDay(1).formatDe("MMMM yyyy"),if(found.isEmpty()) "Noch leer" else if(found.size==1) "Ein Eintrag" else "${found.size} Einträge",line=i>0,chosen=m==current,
+            trailing={ Row(horizontalArrangement=Arrangement.spacedBy((-6).dp)) { found.map(personal::colorOf).distinct().take(3).forEachIndexed { k,p -> MoodDot(p,.3f+.2f*k,22.dp) } } }) { choose(m) }
+    }
+}
+
+internal fun Sheets.entry(note: Note,edit: (Note)->Unit,favorite: (Note)->Unit,delete: (Note)->Unit) {
+    show(LocalDate.parse(note.day).formatDe("EEEE, d. MMMM")) { close ->
+        RowLink("Bearbeiten",leading={ Glyph("pen") },arrow=null) { close(); edit(note) }
+        RowLink(if(note.favorite) "Lesezeichen entfernen" else "Lesezeichen setzen",line=true,leading={ Glyph("bookmark",filled=note.favorite) },arrow=null) { close(); favorite(note) }
+        Spacer(Modifier.height(18.dp))
+        RowLink("Eintrag löschen",leading={ Glyph("trash",color=Fault) },arrow=null,color=Fault) { show("Eintrag löschen?") { shut ->
+            Body("Dieser Eintrag wird dauerhaft von diesem Gerät gelöscht.",style=Type.text())
+            Spacer(Modifier.height(20.dp))
+            GlassAction("Endgültig löschen",Modifier.fillMaxWidth(),"trash",tint=.2f,color=Fault) { shut(); delete(note) }
+            TextAction("Behalten",Modifier.align(Alignment.CenterHorizontally).padding(top=6.dp),onClick=shut)
+        } }
+    }
+}
+
+/** The day's window grows until its light is the head of the page. Going back shrinks it into the same window. */
+@Composable internal fun Reader(scene: Scene,frame: Frame,note: Note,personal: Personal,notes: List<Note>,origin: String,modifier: Modifier,active: Boolean,close: ()->Unit,edit: ()->Unit,favorite: ()->Unit,delete: ()->Unit,turn: (Note)->Unit) {
+    val look=LocalLook.current
+    val scope=rememberCoroutineScope()
+    val density=LocalDensity.current
+    val sheets=LocalSheets.current
+    val feel=LocalHapticFeedback.current
+    val side=remember { Sideways() }
+    val scroll=remember(note.id) { ScrollState(0) }
+    val closing by rememberUpdatedState(close)
+    var pulled by remember { mutableFloatStateOf(0f) }
+    val pull=remember(note.id) { object : NestedScrollConnection {
+        val span=with(density) { 420.dp.toPx() }
+        fun set(v: Float) {
+            val far=with(density) { 110.dp.toPx() }
+            if((pulled>far)!=(v>far) && v>far) feel.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+            pulled=v.coerceAtLeast(0f); val p=1f-pulled/span
+            scope.launch { scene.day.snapTo(p.coerceIn(.2f,1f)) }
+        }
+        override fun onPreScroll(available: Offset,source: NestedScrollSource): Offset {
+            if(pulled<=0f || available.y>=0) return Offset.Zero
+            val used=max(available.y,-pulled); set(pulled+used); return Offset(0f,used)
+        }
+        override fun onPostScroll(consumed: Offset,available: Offset,source: NestedScrollSource): Offset {
+            if(available.y<=0 || source!=NestedScrollSource.UserInput) return Offset.Zero
+            set(pulled+available.y); return Offset(0f,available.y)
+        }
+        override suspend fun onPreFling(available: Velocity): Velocity {
+            if(pulled<=0f) return Velocity.Zero
+            val far=with(density) { pulled>110.dp.toPx() || pulled>24.dp.toPx() && available.y>500.dp.toPx() }
+            pulled=0f
+            if(far) closing() else scene.day.animateTo(1f,look.of(Springs.day))
+            return available
+        }
+    } }
+    val step: (Int)->Unit={ d -> val next=neighbour(notes,note,d)
+        if(next!=null) scope.launch { side.turn(d,density.density,look) { turn(next) } } else scope.launch { side.x.animateTo(0f,look.of(Springs.sideways)) } }
+    Box(modifier.fillMaxSize().then(if(active) Modifier else Modifier.clearAndSetSemantics {}).drawBehind { drawRect(Ground.copy(alpha=smooth(.15f,.85f,scene.day.value))) }
+        .then(if(active) Modifier.nestedScroll(pull).sideways(side) { step(it) } else Modifier)) {
+        ReadingPage(note,personal,notes,frame,false,scene,edit,favorite,{ sheets.entry(note,{ edit() },{ favorite() },{ delete() }) },turn,origin,side,scroll,close)
+    }
+}
+
+@Composable internal fun ReadingPage(note: Note,personal: Personal,notes: List<Note>,frame: Frame,pane: Boolean,scene: Scene?,edit: ()->Unit,favorite: ()->Unit,more: ()->Unit,turn: (Note)->Unit,origin: String="",side: Sideways?=null,scroll: ScrollState=remember(note.id) { ScrollState(0) },close: ()->Unit={}) {
+    val look=LocalLook.current
+    val density=LocalDensity.current
+    val back=rememberBackdrop()
+    val light=rememberLight()
+    val labs=animateLabs(labsOf(personal.colorOf(note)),look.calm)
+    val day=LocalDate.parse(note.day)
+    val title=note.title.ifBlank { note.question.ifBlank { day.formatDe("d. MMMM") } }
+    var head by remember(note.id) { mutableIntStateOf(with(density) { 300.dp.roundToPx() }) }
+    // Where the title stands. The light gives way below it, in every colour.
+    var bed by remember(note.id) { mutableStateOf(Rect.Zero) }
+    val grown: ()->Float={ scene?.day?.value ?: 1f }
+    val text: ()->Float={ if(look.calm) grown() else smooth(.72f,1f,grown()) }
+    val edge=if(pane) 0.dp else frame.top
+    Box(Modifier.fillMaxSize()) {
+        Spacer(Modifier.fillMaxSize().backdrop(back) {
+            val p=grown(); val q=p.coerceIn(0f,1f)
+            val low=if(pane) 0f else -44.dp.toPx()
+            val full=Rect(0f,low-scroll.value,size.width,head.toFloat()-scroll.value)
+            val start=scene?.windows?.get("$origin/${note.day}") ?: Rect(Offset(size.width/2-90.dp.toPx(),size.height*.42f),Size(180.dp.toPx(),130.dp.toPx()))
+            val box=if(look.calm || q>=1f && p<=1.001f) full else Rect(mix(start.left,full.left,p),mix(start.top,full.top,p),mix(start.right,full.right,p),mix(start.bottom,full.bottom,p))
+            val r=mix(14.dp.toPx(),40.dp.toPx(),q)
+            val level=(if(look.calm) q else 1f)*(if(scene!=null && origin.isEmpty()) smooth(0f,.25f,q) else 1f)
+            val ground=if(bed.width<=0f) Rect.Zero else bed.translate(0f,-scroll.value+(1f-text().coerceIn(0f,1f))*200.dp.toPx())
+            if(box.bottom>0f) light(box,Beam(labs.value,seedOf(note.day),level*1.02f,quiet=q,grain=look.grain,crop=1f-q,center=0f,top=r,bottom=r,bed=ground,contrast=look.contrast))
+        })
+        Column(Modifier.fillMaxSize().then(if(side!=null) Modifier.shifted(side) else Modifier).seen(text).faded(if(pane) 0.dp else edge+66.dp,0.dp).verticalScroll(scroll),horizontalAlignment=Alignment.CenterHorizontally) {
+            val inside=Modifier.widthIn(max=if(pane) 700.dp else 640.dp).fillMaxWidth().padding(horizontal=if(pane) 36.dp else frame.margin+4.dp)
+            Column(Modifier.fillMaxWidth().onSizeChanged { head=it.height }.padding(top=edge+(if(pane) 96.dp else if(frame.low) 58.dp else 112.dp),bottom=30.dp).heightIn(min=if(pane) 140.dp else if(frame.low) 90.dp else 150.dp),verticalArrangement=Arrangement.Bottom,horizontalAlignment=Alignment.CenterHorizontally) {
+                Text(day.formatDe(if(day.year==Clock.date().year) "EEEE, d. MMMM" else "EEEE, d. MMMM yyyy")+(if(note.mood.isBlank()) "" else ", "+personal.nameOf(note.mood).lowercase(German)),inside,color=Ink,style=Type.note(550))
+                Text(title,inside.padding(top=6.dp).semantics { heading() }.onGloballyPositioned { p -> val at=p.positionInRoot()-back.origin+Offset(0f,scroll.value.toFloat()); bed=Rect(-4000f,at.y-with(density) { 26.dp.toPx() },8000f,at.y+p.size.height+with(density) { 30.dp.toPx() }) },color=Ink,style=titleStyle(if(title.length>44) 26 else if(pane) 38 else 30))
+            }
+            Column(inside.padding(top=30.dp,bottom=40.dp+frame.bottom)) {
+                if(note.title.isNotBlank() && note.question.isNotBlank()) Text(note.question,Modifier.padding(bottom=16.dp),color=Muted,style=Type.text(550))
+                if(note.body.isNotBlank()) Text(note.body,color=Ink,style=textStyle(look.body,(look.body*1.62f).roundToInt()))
+                else if(note.mood.isNotBlank()) Text("${personal.nameOf(note.mood)}. Mehr stand an diesem Tag nicht da.",color=Ink,style=textStyle(look.body))
+                if(note.reflection.isNotBlank()) {
+                    Text("Zusammenfassung",Modifier.padding(top=30.dp,bottom=6.dp).semantics { heading() },color=Muted,style=Type.note(620))
+                    Text(note.reflection,color=Ink,style=Type.text())
+                }
+                val tags=note.tags.split(',').map(String::trim).filter(String::isNotBlank)
+                val foot=listOf(when(tags.size) { 0 -> ""; 1 -> "Mit dem Schlagwort ${tags[0]}."; else -> "Mit den Schlagwörtern ${together(tags)}." },if(note.completed) "" else "Noch ein Entwurf.").filter(String::isNotBlank).joinToString(" ")
+                if(foot.isNotBlank()) Body(foot,Modifier.padding(top=34.dp))
+                val before=neighbour(notes,note,-1); val next=neighbour(notes,note,1)
+                if(before!=null || next!=null) {
+                    Spacer(Modifier.height(22.dp)); FineLine()
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                        if(before!=null) TextAction(LocalDate.parse(before.day).formatDe("d. MMMM"),Modifier.semantics { contentDescription="Eintrag davor, "+LocalDate.parse(before.day).formatDe("d. MMMM") },icon="previous",color=Muted) { turn(before) } else Spacer(Modifier)
+                        if(next!=null) TextAction(LocalDate.parse(next.day).formatDe("d. MMMM"),Modifier.semantics { contentDescription="Eintrag danach, "+LocalDate.parse(next.day).formatDe("d. MMMM") },trailing="chevron",color=Muted) { turn(next) }
                     }
                 }
             }
         }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun Reader(note: Note,close: ()->Unit,edit: ()->Unit,favorite: ()->Unit,delete: ()->Unit) {
-    var confirm by rememberSaveable(note.id) { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().padding(horizontal=if(androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp>600) 31.dp else 22.dp)) {
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-            IconAction("back","Zum Archiv",onClick=close)
+        Row(Modifier.fillMaxWidth().padding(top=edge+(if(pane) 18.dp else if(frame.low) 2.dp else 8.dp),start=if(pane) 18.dp else frame.margin-2.dp,end=if(pane) 18.dp else frame.margin-2.dp).seen(text),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+            if(!pane) RoundButton("back","Zurück",back,onClick=close)
             Spacer(Modifier.weight(1f))
-            IconAction("bookmark",if(note.favorite) "Lesezeichen entfernen" else "Lesezeichen setzen",selected=note.favorite,onClick=favorite)
-            IconAction("pen","Eintrag bearbeiten",onClick=edit)
-            IconAction("trash","Eintrag löschen") { confirm=true }
+            RoundButton("bookmark",if(note.favorite) "Lesezeichen entfernen" else "Lesezeichen setzen",back,selected=note.favorite,onClick=favorite)
+            RoundButton("pen","Bearbeiten",back,onClick=edit)
+            RoundButton("more","Weitere Aktionen",back,onClick=more)
         }
-        Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.TopCenter) {
-            Column(Modifier.widthIn(max=680.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical=13.dp)) {
-                Label(LocalDate.parse(note.day).formatDe("EEEE, d. MMMM yyyy").uppercase(German),color=Gold)
-                Spacer(Modifier.height(13.dp))
-                Heading(note.title.ifBlank { LocalDate.parse(note.day).formatDe("d. MMMM") },size=48)
-                if(note.mood.isNotBlank() || note.tags.isNotBlank()) {
-                    Spacer(Modifier.height(9.dp))
-                    Body(listOf(note.mood,note.tags).filter(String::isNotBlank).joinToString("  ·  "),color=Muted)
-                }
-                Spacer(Modifier.height(18.dp))
-                Column(Modifier.fillMaxWidth().background(Paper.copy(alpha=.94f),RoundedCornerShape(15.dp)).padding(18.dp)) {
-                    if(note.body.isNotBlank()) Text(note.body,color=Ink,style=headlineStyle(25,34).copy(letterSpacing=0.sp))
-                    else Body("Kein Text in diesem Eintrag.")
-                    if(note.reflection.isNotBlank()) {
-                        Spacer(Modifier.height(22.dp))
-                        Label("ZUSAMMENFASSUNG",color=Gold)
-                        Spacer(Modifier.height(8.dp))
-                        Body(note.reflection,color=Ink,size=16)
-                    }
-                }
-            }
-        }
-    }
-    if(confirm) AlertDialog(onDismissRequest={confirm=false},title={Text("Eintrag löschen?")},
-        text={Body("Dieser Eintrag wird dauerhaft von diesem Gerät gelöscht.")},
-        confirmButton={TextButton(onClick={confirm=false;delete()}) { Text("Löschen",color=MaterialTheme.colorScheme.error) }},
-        dismissButton={TextButton(onClick={confirm=false}) { Text("Abbrechen") }})
-}
-
-@Composable
-internal fun Retrospective(notes: List<Note>,vm: JournalModel,tablet: Boolean,reduced: Boolean,open: (Note)->Unit) {
-    var period by rememberSaveable { mutableStateOf("Woche") }
-    var consent by rememberSaveable { mutableStateOf(false) }
-    val today=LocalDate.now()
-    val first=when(period) {
-        "Heute" -> today
-        "Monat" -> today.withDayOfMonth(1)
-        else -> today.minusDays(6)
-    }
-    val key="$period · $first – $today"
-    val result=vm.retrospectives[key].orEmpty()
-    val included=notes.filter { LocalDate.parse(it.day) in first..today && it.completed }
-    val written=included.filter { it.body.isNotBlank() }
-    val themes=included.flatMap { note -> note.tags.split(',').map(String::trim).filter(String::isNotBlank).distinctBy { it.lowercase(German) } }
-        .groupBy { it.lowercase(German) }.values.filter { it.size>1 }.sortedByDescending { it.size }.take(8).map { it.first() }
-
-    Box(Modifier.fillMaxSize(),contentAlignment=Alignment.TopCenter) {
-        LazyColumn(Modifier.widthIn(max=if(tablet) 720.dp else 620.dp).fillMaxSize(),
-            contentPadding=PaddingValues(horizontal=26.dp,vertical=22.dp)) {
-            item {
-                Label("${first.formatDe("d. MMMM")}  –  ${today.formatDe("d. MMMM")}".uppercase(German),color=Gold)
-                Spacer(Modifier.height(13.dp))
-                Heading("Dein Rückblick",size=if(tablet) 63 else 48)
-                Spacer(Modifier.height(6.dp))
-                Row { listOf("Heute","Woche","Monat").forEach { name ->
-                    TextAction(if(period==name) "✓ $name" else name) { vm.stopAi();period=name }
-                } }
-                Spacer(Modifier.height(10.dp))
-                FineLine()
-                Spacer(Modifier.height(19.dp))
-                if(included.isEmpty()) Body("Für diesen Zeitraum gibt es noch keine abgeschlossenen Einträge.",color=Ink)
-                else {
-                    if(themes.isNotEmpty()) {
-                        Label("WIEDERKEHRENDE SCHLAGWÖRTER",color=Gold)
-                        Spacer(Modifier.height(8.dp))
-                        Body(themes.joinToString("  ·  "),color=Ink)
-                        Spacer(Modifier.height(21.dp))
-                    }
-                    val moodDays=included.filter { it.mood.isNotBlank() }.take(8).reversed()
-                    if(moodDays.isNotEmpty()) {
-                        Label("DEINE STIMMUNGEN",color=Gold)
-                        Spacer(Modifier.height(8.dp))
-                        moodDays.forEach { n -> Body("${LocalDate.parse(n.day).formatDe("d. MMMM")}  ·  ${n.mood}",color=Ink) }
-                        Spacer(Modifier.height(21.dp))
-                    }
-                    if(vm.ai.enabled && written.isNotEmpty()) TextAction(if(period=="Heute") "Tagesüberblick erstellen" else "Rückblick erstellen",
-                        enabled=!vm.waiting,icon="arrow") { consent=true }
-                    if(vm.waiting) Waiting(reduced) { vm.stopAi() }
-                    if(result.isNotBlank()) {
-                        Column(Modifier.fillMaxWidth().background(Paper,RoundedCornerShape(15.dp)).padding(17.dp)) {
-                            Label("KI-RÜCKBLICK",color=Gold)
-                            Spacer(Modifier.height(10.dp))
-                            Body(result,color=Ink,size=16)
-                        }
-                        Spacer(Modifier.height(20.dp))
-                    }
-                    Label("AUS DEINEN EINTRÄGEN",color=Gold)
-                    Spacer(Modifier.height(9.dp))
-                }
-            }
-            items(included.take(if(period=="Monat") 12 else 10),key={it.id}) { n ->
-                Column(Modifier.fillMaxWidth().clickable { open(n) }.padding(vertical=13.dp)) {
-                    Label(LocalDate.parse(n.day).formatDe("d. MMMM").uppercase(German))
-                    Spacer(Modifier.height(6.dp))
-                    Text(n.body.trim().take(240).ifBlank { n.title.ifBlank { n.mood } },
-                        color=Ink,style=headlineStyle(24,30).copy(letterSpacing=0.sp),maxLines=4,overflow=TextOverflow.Ellipsis)
-                    Spacer(Modifier.height(14.dp))
-                    FineLine()
-                }
-            }
-        }
-    }
-    if(consent) ProviderConsent(vm.ai.copy(history=false),{ consent=false }) {
-        consent=false
-        vm.reflect("retrospective",written,key)
     }
 }
+internal fun together(all: List<String>)=if(all.size<2) all.firstOrNull().orEmpty() else all.dropLast(1).joinToString(", ")+" und "+all.last()

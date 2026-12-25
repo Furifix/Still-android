@@ -8,14 +8,14 @@ android {
     namespace 'shop.realitaetcheck.still'
     compileSdk 36
     buildToolsVersion "36.0.0"
-    buildFeatures { buildConfig true }
+    buildFeatures { buildConfig true; resValues true }
     sourceSets.main.assets.srcDir rootProject.file("licenses")
     defaultConfig {
         applicationId 'shop.realitaetcheck.still'
         minSdk 29
         targetSdk 36
-        versionCode 3
-        versionName '1.1.0'
+        versionCode 4
+        versionName '2.0.0'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
@@ -32,8 +32,25 @@ android {
             }
         }
     }
+    testOptions.unitTests {
+        includeAndroidResources = true
+        all {
+            maxHeapSize = '2g'
+            maxParallelForks = 3
+            systemProperty 'robolectric.graphicsMode', 'NATIVE'
+            systemProperty 'robolectric.pixelCopyRenderMode', 'hardware'
+            systemProperty 'still.shots', rootProject.file('build/shots').path
+        }
+    }
     buildTypes {
+        debug {
+            // Installs beside the published app and keeps its own data.
+            applicationIdSuffix '.debug'
+            versionNameSuffix '-test'
+            resValue 'string', 'app_name', 'Still Test'
+        }
         release {
+            resValue 'string', 'app_name', 'Still'
             if (System.getenv('STILL_SIGNING_FILE')) signingConfig signingConfigs.personal
         }
     }
@@ -53,5 +70,11 @@ dependencies {
     implementation 'androidx.work:work-runtime-ktx:2.11.0'
     implementation 'androidx.biometric:biometric:1.1.0'
     implementation 'androidx.core:core-splashscreen:1.2.0'
+    implementation 'androidx.lifecycle:lifecycle-runtime-compose:2.10.0'
     testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.18.1'
+    testImplementation platform('androidx.compose:compose-bom:2026.01.01')
+    testImplementation 'androidx.compose.ui:ui-test-junit4'
+    testImplementation 'androidx.test:core-ktx:1.7.0'
+    debugImplementation 'androidx.compose.ui:ui-test-manifest'
 }

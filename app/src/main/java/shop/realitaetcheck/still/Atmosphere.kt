@@ -1,305 +1,492 @@
 package shop.realitaetcheck.still
 
+import android.graphics.Bitmap
 import android.graphics.Paint
 import android.graphics.RuntimeShader
 import android.os.Build
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.*
-import androidx.compose.foundation.Canvas
+import androidx.annotation.RequiresApi
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.*
+import androidx.compose.ui.graphics.layer.*
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
+import androidx.compose.ui.unit.*
+import kotlin.math.*
 
-internal data class Palette(val name: String, val night: Long, val water: Long, val haze: Long, val light: Long, val fullField: Boolean = false)
+// Light: a mesh of seven soft points in Oklab, bent by two slow noise fields.
+// Glass: a lens over the already drawn light. The backdrop is rasterised once per frame.
+
+internal data class Palette(val name: String,val shadow: Long,val deep: Long,val mid: Long,val warm: Long,val light: Long,val ground: Long) {
+    val colors get()=longArrayOf(shadow,deep,mid,warm,light,ground)
+}
 internal const val DEFAULT_PALETTE = 5
+/** Indices 0 to 6 are stored in entries and preferences since 1.0. Only append. */
 internal val palettes = listOf(
-    Palette("Samtnacht", 0xFF000000, 0xFF772041, 0xFF633651, 0xFFDD8A78),
-    Palette("Goldstunde", 0xFF000000, 0xFF66512C, 0xFF8F5E43, 0xFFE6A66D),
-    Palette("Blaue Stunde", 0xFF000000, 0xFF3B477C, 0xFF69486B, 0xFFC389A6),
-    Palette("Abendrot", 0xFF000000, 0xFF762937, 0xFF79494F, 0xFFE38E66),
-    Palette("Morgenwald", 0xFF000000, 0xFF255748, 0xFF4D6554, 0xFFB4AB76),
-    Palette("Nachmittagslicht", 0xFF261F1A, 0xFF777C4E, 0xFFC47C54, 0xFFFFBD80, fullField = true),
-    Palette("Pflaumendämmerung", 0xFF1D142B, 0xFF63527C, 0xFFAD5D72, 0xFFF9A480, fullField = true)
+    Palette("Samtnacht",0xFF14040F,0xFF371034,0xFF741231,0xFFBF4550,0xFFF3A486,0xFF1D0715),
+    Palette("Goldstunde",0xFF150D04,0xFF4A3310,0xFF8E5722,0xFFD98A3C,0xFFFFD08A,0xFF1C1206),
+    Palette("Blaue Stunde",0xFF040818,0xFF16245C,0xFF3E3E8C,0xFF8F63A8,0xFFE8A6BC,0xFF070B1E),
+    Palette("Abendrot",0xFF160405,0xFF5A1220,0xFFA62C28,0xFFE86A3A,0xFFFFB978,0xFF1C0609),
+    Palette("Morgenwald",0xFF030E0B,0xFF0F3A30,0xFF2F6248,0xFF8E9A54,0xFFEBD79A,0xFF05130E),
+    Palette("Nachmittagslicht",0xFF120D08,0xFF3E4226,0xFF8A5230,0xFFDC7C46,0xFFFFC48C,0xFF1A130B),
+    Palette("Pflaumendämmerung",0xFF0C0618,0xFF33225C,0xFF7A3A78,0xFFD26A78,0xFFFFB59A,0xFF120A20),
+    Palette("Morgen",0xFF0A0E1C,0xFF22345A,0xFF5A5C8C,0xFFC98A94,0xFFFFD9B8,0xFF0C1120),
+    Palette("Tag",0xFF0A1216,0xFF24505A,0xFF5F8A84,0xFFD9B27A,0xFFFFE9BE,0xFF0C1618),
+    Palette("Warmes Apricot",0xFF170A10,0xFF5A2A48,0xFFB5546A,0xFFEE8F68,0xFFFFC79B,0xFF1A0C12),
+    Palette("Dunkles Blau",0xFF05070F,0xFF141C3A,0xFF2A2F5C,0xFF4E4F80,0xFF8C88B0,0xFF070A16),
+    Palette("Glut",0xFF14030C,0xFF4A0C3A,0xFF9A1440,0xFFE0452E,0xFFFFA24F,0xFF1C0510),
+    Palette("Grünes Licht",0xFF03110F,0xFF0C4038,0xFF2C7A62,0xFFA9B050,0xFFFFE48A,0xFF061613)
 )
-internal val Ink = Color(0xFFF8F3E9)
-internal val Muted = Color(0xFFD8CCD0)
-internal val Gold = Color(0xFFF0B7A7)
-internal val Paper = Color(0xFF000000)
+internal const val CLASSIC_PALETTES = 7
+internal const val MORNING=7
+internal const val NOON=8
+internal const val EVENING=3
+internal const val NIGHT=0
 
-private const val SKY = """
-uniform float2 extent;
-uniform float time;
-uniform float focus;
-uniform float contrast;
-uniform float fullField;
-uniform float3 night;
-uniform float3 water;
-uniform float3 haze;
-uniform float3 lightColor;
-
-float pool(float2 p, float2 center, float2 radius, float tilt) {
-    float2 d = p-center;
-    d = float2(d.x + tilt*d.y, d.y - tilt*d.x) / radius;
-    float energy = exp(-dot(d,d)*1.65);
-    return smoothstep(.035,.98,energy);
+/** Six Oklab colours, flattened. */
+@Immutable internal class Labs(val v: FloatArray) {
+    override fun equals(other: Any?)=other is Labs && other.v.contentEquals(v)
+    override fun hashCode()=v.contentHashCode()
+}
+private fun toLab(argb: Long): FloatArray {
+    fun ch(s: Int)=(((argb shr s) and 0xFF)/255f).pow(2.2f)
+    val r=ch(16); val g=ch(8); val b=ch(0)
+    val l=(.4122f*r+.5363f*g+.0514f*b).pow(1/3f)
+    val m=(.2119f*r+.6807f*g+.1074f*b).pow(1/3f)
+    val s=(.0883f*r+.2817f*g+.6299f*b).pow(1/3f)
+    return floatArrayOf(.2105f*l+.7936f*m-.0041f*s,1.978f*l-2.4286f*m+.4506f*s,.0259f*l+.7828f*m-.8087f*s)
+}
+private val labTable by lazy { palettes.map { p -> Labs(p.colors.flatMap { toLab(it).toList() }.toFloatArray()) } }
+internal fun labsOf(palette: Int)=labTable[palette.coerceIn(palettes.indices)]
+internal fun mixLabs(a: Labs,b: Labs,t: Float): Labs = when {
+    t<=0f || a===b -> a
+    t>=1f -> b
+    else -> Labs(FloatArray(18) { a.v[it]+(b.v[it]-a.v[it])*t })
 }
 
-float staticHash(float2 p) {
-    return fract(52.9829189*fract(dot(p,float2(.06711056,.00583715))));
+internal data class DayLight(val from: Int,val to: Int,val mix: Float) { fun labs()=mixLabs(labsOf(from),labsOf(to),mix) }
+/** Morning from 5, day from 10, evening from 17, night from 21. Each change takes the hour around it. */
+internal fun lightAt(minute: Int): DayLight {
+    val turns=listOf(300 to MORNING,600 to NOON,1020 to EVENING,1260 to NIGHT)
+    var current=NIGHT
+    for((at,next) in turns) {
+        if(minute<at-30) return DayLight(current,current,0f)
+        if(minute<at+30) return DayLight(current,next,(minute-at+30)/60f)
+        current=next
+    }
+    return DayLight(current,current,0f)
 }
 
-float softNoise(float2 p) {
-    float2 i = floor(p);
-    float2 f = fract(p);
-    f = f*f*(3.0-2.0*f);
-    return mix(mix(staticHash(i),staticHash(i+float2(1,0)),f.x),
-               mix(staticHash(i+float2(0,1)),staticHash(i+1.0),f.x),f.y);
-}
+/** Everything one patch of light needs. Lengths in px. */
+@Immutable internal data class Beam(
+    val labs: Labs,val seed: Float,val level: Float=1f,val sink: Float=0f,val quiet: Float=1f,
+    val voice: Float=0f,val time: Float=0f,val grain: Float=.23f,
+    /** 0 is a full stage, 1 the crop used for days and moods. */
+    val crop: Float=0f,
+    /** Keeps the middle dark enough for a number. */
+    val center: Float=0f,
+    val top: Float=0f,val bottom: Float=0f,
+    val bed: Rect=Rect.Zero,val contrast: Boolean=false
+)
 
-half4 main(float2 xy) {
-    float2 p = xy / max(extent, float2(1.0));
-    float wide = smoothstep(.83,1.35,extent.x/extent.y);
+private fun points(seed: Float): FloatArray {
+    val a=seed*6.2831f
+    val jx=cos(a)*.09f; val jy=sin(a)*.09f
+    val kx=cos(a*2.3f+1f)*.08f; val ky=sin(a*2.3f+1f)*.08f
+    return floatArrayOf(
+        .16f+kx,.10f+ky,3.4f,0f, .95f-jx,.06f-jy,5.2f,0f, .10f+jx,.50f+jy,5.0f,0f, .52f-kx,.52f-ky,5.4f,0f,
+        .88f+jx*.8f,.60f+jy*.8f,7.5f,0f, .70f+kx,.80f+ky,9.5f,0f, .10f-jx,.93f-jy,5.6f,0f)
+}
+private val pointColor=intArrayOf(0,1,1,2,3,4,5)
+private fun pointLabs(l: Labs)=FloatArray(21) { l.v[pointColor[it/3]*3+it%3] }
+
+internal const val LIGHT_SHADER = """
+uniform float2 org;
+uniform float2 ext;
+uniform float2 radius;
+uniform float density;
+uniform float T;
+uniform float seed;
+uniform float level;
+uniform float sink;
+uniform float quiet;
+uniform float voice;
+uniform float grain;
+uniform float crop;
+uniform float center;
+uniform float cap;
+uniform float4 bed;
+uniform float4 pts[7];
+uniform float3 lab[7];
+
+float h1(float2 p) { return fract(52.9829189*fract(dot(p,float2(.06711056,.00583715)))); }
+float h2(float2 p) { float3 q = fract(float3(p.x,p.y,p.x)*.1031); q += dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+float vn(float2 p) {
+    float2 i = floor(p); float2 f = fract(p);
+    f = f*f*f*(f*(f*6.0-15.0)+10.0);
+    return mix(mix(h2(i),h2(i+float2(1,0)),f.x),mix(h2(i+float2(0,1)),h2(i+float2(1,1)),f.x),f.y);
+}
+float3 toRgb(float3 L) {
+    float l = L.x+.3963*L.y+.2158*L.z; float m = L.x-.1056*L.y-.0639*L.z; float s = L.x-.0895*L.y-1.2915*L.z;
+    l = l*l*l; m = m*m*m; s = s*s*s;
+    float3 c = float3(4.0767*l-3.3077*m+.2310*s,-1.2684*l+2.6098*m-.3413*s,-.0042*l-.7034*m+1.7076*s);
+    return pow(clamp(c,0.0,1.0),float3(.4545));
+}
+float3 expo(float3 c,float limit,float k) {
+    float l = dot(pow(c,float3(2.2)),float3(.2126,.7152,.0722));
+    float t = l < limit*.6 ? l : limit*.6+limit*.4*(1.0-exp(-(l-limit*.6)/(limit*.4)));
+    return mix(c,c*pow(t/max(l,.0001),.4545),k);
+}
+float3 sky(float2 p) {
+    float wide = smoothstep(.85,1.4,ext.x/ext.y);
     float2 q = p;
-    q.x += .048*sin(p.y*6.8+1.4) + .022*sin(p.y*5.2+p.x*2.7+time);
-    q.y += .034*sin(p.x*5.2+.9) + .017*cos(p.x*5.7-p.y*2.0+time);
-    q += .010*float2(cos(q.y*7.0-time*2.0),sin(q.x*6.0+time*2.0));
-    float3 c = night;
-    if (fullField < .999) {
-        float2 center = float2(.74 + wide*.10,.606 - wide*.09);
-        float upper = pool(q,center+float2(.21,-.19),float2(.45,.31),.35);
-        float bed = pool(q,center+float2(-.18,.075),float2(.68,.27),-.13);
-        float lower = pool(q,center+float2(.11,.164),float2(.52,.27),.37);
-        float wing = pool(q,center+float2(-.38,.05),float2(.33,.19),-.15);
-        float ember = pool(q,center+float2(-.030,-.018),float2(.49,.156),-.23);
-        float seamY = center.y + .008 - .13*(q.x-center.x) - .047*sin((q.x-center.x)*7.0);
-        float seam = exp(-pow(abs(q.y-seamY)*13.0,2.0))*ember;
-        float undertow = pool(q,center+float2(-.36,.22),float2(.43,.17),.25);
-        float wash = max(bed,lower*.65);
-        c = mix(c,haze,upper*.59+wing*.23);
-        c = mix(c,water,min(.84,wash*.68+lower*.17+undertow*.18));
-        c = mix(c,lightColor,min(.70,ember*.31+seam*.34));
-        float shadow = exp(-pow((q.y-(seamY+.109))*18.0,2.0)) *
-                       pool(q,center+float2(-.17,.105),float2(.64,.22),-.17);
-        c = mix(c,night,shadow*.74);
-        float safeText = smoothstep(.24,.56,p.y);
-        float vignette = 1.0-smoothstep(.72,1.005,p.y);
-        c *= safeText*vignette*(1.0-focus*.73-contrast*.22);
-        float luminance = dot(c,float3(.2126,.7152,.0722));
-        float envelope = smoothstep(.013,.052,luminance);
-        c *= envelope;
+    float2 w1 = float2(vn(q*float2(1.7,2.3)+float2(seed*17.0,T*.05)),vn(q*float2(2.1,1.6)+float2(9.2-T*.04,seed*31.0)))-.5;
+    q += w1*.42;
+    float2 w2 = float2(vn(q*float2(3.1,3.9)+float2(4.0+T*.03,seed*11.0)),vn(q*float2(3.7,2.9)+float2(seed*7.0,T*.045)))-.5;
+    q += w2*.16;
+    float on = smoothstep(0.0,.12,sink);
+    float vo = on*voice*(.050+.060*sin(p.x*4.1+T*1.9+w1.x*5.0)+.034*sin(p.x*9.3-T*2.7));
+    q.y += vo*1.2-sink*.62;
+    float3 acc = float3(0.0); float sum = 0.0;
+    for (int i = 0; i < 7; i++) {
+        float2 d = (q-pts[i].xy)*float2(1.0,1.18);
+        d = float2(d.x+.28*d.y,d.y-.22*d.x);
+        float g = pow(exp(-dot(d,d)*pts[i].z)+.0001,1.35);
+        acc += lab[i]*g; sum += g;
     }
-    if (fullField > .001) {
-        float canopy = pool(q, float2(.12,.48), float2(.78,.76), .26);
-        float leftBank = pool(q, float2(.03,.71), float2(.33,.31), -.22);
-        float horizon = pool(q, float2(.68,.40), float2(.91,.42), -.27);
-        float lateLight = pool(q, float2(.91,.12), float2(.55,.38), -.44);
-        float spill = pool(q, float2(.81,.79), float2(.69,.31), -.33);
-        float opening = pool(q, float2(.61,.67), float2(.38,.25), .51);
-        float3 scene = mix(night, water, .27 + canopy*.57);
-        scene = mix(scene, haze, horizon*.62 + spill*.54);
-        scene = mix(scene, lightColor, lateLight*.66 + opening*.29);
-        scene = mix(scene, night, leftBank*.62);
-        // Keep the text column and the edges quieter than the light spilling through the right side.
-        float textBed = pool(p, float2(.15 + wide*.12,.34), float2(.75,.35), .08);
-        float rim = smoothstep(.0,.13,p.y) * (1.0-smoothstep(.86,1.02,p.y));
-        scene *= (.48 + rim*.53 - textBed*.21) * (1.0 - focus*.72 - contrast*.25);
-        float textZone = smoothstep(.065,.14,p.y) * (1.0-smoothstep(.57,.73,p.y));
-        float energy = dot(pow(clamp(scene,0.0,1.0),float3(2.2)),float3(.2126,.7152,.0722));
-        float textExposure = min(1.0,pow(.136/max(energy,.001),.455));
-        scene *= mix(1.0,textExposure,textZone);
-        c = mix(c, scene, fullField);
+    float3 L = acc/sum; float k0 = L.x;
+    float fold = vn(float2(q.x*2.2+q.y*3.1+seed*5.0,q.y*1.2-q.x*2.4))-.5;
+    L.x *= 1.0+fold*.34;
+    float column = (1.0-smoothstep(.12,1.02,length((p-float2(.24,.33))/float2(1.05-.25*wide,.46))))*quiet;
+    L.x *= 1.0-column*.52;
+    L.x *= mix(.42,1.0,smoothstep(-.02,.30,p.y))*level;
+    float under = smoothstep(.80-.25*(1.0-sink),1.02,p.y+vo+w1.x*.12)*(1.0+voice*.10);
+    L.x *= mix(1.0,under,on);
+    L.yz *= pow(clamp(L.x/max(k0,.0001),0.0,1.0),.85);
+    float3 c = toRgb(L);
+    return c*smoothstep(.012,.06,dot(c,float3(.2126,.7152,.0722)));
+}
+half4 main(float2 xy) {
+    float2 local = xy-org;
+    float r = local.y < ext.y*.5 ? radius.x : radius.y;
+    float2 b = abs(local-ext*.5)-ext*.5+r;
+    float d = length(max(b,0.0))+min(max(b.x,b.y),0.0)-r;
+    float mask = 1.0-smoothstep(-.6,.6,d);
+    if (mask <= 0.0) return half4(0.0);
+    float2 u = local/ext;
+    float3 c = sky(mix(u,u*float2(.8,.72)+float2(.14,.24),crop));
+    if (center > 0.0) c = expo(c,.104,center*(1.0-smoothstep(.20,.52,length((u-.5)*float2(1.0,.95)))));
+    if (bed.z > 0.0) {
+        float2 e = abs(xy-bed.xy-bed.zw*.5)-bed.zw*.5;
+        c = expo(c,.125,1.0-smoothstep(0.0,64.0*density,length(max(e,0.0))));
     }
-    float lift = smoothstep(.009,.17,dot(c,float3(.2126,.7152,.0722)));
-    float grain = (staticHash(floor(xy))-.5)*.021 + (softNoise(xy/3.2)-.5)*.008;
-    float dither = (staticHash(floor(xy)+float2(19,61))-.5)/255.0;
-    return half4(clamp(c+(grain+dither)*lift,0.0,1.0),1.0);
+    c = expo(c,cap,1.0);
+    float l = dot(c,float3(.2126,.7152,.0722));
+    float lift = smoothstep(.010,.12,l)*(1.0-.45*smoothstep(.35,.8,l));
+    float2 cell = floor(xy*2.0/density);
+    float g = (h2(cell)+h2(cell+57.0)-1.0)*.60+(vn(xy*2.0/density/2.6+3.0)-.5)*.55+(vn(xy/density/9.0)-.5)*.16;
+    c += c*g*grain*lift+g*grain*.10*lift;
+    c += (h1(xy+19.0)-.5)/255.0*smoothstep(0.0,.02,l);
+    return half4(half3(clamp(c,0.0,1.0)*mask),mask);
 }
 """
 
-private const val LENS = """
-uniform shader backdrop;
-uniform float2 origin;
+internal const val LENS_SHADER = """
+uniform shader content;
 uniform float2 size;
+uniform float pad;
 uniform float radius;
-uniform float thickness;
-uniform float touch;
+uniform float density;
+uniform float tint;
+uniform float press;
+uniform float clear;
 uniform float contrast;
-uniform float fullField;
 
-half4 main(float2 p) {
-    float2 local = p-size*.5;
-    float2 b = abs(local)-size*.5+radius;
-    float edgeDist = length(max(b,0.0))+min(max(b.x,b.y),0.0)-radius;
-    float mask = 1.0-smoothstep(-.65,.65,edgeDist);
-    float2 corner = max(b,0.0)*sign(local);
-    float2 axis = (b.x>b.y)?float2(sign(local.x),0.0):float2(0.0,sign(local.y));
-    float2 normal = length(corner)>.001 ? normalize(corner) : axis;
-    float rim = exp(min(0.0,edgeDist)/(thickness*.80));
-    float2 samplePoint = p + origin + normal*rim*(thickness*(2.5+touch*.6));
-    float d = thickness*.56;
-    float3 result = backdrop.eval(samplePoint).rgb*.26;
-    result += (backdrop.eval(samplePoint+float2(d,0)).rgb +
-               backdrop.eval(samplePoint-float2(d,0)).rgb +
-               backdrop.eval(samplePoint+float2(0,d)).rgb +
-               backdrop.eval(samplePoint-float2(0,d)).rgb)*.185;
-    float2 dispersion = normal*rim*thickness*.19;
-    result.r = mix(result.r,backdrop.eval(samplePoint+dispersion).r,rim*.44);
-    result.b = mix(result.b,backdrop.eval(samplePoint-dispersion).b,rim*.44);
-    float fresnel = pow(rim,2.8);
-    float specular = pow(max(0.0,dot(normal,normalize(float2(-.35,-1.0)))),3.0);
-    float lower = pow(max(0.0,normal.y),2.0);
-    float shade = mix(.61,.37,fullField)+contrast*.19+smoothstep(0.0,1.0,p.y/size.y)*.09;
-    result = mix(result,mix(float3(.012,.006,.010),float3(.091,.059,.044),fullField),shade);
-    float shimmer = exp(-pow((p.y/size.y + p.x/size.x*.16)*4.4,2.0));
-    result += mix(float3(.95,.83,.85),float3(.99,.88,.71),fullField) *
-        (.019+fresnel*(.071+specular*(.19+fullField*.08)+lower*.045)+touch*.036+shimmer*fullField*.058);
-    return half4(result*mask,mask);
+float sdr(float2 p) { float2 b = abs(p-size*.5)-size*.5+radius; return length(max(b,0.0))+min(max(b.x,b.y),0.0)-radius; }
+float h1(float2 p) { return fract(52.9829189*fract(dot(p,float2(.06711056,.00583715)))); }
+float3 expo(float3 c,float limit) {
+    float l = dot(pow(c,float3(2.2)),float3(.2126,.7152,.0722));
+    float t = l < limit*.6 ? l : limit*.6+limit*.4*(1.0-exp(-(l-limit*.6)/(limit*.4)));
+    return c*pow(t/max(l,.0001),.4545);
+}
+half4 main(float2 xy) {
+    float2 p = xy-pad;
+    float d = sdr(p);
+    float mask = 1.0-smoothstep(-.6,.6,d);
+    if (mask <= 0.0) return half4(0.0);
+    float2 n = normalize(float2(sdr(p+float2(.8,0))-sdr(p-float2(.8,0)),sdr(p+float2(0,.8))-sdr(p-float2(0,.8)))+.00001);
+    float bezel = min(14.0*density,min(size.x,size.y)*.42);
+    float t = clamp(1.0+d/bezel,0.0,1.0);
+    float bend = 1.0-sqrt(max(0.0,1.0-t*t));
+    float2 off = -n*bend*bezel*2.4*mix(.7,1.7,clear);
+    float2 ca = n*bend*2.6*density;
+    float3 s = float3(0.0);
+    for (int k = 0; k < 9; k++) {
+        float a = float(k)*2.39996; float r = sqrt(float(k)/9.0)*9.0*density;
+        float2 at = xy+off+float2(cos(a),sin(a))*r;
+        s += float3(content.eval(at+ca).r,content.eval(at).g,content.eval(at-ca).b);
+    }
+    s /= 9.0;
+    float lum = dot(s,float3(.2126,.7152,.0722));
+    s = mix(float3(lum),s,1.28);
+    float3 smoke = s*mix(.52,1.10,tint)*mix(.86,1.32,clear)+float3(.030,.020,.026)*(1.0-tint)+float3(.20,.105,.120)*tint*(1.0-smoothstep(.02,.35,lum));
+    // A darkened yellow stays amber and never turns olive.
+    smoke *= mix(float3(1.0),float3(1.10,.84,.98),clamp((min(smoke.r,smoke.g)-smoke.b)*3.5,0.0,1.0));
+    smoke = expo(max(smoke,0.0),mix(.122,.075,contrast));
+    smoke += float3(1.0,.90,.88)*.030*(1.0-p.y/size.y);
+    float ld = dot(n,normalize(float2(-.55,-.84)));
+    float e = (d/density+.9)/.75; float hair = exp(-e*e);
+    float glow = pow(t,5.0);
+    float sp = pow(max(ld,0.0),1.6)*.62+pow(max(-ld,0.0),2.6)*.36+.10+.30*contrast;
+    smoke += float3(1.0,.93,.90)*(hair*sp*.72+glow*sp*.12)*(.55+.9*clamp(lum*2.4+.12,0.0,1.0));
+    float f = (d/density+4.0)/3.0; smoke *= 1.0-.18*exp(-f*f)*max(-ld,0.0);
+    smoke += float3(1.0,.92,.88)*press*.045;
+    smoke += (h1(xy)-.5)/255.0;
+    return half4(half3(clamp(smoke,0.0,1.0)*mask),mask);
 }
 """
 
-@Stable
-internal class Atmosphere(
-    val extent: State<androidx.compose.ui.unit.IntSize>,
-    val phase: State<Float>,
-    val focus: State<Float>,
-    val contrast: Boolean,
-    val fullField: State<Float>,
-    val colors: List<State<Color>>
-)
+private fun capOf(b: Beam)=if(b.contrast) .30f else 4f
 
-@Composable
-internal fun rememberAtmosphere(palette: Int, reduced: Boolean, focus: Boolean, contrast: Boolean, size: State<androidx.compose.ui.unit.IntSize>): Atmosphere {
-    val p = palettes[palette.coerceIn(palettes.indices)]
-    val timing = tween<Color>(if (reduced) 0 else 960, easing = FastOutSlowInEasing)
-    val colors = listOf(
-        animateColorAsState(Color(p.night),timing,label="night"),
-        animateColorAsState(Color(p.water),timing,label="water"),
-        animateColorAsState(Color(p.haze),timing,label="haze"),
-        animateColorAsState(Color(p.light),timing,label="light")
-    )
-    val phase = remember { mutableFloatStateOf(0f) }
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(reduced,lifecycle) {
-        if (!reduced) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            var last = withFrameNanos { it }
-            while (true) withFrameNanos { frame ->
-                val delta = frame-last
-                if (delta >= 32_000_000L) {
-                    phase.floatValue = (phase.floatValue+delta.coerceAtMost(65_000_000L)*.0000000000748f) % 6.2831855f
-                    last = frame
-                }
-            }
-        }
-    }
-    val dim = animateFloatAsState(if (focus) 1f else 0f, tween(if (reduced) 0 else 440), label="focus")
-    val fullField = animateFloatAsState(if(p.fullField) 1f else 0f, tween(if(reduced) 0 else 960),label="field coverage")
-    return remember(size,contrast,colors) { Atmosphere(size,phase,dim,contrast,fullField,colors) }
-}
-
-@androidx.annotation.RequiresApi(33)
-private fun RuntimeShader.applySky(a: Atmosphere, w: Float, h: Float) {
-    setFloatUniform("extent",w,h)
-    setFloatUniform("time",a.phase.value)
-    setFloatUniform("focus",a.focus.value)
-    setFloatUniform("contrast",if(a.contrast) 1f else 0f)
-    setFloatUniform("fullField",a.fullField.value)
-    listOf("night","water","haze","lightColor").zip(a.colors).forEach { (name,state) ->
-        val c = state.value
-        setFloatUniform(name,c.red,c.green,c.blue)
+@RequiresApi(33)
+internal class BeamPainter {
+    private val shader=RuntimeShader(LIGHT_SHADER)
+    private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
+    private var seed=Float.NaN
+    private var labs: Labs?=null
+    fun draw(scope: DrawScope,rect: Rect,b: Beam) {
+        val s=shader
+        s.setFloatUniform("org",rect.left,rect.top)
+        s.setFloatUniform("ext",rect.width,rect.height)
+        s.setFloatUniform("radius",max(b.top,.01f),max(b.bottom,.01f))
+        s.setFloatUniform("density",scope.density)
+        s.setFloatUniform("T",b.time)
+        s.setFloatUniform("level",if(b.contrast) b.level*.86f else b.level)
+        s.setFloatUniform("sink",b.sink)
+        s.setFloatUniform("quiet",b.quiet)
+        s.setFloatUniform("voice",b.voice)
+        s.setFloatUniform("grain",b.grain)
+        s.setFloatUniform("crop",b.crop)
+        s.setFloatUniform("center",b.center)
+        s.setFloatUniform("cap",capOf(b))
+        s.setFloatUniform("bed",floatArrayOf(b.bed.left,b.bed.top,b.bed.width,b.bed.height))
+        if(seed!=b.seed) { s.setFloatUniform("seed",b.seed); s.setFloatUniform("pts",points(b.seed)); seed=b.seed }
+        if(labs!=b.labs) { s.setFloatUniform("lab",pointLabs(b.labs)); labs=b.labs }
+        paint.shader=s
+        scope.drawContext.canvas.nativeCanvas.drawRect(rect.left-1,rect.top-1,rect.right+1,rect.bottom+1,paint)
     }
 }
 
-@Composable
-internal fun Sky(a: Atmosphere, modifier: Modifier = Modifier) {
-    val material = remember { if(Build.VERSION.SDK_INT >= 33) runCatching { RuntimeShader(SKY) }.getOrNull() else null }
-    val paint = remember { Paint(Paint.ANTI_ALIAS_FLAG) }
-    val reported = remember { booleanArrayOf(false) }
-    Canvas(modifier.fillMaxSize()) {
-        val c = a.colors.map { it.value }
-        drawRect(c[0])
-        val native = drawContext.canvas.nativeCanvas
-        val advanced = Build.VERSION.SDK_INT >= 33 && material != null && native.isHardwareAccelerated
-        if(BuildConfig.DEBUG && !reported[0]) {
-            android.util.Log.d("StillOptics",if(advanced) "AGSL atmosphere active" else "Fallback atmosphere active")
-            reported[0]=true
+/** The same light on the CPU at a few thousand pixels. Android 10 to 12 scale it up, and tests measure it. */
+internal object SoftLight {
+    private fun fract(x: Float)=x-floor(x)
+    private fun smooth(a: Float,b: Float,x: Float): Float { val t=((x-a)/(b-a)).coerceIn(0f,1f); return t*t*(3-2*t) }
+    private fun mix(a: Float,b: Float,t: Float)=a+(b-a)*t
+    private fun hash(x: Float,y: Float): Float {
+        var a=fract(x*.1031f); var b=fract(y*.1031f); var c=fract(x*.1031f)
+        val d=a*(b+33.33f)+b*(c+33.33f)+c*(a+33.33f)
+        a+=d; b+=d; c+=d
+        return fract((a+b)*c)
+    }
+    private fun noise(x: Float,y: Float): Float {
+        val ix=floor(x); val iy=floor(y); var fx=x-ix; var fy=y-iy
+        fx=fx*fx*fx*(fx*(fx*6-15)+10); fy=fy*fy*fy*(fy*(fy*6-15)+10)
+        return mix(mix(hash(ix,iy),hash(ix+1,iy),fx),mix(hash(ix,iy+1),hash(ix+1,iy+1),fx),fy)
+    }
+    private fun limit(c: FloatArray,cap: Float,k: Float) {
+        if(k<=0f) return
+        val l=.2126f*c[0].pow(2.2f)+.7152f*c[1].pow(2.2f)+.0722f*c[2].pow(2.2f)
+        val t=if(l<cap*.6f) l else cap*.6f+cap*.4f*(1-exp(-(l-cap*.6f)/(cap*.4f)))
+        val f=mix(1f,(t/max(l,1e-4f)).pow(1/2.2f),k)
+        for(i in 0..2) c[i]*=f
+    }
+    /** One colour, x and y from 0 to 1. */
+    fun at(x: Float,y: Float,aspect: Float,b: Beam,pts: FloatArray=points(b.seed),lab: FloatArray=pointLabs(b.labs)): FloatArray {
+        val px=mix(x,x*.8f+.14f,b.crop); val py=mix(y,y*.72f+.24f,b.crop)
+        val s=b.seed; val t=b.time
+        val wx=noise(px*1.7f+s*17,py*2.3f+t*.05f)-.5f; val wy=noise(px*2.1f+9.2f-t*.04f,py*1.6f+s*31)-.5f
+        var qx=px+wx*.42f; var qy=py+wy*.42f
+        val vx=noise(qx*3.1f+4+t*.03f,qy*3.9f+s*11)-.5f; val vy=noise(qx*3.7f+s*7,qy*2.9f+t*.045f)-.5f
+        qx+=vx*.16f; qy+=vy*.16f
+        val on=smooth(0f,.12f,b.sink)
+        val vo=on*b.voice*(.05f+.06f*sin(px*4.1f+t*1.9f+wx*5)+.034f*sin(px*9.3f-t*2.7f))
+        qy+=vo*1.2f-b.sink*.62f
+        var sum=0f; val acc=FloatArray(3)
+        for(i in 0..6) {
+            val ax=qx-pts[i*4]; val ay=(qy-pts[i*4+1])*1.18f
+            val dx=ax+.28f*ay; val dy=ay-.22f*ax
+            val g=(exp(-(dx*dx+dy*dy)*pts[i*4+2])+1e-4f).pow(1.35f)
+            for(c in 0..2) acc[c]+=lab[i*3+c]*g
+            sum+=g
         }
-        if (Build.VERSION.SDK_INT >= 33 && material != null && advanced) {
-            material.applySky(a,size.width,size.height)
-            paint.shader = material
-            native.drawRect(0f,0f,size.width,size.height,paint)
-        } else {
-            val fade = 1f - a.focus.value*.54f - if(a.contrast) .24f else 0f
-            val drift = kotlin.math.sin(a.phase.value)*size.width*.03f
-            if (a.fullField.value > 0f) {
-                val light = a.fullField.value*fade
-                drawRect(Brush.radialGradient(listOf(c[1].copy(alpha=.56f*light),Color.Transparent),
-                    Offset(size.width*.12f,size.height*.48f),size.maxDimension*.8f))
-                drawRect(Brush.radialGradient(listOf(c[3].copy(alpha=.49f*light),c[2].copy(alpha=.21f*light),Color.Transparent),
-                    Offset(size.width*.92f+drift,size.height*.17f),size.maxDimension*.52f))
-            }
-            drawRect(Brush.radialGradient(listOf(c[1].copy(alpha=.80f*fade),Color.Transparent),
-                Offset(size.width*.35f+drift,size.height*.68f),size.maxDimension*.57f))
-            drawRect(Brush.radialGradient(listOf(c[3].copy(alpha=.55f*fade),c[2].copy(alpha=.33f*fade),Color.Transparent),
-                Offset(size.width*.76f,size.height*.56f),size.maxDimension*.36f))
+        var l=acc[0]/sum; val k0=l
+        l*=1+(noise(qx*2.2f+qy*3.1f+s*5,qy*1.2f-qx*2.4f)-.5f)*.34f
+        val wide=smooth(.85f,1.4f,aspect)
+        l*=1-.52f*b.quiet*(1-smooth(.12f,1.02f,hypot((px-.24f)/(1.05f-.25f*wide),(py-.33f)/.46f)))
+        l*=mix(.42f,1f,smooth(-.02f,.30f,py))*(if(b.contrast) b.level*.86f else b.level)
+        l*=mix(1f,smooth(.80f-.25f*(1-b.sink),1.02f,py+vo+wx*.12f)*(1+b.voice*.1f),on)
+        val chroma=(l/max(k0,1e-4f)).coerceIn(0f,1f).pow(.85f)
+        val a=acc[1]/sum*chroma; val bb=acc[2]/sum*chroma
+        val ll=(l+.3963f*a+.2158f*bb).pow(3); val mm=(l-.1056f*a-.0639f*bb).pow(3); val ss=(l-.0895f*a-1.2915f*bb).pow(3)
+        val c=floatArrayOf(4.0767f*ll-3.3077f*mm+.2310f*ss,-1.2684f*ll+2.6098f*mm-.3413f*ss,-.0042f*ll-.7034f*mm+1.7076f*ss)
+        for(i in 0..2) c[i]=c[i].coerceIn(0f,1f).pow(1/2.2f)
+        val lum=.2126f*c[0]+.7152f*c[1]+.0722f*c[2]; val keep=smooth(.012f,.06f,lum)
+        for(i in 0..2) c[i]*=keep
+        if(b.center>0f) limit(c,.104f,b.center*(1-smooth(.20f,.52f,hypot(x-.5f,(y-.5f)*.95f))))
+        limit(c,capOf(b),1f)
+        return c
+    }
+    fun bitmap(w: Int,h: Int,aspect: Float,b: Beam): Bitmap {
+        val pts=points(b.seed); val lab=pointLabs(b.labs); val out=IntArray(w*h)
+        for(y in 0 until h) for(x in 0 until w) {
+            val c=at((x+.5f)/w,(y+.5f)/h,aspect,b,pts,lab)
+            out[y*w+x]=android.graphics.Color.rgb((c[0]*255+.5f).toInt(),(c[1]*255+.5f).toInt(),(c[2]*255+.5f).toInt())
+        }
+        return Bitmap.createBitmap(out,w,h,Bitmap.Config.ARGB_8888)
+    }
+    private val noiseTile by lazy {
+        val random=java.util.Random(7); val n=192
+        Bitmap.createBitmap(IntArray(n*n) {
+            val v=random.nextGaussian().toFloat()*.5f
+            val a=(abs(v)*46).toInt().coerceIn(0,90)
+            android.graphics.Color.argb(a,if(v>0) 255 else 0,if(v>0) 244 else 0,if(v>0) 238 else 0)
+        },n,n,Bitmap.Config.ARGB_8888)
+    }
+    fun draw(scope: DrawScope,rect: Rect,b: Beam,cache: Array<Any?>) = with(scope) {
+        if(rect.width<1f || rect.height<1f) return@with
+        val still=b.copy(time=0f,top=0f,bottom=0f,bed=Rect.Zero,grain=0f)
+        val aspect=rect.width/rect.height
+        if(cache[0]!=still || cache[1]!=(aspect*20).roundToInt()) {
+            val small=max(rect.width,rect.height)<220*density
+            val w=if(small) 22 else 46
+            cache[2]=bitmap(w,(w/aspect).roundToInt().coerceIn(12,110),aspect,still)
+            cache[0]=still; cache[1]=(aspect*20).roundToInt()
+        }
+        val path=Path().apply { addRoundRect(RoundRect(rect,CornerRadius(b.top),CornerRadius(b.top),CornerRadius(b.bottom),CornerRadius(b.bottom))) }
+        clipPath(path) {
+            val canvas=drawContext.canvas.nativeCanvas
+            val target=android.graphics.RectF(rect.left,rect.top,rect.right,rect.bottom)
+            canvas.drawBitmap(cache[2] as Bitmap,null,target,Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG))
+            if(b.grain>0f && b.sink<=0f) canvas.drawRect(target,Paint().apply {
+                shader=android.graphics.BitmapShader(noiseTile,android.graphics.Shader.TileMode.REPEAT,android.graphics.Shader.TileMode.REPEAT)
+                alpha=(b.grain/.4f*255).toInt().coerceIn(0,255)
+            })
+            if(b.bed.width>0f) canvas.drawRect(b.bed.left,b.bed.top,b.bed.right,b.bed.bottom,Paint().apply {
+                color=android.graphics.Color.argb(150,0,0,0); maskFilter=android.graphics.BlurMaskFilter(30*density,android.graphics.BlurMaskFilter.Blur.NORMAL)
+            })
         }
     }
 }
 
-@Composable
-internal fun Glass(a: Atmosphere, modifier: Modifier = Modifier, radius: Dp = 28.dp, press: State<Float>? = null, content: @Composable BoxScope.() -> Unit) {
+/** One compiled program for all patches. Every draw call keeps its own copy of the uniforms. */
+private val painter: Any? by lazy {
+    if(Build.VERSION.SDK_INT>=33) runCatching { BeamPainter() }.onFailure { android.util.Log.w("StillOptics","AGSL light unavailable",it) }.getOrNull() else null
+}
+@Composable internal fun rememberLight(): DrawScope.(Rect,Beam)->Unit {
+    val cache=remember { arrayOfNulls<Any>(3) }
+    return remember { { rect: Rect,beam: Beam ->
+        if(beam.level>.004f && rect.width>1f && rect.height>1f) {
+            val p=painter
+            if(Build.VERSION.SDK_INT>=33 && p is BeamPainter) p.draw(this,rect,beam) else SoftLight.draw(this,rect,beam,cache)
+        }
+    } }
+}
+
+/** Something glass can look through. */
+@Stable internal class Backdrop(val layer: GraphicsLayer) {
+    var origin by mutableStateOf(Offset.Zero)
+}
+@Composable internal fun rememberBackdrop(): Backdrop {
+    val layer=rememberGraphicsLayer()
+    return remember(layer) { layer.compositingStrategy=androidx.compose.ui.graphics.layer.CompositingStrategy.Offscreen; Backdrop(layer) }
+}
+internal fun Modifier.backdrop(target: Backdrop,paint: DrawScope.()->Unit)=
+    onGloballyPositioned { target.origin=it.positionInRoot() }.drawBehind {
+        // An explicit density: inside a modifier the scope would otherwise ask itself for it, without end.
+        target.layer.record(Density(density,fontScale),layoutDirection,IntSize(size.width.roundToInt(),size.height.roundToInt())) { paint() }
+        drawLayer(target.layer)
+    }
+
+/** One patch of light in a day, a mood or a slider. */
+@Composable internal fun LightPatch(labs: Labs,seed: Float,modifier: Modifier=Modifier,radius: Dp=14.dp,crop: Boolean=true,center: Boolean=true,level: Float=1f,bottom: Dp=radius,quiet: Float=0f,bed: Rect=Rect.Zero,into: Backdrop?=null) {
+    val light=rememberLight()
+    val look=LocalLook.current
+    val fade=animateLabs(labs,look.calm)
+    val paint: DrawScope.()->Unit={
+        val small=center && size.width<=size.height*1.3f
+        val k=if(small) 1f-((max(size.width,size.height)/density-72f)/98f).coerceIn(0f,1f) else 0f
+        light(size.toRect(),Beam(fade.value,seed,level,quiet=quiet,grain=look.grain,crop=if(crop) 1f else 0f,center=k,
+            top=min(radius.toPx(),size.minDimension/2),bottom=min(bottom.toPx(),size.minDimension/2),bed=bed,contrast=look.contrast))
+    }
+    if(into==null) Spacer(modifier.drawBehind(paint)) else Spacer(modifier.backdrop(into,paint))
+}
+
+@Composable internal fun animateLabs(target: Labs,calm: Boolean): State<Labs> {
+    val shown=remember { mutableStateOf(target) }
+    LaunchedEffect(target,calm) {
+        val from=shown.value
+        if(from==target) return@LaunchedEffect
+        if(calm) shown.value=target
+        else androidx.compose.animation.core.animate(0f,1f,animationSpec=Springs.color) { v,_ -> shown.value=mixLabs(from,target,v) }
+    }
+    return shown
+}
+
+private val lensProgram: Any? by lazy {
+    if(Build.VERSION.SDK_INT>=33) runCatching { RuntimeShader(LENS_SHADER) }.onFailure { android.util.Log.w("StillOptics","AGSL lens unavailable",it) }.getOrNull() else null
+}
+private class Lens {
+    var key: Any?=null
+    var effect: RenderEffect?=null
+    var path=Path()
+}
+/** Smoked optical glass. Content and clicks stay with the caller. */
+internal fun Modifier.glass(source: Backdrop?,radius: Dp,tint: Float,press: ()->Float={0f}): Modifier = composed {
+    val look=LocalLook.current
+    val layer=rememberGraphicsLayer()
+    val lens=remember { Lens() }
     var position by remember { mutableStateOf(Offset.Zero) }
-    val shaders = remember {
-        if (Build.VERSION.SDK_INT >= 33) runCatching {
-            val sky = RuntimeShader(SKY)
-            val lens = RuntimeShader(LENS).apply { setInputShader("backdrop",sky) }
-            sky to lens
-        }.getOrNull() else null
-    }
-    val paint = remember { Paint(Paint.ANTI_ALIAS_FLAG) }
-    val reported = remember { booleanArrayOf(false) }
-    val corner = with(LocalDensity.current) { radius.toPx() }
-    val thickness = with(LocalDensity.current) { 5.dp.toPx() }
-    Box(modifier.onGloballyPositioned { position = it.positionInRoot() }) {
-        Canvas(Modifier.matchParentSize()) {
-            val screen = a.extent.value
-            val native = drawContext.canvas.nativeCanvas
-            val r = minOf(corner,size.minDimension*.5f)
-            if (Build.VERSION.SDK_INT >= 33 && shaders != null && native.isHardwareAccelerated && screen.width > 0) {
-                if(BuildConfig.DEBUG && !reported[0]) {
-                    android.util.Log.d("StillOptics","AGSL backdrop lens active")
-                    reported[0]=true
-                }
-                val (sky,lens) = shaders
-                sky.applySky(a,screen.width.toFloat(),screen.height.toFloat())
-                lens.setFloatUniform("origin",position.x,position.y)
-                lens.setFloatUniform("size",size.width,size.height)
-                lens.setFloatUniform("radius",r)
-                lens.setFloatUniform("thickness",thickness)
-                lens.setFloatUniform("touch",press?.value ?: 0f)
-                lens.setFloatUniform("contrast",if(a.contrast) 1f else 0f)
-                lens.setFloatUniform("fullField",a.fullField.value)
-                paint.shader = lens
-                native.drawRect(0f,0f,size.width,size.height,paint)
-            } else {
-                val shape = androidx.compose.ui.geometry.CornerRadius(r)
-                val coverage = a.fullField.value
-                drawRoundRect(Brush.verticalGradient(listOf(
-                    lerp(Color(0xDE282026),Color(0xA4725140),coverage),
-                    lerp(Color(0xF00E080D),Color(0xBA35261D),coverage)
-                )),cornerRadius=shape)
-                drawRoundRect(Color.White.copy(alpha=.21f),cornerRadius=shape,style=androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+    onGloballyPositioned { position=it.positionInRoot() }.drawBehind {
+        val r=min(radius.toPx(),size.minDimension/2)
+        val shader=lensProgram
+        if(Build.VERSION.SDK_INT>=33 && shader is RuntimeShader) {
+            val pad=12.dp.toPx()
+            val p=press()
+            layer.record(size=IntSize(ceil(size.width+pad*2).toInt(),ceil(size.height+pad*2).toInt())) {
+                drawRect(Color.Black)
+                if(source!=null) translate(pad+source.origin.x-position.x,pad+source.origin.y-position.y) { drawLayer(source.layer) }
             }
+            val key=listOf(size,r,tint,p,look.glass,look.contrast)
+            if(key!=lens.key) {
+                shader.setFloatUniform("size",size.width,size.height)
+                shader.setFloatUniform("pad",pad)
+                shader.setFloatUniform("radius",r)
+                shader.setFloatUniform("density",density)
+                shader.setFloatUniform("tint",tint)
+                shader.setFloatUniform("press",p)
+                shader.setFloatUniform("clear",look.glass)
+                shader.setFloatUniform("contrast",if(look.contrast) 1f else 0f)
+                lens.effect=android.graphics.RenderEffect.createRuntimeShaderEffect(shader,"content").asComposeRenderEffect()
+                lens.key=key
+            }
+            layer.renderEffect=lens.effect
+            layer.topLeft=IntOffset(-pad.roundToInt(),-pad.roundToInt())
+            drawLayer(layer)
+        } else {
+            val corner=CornerRadius(r)
+            clipPath(lens.path.apply { reset(); addRoundRect(RoundRect(size.toRect(),corner)) }) {
+                if(source!=null) translate(source.origin.x-position.x,source.origin.y-position.y) { drawLayer(source.layer) }
+                drawRect(Smoke.copy(alpha=(.66f-tint*.42f-look.glass*.14f+(if(look.contrast) .2f else 0f)).coerceIn(.2f,.9f)))
+                drawRect(Rosewood.copy(alpha=tint*.38f))
+                drawRect(Brush.verticalGradient(listOf(Ink.copy(alpha=.07f+press()*.05f),Color.Transparent)))
+            }
+            drawRoundRect(Brush.linearGradient(listOf(Ink.copy(alpha=.46f),Ink.copy(alpha=.10f),Ink.copy(alpha=.24f)),Offset.Zero,Offset(size.width,size.height)),
+                topLeft=Offset(.6f,.6f)*density,size=Size(size.width-1.2f*density,size.height-1.2f*density),cornerRadius=corner,style=Stroke(1.dp.toPx()))
         }
-        content()
     }
 }

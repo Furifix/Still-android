@@ -1,8 +1,6 @@
 package shop.realitaetcheck.still
 
 import android.Manifest
-import android.app.TimePickerDialog
-import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -10,289 +8,391 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
 import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.*
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
-import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.input.*
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.map
 import java.time.LocalDate
 import java.time.LocalTime
-import java.time.format.DateTimeFormatter
+import kotlin.math.*
 
-@Composable
-internal fun PreferencesScreen(vm: JournalModel,options: Options,tablet: Boolean) {
+private val chapters = listOf("questions" to "Deine Fragen","moods" to "Deine Stimmungen","moment" to "Dein Moment","earlier" to "Früher an diesem Tag",
+    "look" to "Darstellung","privacy" to "Privatsphäre und Sicherung","companion" to "Schreibbegleitung")
+private fun lockName(minutes: Int)=when(minutes) { 0 -> "sofort"; 1 -> "nach 1 Minute"; else -> "nach $minutes Minuten" }
+internal fun momentLine(plan: ReminderPlan): String {
+    val on=plan.slots.filter { it.enabled }
+    if(on.isEmpty() || plan.days==0) return "Keine Erinnerung"
+    val days=when(plan.days) { 127 -> "Täglich"; 31 -> "Werktags"; 96 -> "Am Wochenende"; else -> listOf("Mo","Di","Mi","Do","Fr","Sa","So").filterIndexed { i,_ -> plan.days and (1 shl i)!=0 }.joinToString(", ") }
+    return "$days um ${together(on.map { it.time })}"
+}
+
+@Composable internal fun SettingsLayer(scene: Scene,frame: Frame,vm: JournalModel,options: Options,ambient: Labs,page: String,setPage: (String)->Unit,modifier: Modifier,close: ()->Unit) {
+    val context=LocalContext.current
+    val planFlow=remember(context) { context.settingsStore.data.map { ReminderPlan.read(it[Preference.reminders]) } }
+    val plan by planFlow.collectAsStateWithLifecycle(ReminderPlan())
+    val pane=frame.wide && frame.width>=840.dp
+    var last by remember { mutableStateOf(page.ifEmpty { "questions" }) }
+    if(page.isNotEmpty() && page!=last) last=page
+    val personal=vm.personal
+    val subs=mapOf(
+        "questions" to (personal.themes.toList()+(if(personal.own.isEmpty()) emptyList() else listOf(if(personal.own.size==1) "eine eigene" else "${number(personal.own.size)} eigene"))).let { if(it.isEmpty()) "Fünfzehn Fragen von Still" else together(it) },
+        "moods" to if(personal.recognise) "Automatisch erkannt" else "Von dir gewählt",
+        "moment" to momentLine(plan),
+        "earlier" to if(!personal.earlier) "Aus" else if(personal.spared.isEmpty()) "Zeigt alte Einträge" else "Zeigt alte Einträge, außer ${together(moods.filter { it in personal.spared }.map { personal.nameOf(it).lowercase(German) })}",
+        "look" to (if(options.automatic) "Licht nach Tageszeit" else palettes[options.palette.coerceIn(palettes.indices)].name)+", Text ${bodyNames[options.body].lowercase(German)}",
+        "privacy" to if(options.lock) "Gesperrt ${lockName(options.lockAfter)}" else "Ohne Sperre",
+        "companion" to if(vm.ai.enabled) "${vm.ai.provider.label}, nach deiner Freigabe" else "Lokale Fragen, externe KI aus"
+    )
+    val sheets=LocalSheets.current
+    val index: @Composable (Modifier)->Unit={ m -> Scrolling(frame,m) {
+        Title("Einstellungen",Modifier.padding(top=8.dp,bottom=14.dp))
+        chapters.forEachIndexed { i,(id,name) ->
+            if(i==4) Spacer(Modifier.height(28.dp))
+            RowLink(name,subs.getValue(id),line=i!=0 && i!=4,color=if(pane && id==last) Accent else Ink,trailing=if(id!="moods") null else ({
+                Row(Modifier.clearAndSetSemantics {},horizontalArrangement=Arrangement.spacedBy(6.dp)) { listOf("Ruhig","Leicht","Wach").forEachIndexed { k,m -> MoodDot(personal.colorOf(m) ?: 2,.3f+.09f*k,22.dp) } }
+            })) { setPage(id) }
+        }
+        TextAction("Still ${BuildConfig.VERSION_NAME}, Lizenzen",Modifier.padding(top=26.dp),color=Muted) { sheets.show("Lizenzen") { Licences() } }
+    } }
+    val detail: @Composable (Modifier)->Unit={ m -> Scrolling(frame,m) { key(last) { when(last) {
+        "questions" -> Questions(vm)
+        "moods" -> Moods(vm)
+        "moment" -> Moment(vm,plan)
+        "earlier" -> Earlier(vm)
+        "look" -> Appearance(vm,options,ambient,frame)
+        "privacy" -> Privacy(vm,options)
+        else -> Companion(vm)
+    } } } }
+    Box(modifier.fillMaxSize().above({ scene.settings.value },{ scene.backFromRight })) {
+        val head=Modifier.padding(top=frame.top+(if(frame.low) 2.dp else 8.dp),start=(if(frame.wide) frame.left else 0.dp)+frame.margin-2.dp)
+        if(pane) {
+            Row(Modifier.fillMaxSize().padding(start=frame.left+12.dp,end=frame.right+12.dp)) {
+                index(Modifier.width(400.dp)); Spacer(Modifier.width(24.dp)); detail(Modifier.weight(1f).padding(end=24.dp))
+            }
+            RoundButton("back","Zurück",null,head,onClick=close)
+        } else {
+            Box(if(page.isEmpty()) Modifier else Modifier.clearAndSetSemantics {}) { index(Modifier.fillMaxSize()); RoundButton("back","Zurück",null,head,onClick=close) }
+            if(whileVisible { scene.sub.value }) Box(Modifier.fillMaxSize().above({ scene.sub.value },{ scene.backFromRight }).then(if(page.isEmpty()) Modifier.clearAndSetSemantics {} else Modifier)) {
+                detail(Modifier.fillMaxSize()); RoundButton("back","Zurück zu den Einstellungen",null,head) { setPage("") }
+            }
+        }
+    }
+}
+@Composable private fun Scrolling(frame: Frame,modifier: Modifier,content: @Composable ColumnScope.()->Unit) {
+    Box(modifier.fillMaxHeight(),contentAlignment=Alignment.TopCenter) {
+        Column(Modifier.fillMaxSize().imePadding().faded(frame.top+58.dp,20.dp).verticalScroll(rememberScrollState()),horizontalAlignment=Alignment.CenterHorizontally) {
+            Column(Modifier.widthIn(max=600.dp).fillMaxWidth().padding(horizontal=frame.margin).padding(top=frame.top+(if(frame.low) 58.dp else 68.dp),bottom=frame.bottom+36.dp),content=content)
+        }
+    }
+}
+@Composable private fun Section(text: String,modifier: Modifier=Modifier) = Text(text,modifier.padding(top=30.dp,bottom=4.dp).semantics { heading() },color=Muted,style=Type.note(620))
+@Composable private fun Intro(title: String,text: String) { Title(title,Modifier.padding(top=8.dp,bottom=10.dp)); Body(text,Modifier.padding(bottom=16.dp)) }
+
+// ---- Deine Fragen --------------------------------------------------------------------------
+
+@Composable private fun Questions(vm: JournalModel) {
+    val p=vm.personal
+    val sheets=LocalSheets.current
+    fun ask(old: String?) {
+        val text=mutableStateOf(old.orEmpty())
+        sheets.show(if(old==null) "Eigene Frage" else "Frage ändern",dirty={ text.value.trim()!=old.orEmpty() && text.value.isNotBlank() }) { close ->
+            Field(text.value,{ text.value=it.take(160) },"Deine Frage",help="So, wie du sie dir selbst stellen würdest",single=false,keyboard=KeyboardOptions(capitalization=KeyboardCapitalization.Sentences))
+            Spacer(Modifier.height(12.dp))
+            GlassAction("Frage sichern",Modifier.fillMaxWidth(),"check",tint=.2f,enabled=text.value.isNotBlank()) {
+                val value=text.value.trim()
+                vm.change { it.copy(own=(if(old==null) it.own+value else it.own.map { q -> if(q==old) value else q }).distinct()) }; close()
+            }
+            if(old!=null) TextAction("Frage entfernen",Modifier.align(Alignment.CenterHorizontally).padding(top=6.dp),color=Fault) { vm.change { it.copy(own=it.own-old) }; close() }
+        }
+    }
+    Intro("Deine Fragen","Still fragt nur nach dem, was dich gerade beschäftigt.")
+    themes.keys.forEachIndexed { i,theme ->
+        if(i>0) FineLine()
+        SwitchRow(theme,theme in p.themes) { on -> vm.change { it.copy(themes=if(on) it.themes+theme else it.themes-theme) } }
+    }
+    Section("Eigene Fragen")
+    p.own.forEachIndexed { i,q -> key(q) { RowLink(q,line=i>0) { ask(q) } } }
+    GlassAction("Frage schreiben",Modifier.fillMaxWidth().padding(top=14.dp),"plus",tint=.2f,height=60.dp) { ask(null) }
+    Section("Fragen von Still")
+    Body("Schalte ab, was du nicht gefragt werden möchtest.",Modifier.padding(bottom=6.dp))
+    val all=questions+themes.filterKeys { it in p.themes }.values.flatten()
+    all.forEachIndexed { i,q -> key(q) {
+        if(i>0) FineLine()
+        SwitchRow(q,q !in p.hidden) { on -> vm.change { it.copy(hidden=if(on) it.hidden-q else it.hidden+q) } }
+    } }
+}
+
+// ---- Deine Stimmungen ----------------------------------------------------------------------
+
+@Composable private fun Moods(vm: JournalModel) {
+    val p=vm.personal
+    val sheets=LocalSheets.current
+    Intro("Deine Stimmungen","Sie färben dein Licht und deinen Kalender. Du kannst Namen und Farbe ändern.")
+    moods.forEachIndexed { i,mood ->
+        val palette=p.colorOf(mood) ?: 6
+        RowLink(p.nameOf(mood),palettes[palette].name,line=i>0,leading={ MoodDot(palette,.3f+.09f*i,42.dp) }) {
+            sheets.show(mood) { close ->
+                val now=vm.personal
+                Field(now.names[mood] ?: mood,{ value -> vm.change { it.copy(names=if(value==mood) it.names-mood else it.names+(mood to value.take(24))) } },"Name",help="Still nennt diese Stimmung überall so")
+                val chosen=now.colorOf(mood) ?: 6
+                Text("Farbe",Modifier.padding(top=12.dp),color=Muted,style=Type.note(550))
+                PaletteChoice(chosen,Modifier.padding(top=4.dp)) { c -> vm.change { it.copy(colors=if(c==moodPalettes[mood]) it.colors-mood else it.colors+(mood to c)) } }
+                Body(palettes[chosen].name,Modifier.padding(top=6.dp),color=Ink)
+                GlassAction("Fertig",Modifier.fillMaxWidth().padding(top=18.dp),tint=.2f,height=56.dp,onClick=close)
+            }
+        }
+    }
+    Spacer(Modifier.height(10.dp)); FineLine()
+    SwitchRow("Aus dem Text erkennen",p.recognise,sub="Nur auf diesem Gerät. Deine Wahl gilt immer.") { on -> vm.change { it.copy(recognise=on) } }
+}
+
+// ---- Dein Moment ---------------------------------------------------------------------------
+
+@Composable private fun Moment(vm: JournalModel,plan: ReminderPlan) {
+    val context=LocalContext.current
+    val sheets=LocalSheets.current
+    var tick by remember { mutableIntStateOf(0) }
+    val allowed=remember(tick) { Build.VERSION.SDK_INT<33 || ContextCompat.checkSelfPermission(context,Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED }
+    val ask=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> tick++
+        if(granted) scheduleReminders(context,plan) else vm.message="Benachrichtigungen sind für Still deaktiviert." }
+    fun apply(next: ReminderPlan) { vm.option(Preference.reminders,next.encode()); scheduleReminders(context,next) }
+    Intro("Dein Moment","Still erinnert dich leise und nur, wenn du das möchtest.")
+    if(!allowed && Build.VERSION.SDK_INT>=33 && plan.slots.any { it.enabled }) {
+        Body("Benachrichtigungen sind für Still noch nicht erlaubt.",color=Ink)
+        TextAction("Benachrichtigungen erlauben",color=Accent) { ask.launch(Manifest.permission.POST_NOTIFICATIONS) }
+    }
+    plan.slots.forEachIndexed { i,slot ->
+        if(i>0) FineLine()
+        fun change(next: Reminder) = apply(plan.copy(slots=plan.slots.toMutableList().also { it[i]=next }))
+        Row(verticalAlignment=Alignment.CenterVertically) {
+            TextAction(slot.time,Modifier.widthIn(min=76.dp).semantics { contentDescription="${slot.name}, Uhrzeit ${slot.time} ändern" },color=if(slot.enabled) Accent else Muted) {
+                val time=mutableStateOf(LocalTime.parse(slot.time))
+                sheets.show(slot.name) { close -> TimeChoice(time); GlassAction("Uhrzeit übernehmen",Modifier.fillMaxWidth().padding(top=18.dp),"check",tint=.2f) {
+                    change(slot.copy(time="%02d:%02d".format(java.util.Locale.ROOT,time.value.hour,time.value.minute),enabled=true)); close()
+                    if(!allowed && Build.VERSION.SDK_INT>=33) ask.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } }
+            }
+            SwitchRow(slot.name,slot.enabled,Modifier.weight(1f)) { on -> change(slot.copy(enabled=on)); if(on && !allowed && Build.VERSION.SDK_INT>=33) ask.launch(Manifest.permission.POST_NOTIFICATIONS) }
+        }
+    }
+    Section("An diesen Tagen",Modifier.padding(bottom=6.dp))
+    Weekdays(plan.days) { apply(plan.copy(days=it)) }
+    Spacer(Modifier.height(18.dp)); FineLine()
+    SwitchRow("Fertige Tage auslassen",plan.skip,sub="Keine Erinnerung, wenn du schon geschrieben hast") { apply(plan.copy(skip=it)) }
+    Body("Android kann Erinnerungen verzögern. Nach mehr als zwei Stunden entfällt die Erinnerung.",Modifier.padding(top=14.dp))
+}
+@Composable private fun TimeChoice(time: MutableState<LocalTime>) {
+    val now=time.value
+    Text("%02d:%02d".format(java.util.Locale.ROOT,now.hour,now.minute),Modifier.fillMaxWidth().padding(top=4.dp,bottom=12.dp).semantics { liveRegion=LiveRegionMode.Polite },color=Ink,style=textStyle(52,60,550).copy(fontFeatureSettings="tnum"),textAlign=TextAlign.Center)
+    val light=labsOf(lightAt(now.hour*60+now.minute).let { if(it.mix>.5f) it.to else it.from })
+    StillSlider("Stunde",now.hour/23f,23,"${now.hour} Uhr",.375f,light) { time.value=time.value.withHour((it*23).roundToInt()) }
+    Spacer(Modifier.height(10.dp))
+    StillSlider("Minute",now.minute/59f,59,"${now.minute}",.72f,light) { time.value=time.value.withMinute((it*59).roundToInt()) }
+}
+@Composable private fun Weekdays(mask: Int,change: (Int)->Unit) {
+    val feel=LocalHapticFeedback.current
+    val names=listOf("Montag","Dienstag","Mittwoch","Donnerstag","Freitag","Samstag","Sonntag")
+    Row(Modifier.widthIn(max=430.dp).fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) { names.forEachIndexed { i,name ->
+        val on=mask and (1 shl i)!=0
+        val touch=remember { MutableInteractionSource() }
+        Box(Modifier.size(44.dp,54.dp).pressable(touch,pressure(touch),14.dp).background(if(on) Chosen else Recess,RoundedCornerShape(14.dp))
+            .toggleable(on,touch,null,role=Role.Checkbox) { feel.performHapticFeedback(if(it) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff); change(mask xor (1 shl i)) }.semantics { contentDescription=name },contentAlignment=Alignment.Center) {
+            Capped(1.3f) { Text(name.take(2),Modifier.clearAndSetSemantics {},color=if(on) Ink else Dimmed,style=Type.note(if(on) 620 else 550)) }
+        }
+    } }
+}
+
+// ---- Früher an diesem Tag --------------------------------------------------------------------
+
+@Composable private fun Earlier(vm: JournalModel) {
+    val p=vm.personal
+    Intro("Früher an diesem Tag","Auf Heute und im Rückblick zeigt Still, was du vor einem Jahr geschrieben hast.")
+    SwitchRow("Alte Einträge zeigen",p.earlier) { on -> vm.change { it.copy(earlier=on) } }
+    if(p.earlier) {
+        Section("Nicht daran erinnern, wenn es damals so war",Modifier.padding(bottom=2.dp))
+        moods.forEachIndexed { i,mood ->
+            if(i>0) FineLine()
+            SwitchRow(p.nameOf(mood),mood in p.spared) { on -> vm.change { it.copy(spared=if(on) it.spared+mood else it.spared-mood) } }
+        }
+    }
+}
+
+// ---- Darstellung -----------------------------------------------------------------------------
+
+@Composable private fun Appearance(vm: JournalModel,options: Options,ambient: Labs,frame: Frame) {
+    val back=rememberBackdrop()
+    val look=LocalLook.current
+    val feel=LocalHapticFeedback.current
+    Title("Darstellung",Modifier.padding(top=8.dp,bottom=16.dp))
+    Box(Modifier.fillMaxWidth().heightIn(min=166.dp)) {
+        LightPatch(ambient,.81f,Modifier.matchParentSize(),32.dp,crop=false,center=false,quiet=.55f,into=back)
+        Column(Modifier.padding(20.dp)) {
+            val part=remember { val h=Clock.now().hour; if(h in 5..9) "heute Morgen" else if(h in 10..16) "gerade" else if(h in 17..20) "heute Abend" else "heute Nacht" }
+            Text("So sieht Still $part aus.",Modifier.padding(bottom=28.dp),color=Ink,style=textStyle(look.body,(look.body*1.5f).roundToInt(),550))
+            Row(Modifier.heightIn(min=46.dp).glass(back,23.dp,.45f).padding(horizontal=20.dp,vertical=10.dp).clearAndSetSemantics {},verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)) { Glyph("pen",size=18.dp); Text("Schreiben",color=Ink,style=Type.note(620)) }
+        }
+    }
+    PaletteChoice(if(options.automatic) null else options.palette,Modifier.padding(top=14.dp),first={
+        Box(Modifier.size(56.dp).clickable(remember { MutableInteractionSource() },null,role=Role.RadioButton) { feel.performHapticFeedback(HapticFeedbackType.SegmentTick); vm.option(Preference.automatic,true) }
+            .semantics { contentDescription="Automatisch"; selected=options.automatic },contentAlignment=Alignment.Center) {
+            if(options.automatic) Canvas(Modifier.size(52.dp)) { drawCircle(Ink,size.minDimension/2-1.dp.toPx(),style=Stroke(1.5.dp.toPx())) }
+            listOf(MORNING,NOON,EVENING,NIGHT).forEachIndexed { i,p -> MoodDot(p,.3f+.1f*i,18.dp,Modifier.offset((if(i%2==0) -10 else 10).dp,(if(i<2) -10 else 10).dp)) }
+        }
+    }) { vm.option(Preference.palette,it); vm.option(Preference.automatic,false) }
+    Text(if(options.automatic) "Automatisch, nach Tageszeit und Stimmung" else "${palettes[options.palette.coerceIn(palettes.indices)].name}, bis ein Eintrag seine Stimmung hat",Modifier.padding(top=8.dp,bottom=22.dp),color=Ink,style=Type.note(550))
+    StillSlider("Textgröße",options.body/5f,5,bodyNames[options.body],.375f,ambient) { vm.option(Preference.body,(it*5).roundToInt()) }
+    Spacer(Modifier.height(8.dp))
+    StillSlider("Korn",options.grain,10,when { options.grain<.05f -> "Aus"; options.grain<.35f -> "Kaum"; options.grain<.75f -> "Fein"; else -> "Deutlich" },.167f,ambient) { vm.option(Preference.grain,it) }
+    Spacer(Modifier.height(8.dp))
+    StillSlider("Glas",options.glass,10,when { options.glass<.15f -> "Dicht"; options.glass<.45f -> "Rauchig"; options.glass<.8f -> "Klar"; else -> "Sehr klar" },.792f,ambient) { vm.option(Preference.glass,it) }
+    Text("Bewegung",Modifier.padding(top=14.dp),color=Ink,style=Type.text(620))
+    Words(listOf("Fließend","Ruhig","Aus"),if(options.reduced) 2 else if(options.still) 1 else 0,"Bewegung") { vm.option(Preference.reduced,it==2); vm.option(Preference.still,it==1) }
+    Body(if(options.reduced) "Nur sanftes Überblenden" else if(options.still) "Das Licht ruht, Übergänge bleiben" else "Das Licht fließt langsam und folgt deiner Stimme",Modifier.padding(bottom=12.dp))
+    FineLine()
+    SwitchRow("Höherer Kontrast",options.contrast,sub="Ruhigeres Licht hinter der Schrift") { vm.option(Preference.contrast,it) }
+}
+
+// ---- Privatsphäre und Sicherung ----------------------------------------------------------------
+
+private class Transfer { var secret=CharArray(0); var working by mutableStateOf(false); fun wipe() { secret.fill('\u0000'); secret=CharArray(0) } }
+@Composable private fun Privacy(vm: JournalModel,options: Options) {
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
-    var expand by rememberSaveable { mutableStateOf("") }
-    val planFlow=remember(context) { context.settingsStore.data.map { ReminderPlan.read(it[Preference.reminders]) } }
-    val plan by planFlow.collectAsState(ReminderPlan())
-    var permissionTick by remember { mutableIntStateOf(0) }
-    val allowed=remember(permissionTick) {
-        Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context,Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED
-    }
-    val notifications=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        permissionTick++
-        if(!granted) vm.message="Benachrichtigungen sind für Still deaktiviert."
-        else scheduleReminders(context,plan)
-    }
-    fun applyPlan(next: ReminderPlan) {
-        vm.option(Preference.reminders,next.encode())
-        scheduleReminders(context,next)
-    }
-
-    var transfer by remember { mutableStateOf("") }
-    var selecting by remember { mutableStateOf(false) }
-    var password by remember { mutableStateOf("") }
-    var confirmation by remember { mutableStateOf("") }
-    var working by remember { mutableStateOf(false) }
+    val sheets=LocalSheets.current
+    val transfer=remember { Transfer() }
     fun export(uri: Uri?,format: String) {
-        selecting=false
-        if(uri==null) { password=""; return }
-        val secret=password.toCharArray()
-        password=""
-        confirmation=""
+        if(uri==null) { transfer.wipe(); return }
         scope.launch {
-            working=true
+            transfer.working=true
             try {
-                val bytes=vm.export(format,secret)
+                val bytes=vm.export(format,transfer.secret)
                 try {
-                    withContext(Dispatchers.IO) {
-                        context.contentResolver.openOutputStream(uri,"wt")?.use { it.write(bytes) }
-                            ?: error("No output")
-                    }
+                    withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(uri,"wt")?.use { it.write(bytes) } ?: error("No output") }
                     vm.message="Datei gespeichert"
                 } finally { bytes.fill(0) }
             } catch(e: CancellationException) { throw e }
-            catch (_: Exception) { vm.message="Die Datei konnte nicht gespeichert werden." }
-            finally { secret.fill('\u0000');working=false }
+            catch(_: Exception) { vm.message="Die Datei konnte nicht gespeichert werden." }
+            finally { transfer.wipe(); transfer.working=false }
         }
     }
     val json=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { export(it,"json") }
     val markdown=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")) { export(it,"markdown") }
     val backup=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { export(it,"backup") }
     val restore=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        selecting=false
-        if(uri==null) { password=""; return@rememberLauncherForActivityResult }
-        val secret=password.toCharArray()
-        password=""
+        if(uri==null) { transfer.wipe(); return@rememberLauncherForActivityResult }
         scope.launch {
-            working=true
+            transfer.working=true
             try {
-                val bytes=withContext(Dispatchers.IO) {
-                    context.contentResolver.openInputStream(uri)?.use { it.readBounded(Backup.maxSize) } ?: error("No input")
-                }
-                val count=vm.restore(bytes,secret)
+                val bytes=withContext(Dispatchers.IO) { context.contentResolver.openInputStream(uri)?.use { it.readBounded(Backup.maxSize) } ?: error("No input") }
+                val count=vm.restore(bytes,transfer.secret)
                 vm.message=if(count==1) "1 Eintrag übernommen" else "$count Einträge übernommen"
             } catch(e: CancellationException) { throw e }
-            catch (_: Exception) { vm.message="Wiederherstellung fehlgeschlagen. Prüfe Datei und Passwort." }
-            finally { secret.fill('\u0000');working=false }
+            catch(_: Exception) { vm.message="Wiederherstellung fehlgeschlagen. Prüfe Datei und Passwort." }
+            finally { transfer.wipe(); transfer.working=false }
         }
     }
-
-    Box(Modifier.fillMaxSize(),contentAlignment=Alignment.TopCenter) {
-        Column(Modifier.widthIn(max=if(tablet) 680.dp else 560.dp).fillMaxWidth().verticalScroll(rememberScrollState())
-            .padding(start=26.dp,end=26.dp,top=16.dp,bottom=28.dp)) {
-            Label("DARSTELLUNG",color=Gold)
-            Spacer(Modifier.height(9.dp))
-            palettes.forEachIndexed { index,p ->
-                Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clip(RoundedCornerShape(10.dp)).clickable(
-                    role=Role.RadioButton,onClick={ vm.option(Preference.palette,index) }
-                ).semantics { selected=options.palette==index }.padding(horizontal=5.dp),
-                    horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically) {
-                    Box(Modifier.size(29.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(p.night),Color(p.water),Color(p.light)))))
-                    Body(p.name,Modifier.weight(1f),color=Ink)
-                    if(options.palette==index) Glyph("check",Modifier.size(17.dp),Gold)
-                }
-            }
-            FineLine(Modifier.padding(top=6.dp,bottom=3.dp))
-            SettingToggle("Bewegung reduzieren",options.reduced) { vm.option(Preference.reduced,it) }
-            SettingToggle("Höherer Kontrast",options.contrast) { vm.option(Preference.contrast,it) }
-            FineLine(Modifier.padding(vertical=8.dp))
-            Label("PRIVATSPHÄRE",color=Gold)
-            SettingToggle("App-Sperre",options.lock) { turnOn ->
-                val allowedAuth=BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL
-                if(!turnOn || BiometricManager.from(context).canAuthenticate(allowedAuth)==BiometricManager.BIOMETRIC_SUCCESS) {
-                    vm.unlocked=true
-                    vm.option(Preference.lock,turnOn)
-                } else vm.message="Richte zuerst eine Geräte-PIN oder Biometrie ein."
-            }
-            Body("Verwendet deine Geräte-PIN oder Biometrie.",size=12)
-            Spacer(Modifier.height(12.dp))
-            FineLine()
-            Section("Erinnerungen",expand=="remind") { expand=if(expand=="remind") "" else "remind" }
-            if(expand=="remind") {
-                if(!allowed && Build.VERSION.SDK_INT>=33) TextAction("Benachrichtigungen erlauben") {
-                    notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-                }
-                plan.slots.forEachIndexed { index,slot ->
-                    Row(verticalAlignment=Alignment.CenterVertically) {
-                        Body(slot.name,Modifier.weight(1f),color=Ink)
-                        TextAction(slot.time) {
-                            val time=LocalTime.parse(slot.time)
-                            TimePickerDialog(context,{ _,hour,minute ->
-                                val next=plan.slots.toMutableList()
-                                next[index]=slot.copy(time=LocalTime.of(hour,minute).format(DateTimeFormatter.ofPattern("HH:mm")))
-                                applyPlan(plan.copy(slots=next))
-                            },time.hour,time.minute,true).show()
-                        }
-                        Switch(slot.enabled,{ enabled ->
-                            val next=plan.slots.toMutableList()
-                            next[index]=slot.copy(enabled=enabled)
-                            applyPlan(plan.copy(slots=next))
-                            if(enabled && !allowed && Build.VERSION.SDK_INT>=33) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        },Modifier.semantics { contentDescription=slot.name })
-                    }
-                }
-                Days(plan.days) { applyPlan(plan.copy(days=it)) }
-                SettingToggle("Bei fertigem Eintrag auslassen",plan.skip) { applyPlan(plan.copy(skip=it)) }
-                Body("Android kann Erinnerungen verzögern. Nach mehr als zwei Stunden entfällt die Erinnerung.",size=12)
-                Spacer(Modifier.height(13.dp))
-                FineLine()
-            }
-            Section("KI-Schreibbegleitung",expand=="provider") { expand=if(expand=="provider") "" else "provider" }
-            if(expand=="provider") {
-                ProviderForm(vm)
-                Spacer(Modifier.height(13.dp))
-                FineLine()
-            }
-            Section("Export & Sicherung",expand=="files") { expand=if(expand=="files") "" else "files" }
-            if(expand=="files") {
-                Body("JSON und Markdown enthalten lesbaren Journaltext. Eine Sicherung schützt ihn mit deinem Passwort.",size=13)
-                val enabled=!working && !selecting
-                TextAction("Als JSON exportieren",enabled=enabled) { transfer="json" }
-                TextAction("Als Markdown exportieren",enabled=enabled) { transfer="markdown" }
-                TextAction("Verschlüsselte Sicherung erstellen",enabled=enabled,icon="lock") { transfer="backup" }
-                TextAction("Sicherung wiederherstellen",enabled=enabled) { transfer="restore" }
-                if(working) Body("Datei wird verarbeitet …",color=Gold)
-                FineLine()
-            }
+    fun begin(kind: String) = sheets.show(when(kind) { "backup" -> "Verschlüsselte Sicherung"; "restore" -> "Sicherung wiederherstellen"; "json" -> "Als JSON exportieren"; else -> "Als Markdown exportieren" }) { close ->
+        TransferSheet(kind) { password ->
+            transfer.wipe(); transfer.secret=password; close()
+            val date=Clock.date()
+            when(kind) { "json" -> json.launch("Still-$date.json"); "markdown" -> markdown.launch("Still-$date.md"); "backup" -> backup.launch("Still-$date.still"); else -> restore.launch(arrayOf("*/*")) }
         }
     }
-    if(transfer.isNotBlank()) {
-        val protected=transfer in listOf("backup","restore")
-        val making=transfer=="backup"
-        fun dismiss() { transfer="";password="";confirmation="" }
-        AlertDialog(onDismissRequest=::dismiss,title={Text(when(transfer) {
-            "backup" -> "Sicherung verschlüsseln"
-            "restore" -> "Sicherung wiederherstellen"
-            else -> "Journaltext exportieren?"
-        })},text={
-            Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
-                Body(when(transfer) {
-                    "restore" -> "Die Sicherung ergänzt dein Journal. Neuere lokale Fassungen bleiben erhalten."
-                    "backup" -> "Wähle ein Passwort mit mindestens acht Zeichen. Zum Wiederherstellen brauchst du es erneut."
-                    else -> "Die Datei enthält lesbaren Journaltext. Wähle einen privaten Speicherort."
-                })
-                if(protected) OutlinedTextField(password,{password=it},label={Text("Passwort")},singleLine=true,
-                    keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),visualTransformation=PasswordVisualTransformation())
-                if(making) OutlinedTextField(confirmation,{confirmation=it},label={Text("Passwort wiederholen")},singleLine=true,
-                    keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),visualTransformation=PasswordVisualTransformation())
-            }
-        },confirmButton={
-            TextButton(enabled=!protected || password.length>=8 && (!making || password==confirmation),onClick={
-                val command=transfer
-                transfer=""
-                selecting=true
-                val date=LocalDate.now()
-                when(command) {
-                    "json" -> json.launch("Still-$date.json")
-                    "markdown" -> markdown.launch("Still-$date.md")
-                    "backup" -> backup.launch("Still-$date.still")
-                    else -> restore.launch(arrayOf("*/*"))
-                }
-            }) { Text("Datei wählen") }
-        },dismissButton={TextButton(onClick=::dismiss) { Text("Abbrechen") }})
+    Intro("Privatsphäre und Sicherung","Dein Journal liegt verschlüsselt auf diesem Gerät. Ohne dein Zutun verlässt es nichts.")
+    SwitchRow("Still sperren",options.lock,sub="Mit der PIN oder Biometrie deines Geräts") { on ->
+        val allowed=BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        if(!on || BiometricManager.from(context).canAuthenticate(allowed)==BiometricManager.BIOMETRIC_SUCCESS) { vm.unlocked=true; vm.option(Preference.lock,on) }
+        else vm.message="Richte zuerst eine Geräte-PIN oder Biometrie ein."
     }
+    if(options.lock) {
+        Body("Sperren, wenn du Still verlässt",Modifier.padding(top=4.dp))
+        Words(listOf("Sofort","1 Minute","5 Minuten"),listOf(0,1,5).indexOf(options.lockAfter).coerceAtLeast(0),"Sperrzeit") { vm.option(Preference.lockAfter,listOf(0,1,5)[it]) }
+    }
+    Section("Mitnehmen")
+    val ready=!transfer.working && vm.storageReady
+    RowLink("Als JSON exportieren","Vollständig und lesbar",enabled=ready) { begin("json") }
+    RowLink("Als Markdown exportieren","Ein Text für jeden Editor",line=true,enabled=ready) { begin("markdown") }
+    Section("Sichern")
+    RowLink("Verschlüsselte Sicherung","Mit deinem Passwort geschützt",enabled=ready) { begin("backup") }
+    RowLink("Sicherung wiederherstellen","Ergänzt dein Journal",line=true,enabled=ready) { begin("restore") }
+    if(transfer.working) Body("Datei wird verarbeitet",Modifier.padding(top=12.dp).semantics { liveRegion=LiveRegionMode.Polite },color=Accent)
+}
+@Composable private fun ColumnScope.TransferSheet(kind: String,go: (CharArray)->Unit) {
+    var password by remember { mutableStateOf("") }
+    var again by remember { mutableStateOf("") }
+    val sealed=kind=="backup" || kind=="restore"; val making=kind=="backup"
+    Body(when(kind) {
+        "restore" -> "Die Sicherung ergänzt dein Journal. Neuere lokale Fassungen bleiben erhalten."
+        "backup" -> "Zum Wiederherstellen brauchst du dieses Passwort erneut. Still kann es nicht zurücksetzen."
+        else -> "Die Datei enthält lesbaren Journaltext. Wähle einen privaten Speicherort."
+    },Modifier.padding(bottom=8.dp))
+    val keys=KeyboardOptions(keyboardType=KeyboardType.Password)
+    if(sealed) Field(password,{ password=it },"Passwort",keyboard=keys,masked=PasswordVisualTransformation(),help=if(making) "Mindestens acht Zeichen" else "")
+    if(making) Field(again,{ again=it },"Passwort wiederholen",keyboard=keys,masked=PasswordVisualTransformation(),fault=if(again.isNotEmpty() && !password.startsWith(again)) "Die Passwörter stimmen nicht überein" else "")
+    GlassAction(if(kind=="restore") "Datei wählen" else "Speicherort wählen",Modifier.fillMaxWidth().padding(top=16.dp),tint=.2f,enabled=!sealed || password.length>=8 && (!making || password==again)) { val out=password.toCharArray(); password=""; again=""; go(out) }
 }
 
-@Composable
-private fun SettingToggle(label: String,checked: Boolean,change: (Boolean)->Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min=51.dp),verticalAlignment=Alignment.CenterVertically) {
-        Body(label,Modifier.weight(1f).padding(end=9.dp),color=Ink)
-        Switch(checked,change,Modifier.semantics { contentDescription=label })
-    }
-}
-@Composable
-private fun Section(label: String,active: Boolean,click: ()->Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min=57.dp).clickable(onClick=click,role=Role.Button),
-        verticalAlignment=Alignment.CenterVertically) {
-        Text(label,Modifier.weight(1f),color=Ink,style=textStyle(16,23,true))
-        Glyph(if(active) "close" else "chevron",Modifier.size(17.dp),Gold)
-    }
-}
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun Days(mask: Int,change: (Int)->Unit) {
-    FlowRow(horizontalArrangement=Arrangement.spacedBy(2.dp)) {
-        listOf("Mo","Di","Mi","Do","Fr","Sa","So").forEachIndexed { index,day ->
-            val bit=1 shl index
-            val chosen=mask and bit!=0
-            Box(Modifier.size(45.dp,48.dp).clip(RoundedCornerShape(12.dp))
-                .background(if(chosen) Gold.copy(alpha=.21f) else Color.Transparent)
-                .clickable(role=Role.Checkbox) { change(mask xor bit) }.semantics { selected=chosen },
-                contentAlignment=Alignment.Center) { Body(day,color=if(chosen) Gold else Ink,size=12) }
+// ---- Schreibbegleitung ---------------------------------------------------------------------------
+
+@Composable private fun Companion(vm: JournalModel) {
+    val saved=vm.ai
+    val sheets=LocalSheets.current
+    var value by remember(saved) { mutableStateOf(saved) }
+    var timeout by remember(saved) { mutableStateOf(saved.timeout.toString()) }
+    var show by remember { mutableStateOf(false) }
+    Intro("Schreibbegleitung","Still stellt seine Fragen selbst, auf diesem Gerät. Eine externe KI fragst du nur einzeln und nach deiner Freigabe.")
+    SwitchRow("Externe KI verwenden",value.enabled) { on -> value=value.copy(enabled=on); if(!on) vm.saveProvider(saved.copy(enabled=false)) }
+    if(!value.enabled) return
+    FineLine()
+    RowLink("Anbieter",value.provider.label) { sheets.show("Anbieter") { close -> Provider.entries.forEachIndexed { i,p ->
+        RowLink(p.label,line=i>0,chosen=p==value.provider) {
+            if(p!=value.provider) { value=ProviderSettings(provider=p,enabled=value.enabled,url=when(p) { Provider.NVIDIA -> "https://integrate.api.nvidia.com/v1"; Provider.GEMINI -> "https://generativelanguage.googleapis.com/v1beta"; else -> "" }) }
+            close()
         }
-    }
+    } } }
+    val host=runCatching { java.net.URI.create(value.url.trim()) }.getOrNull()
+    val address=host?.scheme=="https" && host.host!=null && host.userInfo==null && host.query==null && host.fragment==null
+    val seconds=timeout.toIntOrNull()?.takeIf { it in 5..120 }
+    Field(value.url,{ value=value.copy(url=it,permitted=false) },"HTTPS-Basisadresse",keyboard=KeyboardOptions(keyboardType=KeyboardType.Uri,autoCorrectEnabled=false),
+        fault=if(value.url.length>8 && !address) "Die Adresse muss mit https:// beginnen und darf keine Zugangsdaten enthalten" else "")
+    Field(value.model,{ value=value.copy(model=it) },"Modell",keyboard=KeyboardOptions(autoCorrectEnabled=false))
+    Field(value.key,{ value=value.copy(key=it) },"API-Schlüssel",masked=if(show) VisualTransformation.None else PasswordVisualTransformation(),keyboard=KeyboardOptions(keyboardType=KeyboardType.Password),help="Wird verschlüsselt auf diesem Gerät gespeichert",
+        trailing={ TextAction(if(show) "Verbergen" else "Zeigen",Modifier.padding(horizontal=10.dp),color=Muted) { show=!show } })
+    Field(timeout,{ timeout=it.filter(Char::isDigit).take(3) },"Zeitlimit in Sekunden",keyboard=KeyboardOptions(keyboardType=KeyboardType.Number),help="5 bis 120",fault=if(timeout.isNotEmpty() && seconds==null) "Zwischen 5 und 120 Sekunden" else "")
+    Spacer(Modifier.height(8.dp))
+    SwitchRow("Frühere Einträge einbeziehen",value.history,sub="Bis zu vier, für bessere Rückfragen") { value=value.copy(history=it) }
+    FineLine()
+    SwitchRow("Nutzung dieses Anbieters ist erlaubt",value.permitted) { value=value.copy(permitted=it) }
+    Body("Prüfe Alters-, Regions- und Datenschutzregeln sowie die erlaubte API-Nutzung. Bei Finns Browser-KI muss auch der jeweilige Dienst diesen Zugriff erlauben.")
+    val valid=address && seconds!=null && value.permitted && value.model.isNotBlank()
+    val next=value.copy(timeout=seconds ?: 35,url=value.url.trim(),model=value.model.trim())
+    Row(Modifier.padding(top=16.dp),horizontalArrangement=Arrangement.spacedBy(24.dp)) { TextAction("Verbindung testen",enabled=valid && !vm.waiting,color=Accent) { vm.testProvider(next) } }
+    if(vm.connectionStatus.isNotBlank()) Body(vm.connectionStatus,Modifier.padding(bottom=8.dp).semantics { liveRegion=LiveRegionMode.Polite },color=Ink)
+    GlassAction(if(next==saved) "Gespeichert" else "Einstellungen speichern",Modifier.fillMaxWidth().padding(top=8.dp),"check",tint=.2f,enabled=valid && next!=saved) { vm.saveProvider(next) }
 }
 
-@Composable
-private fun ProviderForm(vm: JournalModel) {
-    val settings=vm.ai
-    var value by remember(settings) { mutableStateOf(settings) }
-    var timeout by remember(settings) { mutableStateOf(settings.timeout.toString()) }
-    var menu by remember { mutableStateOf(false) }
-    var showKey by remember { mutableStateOf(false) }
-    fun update(next: ProviderSettings) { value=next }
-    Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
-        Body("Still bietet lokale Fragen. Externe KI wird für einzelne Aufgaben nach deiner Freigabe angefragt.",size=13)
-        SettingToggle("Externe KI verwenden",value.enabled) { update(value.copy(enabled=it)) }
-        Box {
-            TextAction(value.provider.label,icon="chevron") { menu=true }
-            DropdownMenu(expanded=menu,onDismissRequest={menu=false}) {
-                Provider.entries.forEach { p -> DropdownMenuItem(text={Text(p.label)},onClick={
-                    menu=false
-                    if(p!=value.provider) update(ProviderSettings(provider=p,enabled=value.enabled,url=when(p) {
-                        Provider.NVIDIA -> "https://integrate.api.nvidia.com/v1"
-                        Provider.GEMINI -> "https://generativelanguage.googleapis.com/v1beta"
-                        else -> ""
-                    }))
-                }) }
-            }
-        }
-        OutlinedTextField(value.url,{ update(value.copy(url=it,permitted=false)) },Modifier.fillMaxWidth(),singleLine=true,
-            label={Text("HTTPS-Basisadresse")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Uri))
-        OutlinedTextField(value.model,{ update(value.copy(model=it)) },Modifier.fillMaxWidth(),singleLine=true,label={Text("Modell")})
-        OutlinedTextField(value.key,{ update(value.copy(key=it)) },Modifier.fillMaxWidth(),singleLine=true,label={Text("API-Schlüssel")},
-            visualTransformation=if(showKey) VisualTransformation.None else PasswordVisualTransformation(),
-            keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),
-            trailingIcon={ IconAction("reflections",if(showKey) "Schlüssel verbergen" else "Schlüssel anzeigen") { showKey=!showKey } })
-        OutlinedTextField(timeout,{ timeout=it.filter(Char::isDigit).take(3) },Modifier.fillMaxWidth(),singleLine=true,
-            label={Text("Zeitlimit in Sekunden")},supportingText={Text("5 bis 120 Sekunden")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
-        SettingToggle("Frühere Einträge einbeziehen",value.history) { update(value.copy(history=it)) }
-        SettingToggle("Nutzung dieses Anbieters ist erlaubt",value.permitted) { update(value.copy(permitted=it)) }
-        Body("Prüfe Alters-, Regions- und Datenschutzregeln sowie die erlaubte API-Nutzung. Bei Finns Browser-KI muss auch der jeweilige Dienst diesen Zugriff erlauben.",size=12)
-        val parsed=timeout.toIntOrNull()?.takeIf { it in 5..120 }
-        val host=runCatching { java.net.URI.create(value.url.trim()) }.getOrNull()
-        val valid=parsed!=null && value.permitted && value.model.isNotBlank() && host?.scheme=="https" && host.host!=null &&
-            host.userInfo==null && host.query==null && host.fragment==null
-        TextAction("Verbindung testen",enabled=valid && !vm.waiting) { vm.testProvider(value.copy(timeout=parsed?:35)) }
-        if(vm.connectionStatus.isNotBlank()) Body(vm.connectionStatus,color=Gold)
-        TextAction("KI-Einstellungen speichern",enabled=!value.enabled || valid) {
-            vm.saveProvider(value.copy(timeout=parsed?:35,url=value.url.trim(),model=value.model.trim()))
-        }
-    }
+@Composable private fun Licences() {
+    val context=LocalContext.current
+    val texts by produceState(emptyList<Pair<String,String>>()) { value=withContext(Dispatchers.IO) { context.assets.list("").orEmpty().filter { it.endsWith(".txt") }.map { it.removeSuffix(".txt").replace("-OFL"," (OFL)") to context.assets.open(it).bufferedReader().use { r -> r.readText() } } } }
+    texts.forEach { (name,text) -> Text(name,Modifier.padding(top=14.dp,bottom=6.dp).semantics { heading() },color=Ink,style=Type.text(620)); Body(text.trim(),style=Type.small()) }
 }
 
 internal fun java.io.InputStream.readBounded(limit: Int): ByteArray {

@@ -30,7 +30,6 @@ import javax.crypto.spec.SecretKeySpec
 internal enum class Mode(val label: String) {
     FREE("Freies Schreiben"), GUIDED("Geführter Eintrag"), QUICK("Kurz innehalten")
 }
-internal val moods = listOf("Ruhig","Leicht","Wach","Schwer","Unruhig","Gemischt")
 internal val questions = listOf(
     "Was ist dir heute im Kopf geblieben?",
     "Welchen kleinen Moment möchtest du festhalten?",
@@ -73,9 +72,16 @@ internal fun localFollowUp(body: String, step: Int): String {
     else followUps[Math.floorMod(step-observed.size,followUps.size)]
 }
 
+/** The one clock of the app. Tests hold it still, so that every picture shows the same moment. */
+internal object Clock {
+    var held: java.time.LocalDateTime?=null
+    fun now(): java.time.LocalDateTime=held ?: java.time.LocalDateTime.now()
+    fun date(): LocalDate=now().toLocalDate()
+}
+
 internal data class Note(
     val id: String = UUID.randomUUID().toString(),
-    val day: String = LocalDate.now().toString(),
+    val day: String = Clock.date().toString(),
     val title: String = "",
     val body: String = "",
     val mode: Mode = Mode.FREE,
@@ -87,13 +93,18 @@ internal data class Note(
     val step: Int = 0,
     val reflection: String = "",
     val completed: Boolean = false,
-    val updated: Long = System.currentTimeMillis()
+    val updated: Long = System.currentTimeMillis(),
+    /** The mood was read from the text and may still change with it. */
+    val moodRead: Boolean = false,
+    /** The colour was chosen for this entry alone. */
+    val ownColor: Boolean = false
 ) {
+    val headline get() = title.ifBlank { body.lineSequence().firstOrNull { it.isNotBlank() }?.trim() ?: mood.ifBlank { "Eintrag" } }
     val hasContent get() = body.isNotBlank() || title.isNotBlank() || mood.isNotBlank()
     fun json() = JSONObject().put("id",id).put("day",day).put("title",title).put("body",body)
         .put("mode",mode.name).put("mood",mood).put("tags",tags).put("favorite",favorite)
         .put("palette",palette).put("question",question).put("step",step).put("reflection",reflection)
-        .put("completed",completed).put("updated",updated)
+        .put("completed",completed).put("updated",updated).put("moodRead",moodRead).put("ownColor",ownColor)
     companion object {
         fun read(j: JSONObject): Note {
             val id = UUID.fromString(j.getString("id")).toString()
@@ -102,7 +113,7 @@ internal data class Note(
                 runCatching { Mode.valueOf(j.optString("mode")) }.getOrDefault(Mode.FREE),
                 j.optString("mood"),j.optString("tags"),j.optBoolean("favorite"),j.optInt("palette").coerceIn(palettes.indices),
                 j.optString("question"),j.optInt("step").coerceAtLeast(0),j.optString("reflection"),
-                j.optBoolean("completed"),j.optLong("updated"))
+                j.optBoolean("completed"),j.optLong("updated"),j.optBoolean("moodRead"),j.optBoolean("ownColor"))
         }
     }
 }
@@ -196,10 +207,20 @@ internal object Preference {
     val contrast = booleanPreferencesKey("contrast")
     val lock = booleanPreferencesKey("device_lock")
     val reminders = stringPreferencesKey("reminders")
+    val automatic = booleanPreferencesKey("automatic_light")
+    val still = booleanPreferencesKey("still_light")
+    val body = intPreferencesKey("body_step")
+    val grain = floatPreferencesKey("grain")
+    val glass = floatPreferencesKey("glass")
+    val lockAfter = intPreferencesKey("lock_after")
 }
+internal val bodySizes = listOf(16,17,18,20,23,26)
+internal val bodyNames = listOf("Klein","Eher klein","Mittel","Eher groß","Groß","Sehr groß")
 internal data class Options(
     val palette: Int = DEFAULT_PALETTE, val reduced: Boolean = false, val contrast: Boolean = false,
-    val lock: Boolean = false, val loaded: Boolean = false
+    val lock: Boolean = false, val loaded: Boolean = false,
+    val automatic: Boolean = true, val still: Boolean = false, val body: Int = 2,
+    val grain: Float = .6f, val glass: Float = .3f, val lockAfter: Int = 0
 )
 internal val Context.journal: JournalDatabase get() = DatabaseSingleton.get(this)
 private object DatabaseSingleton {
@@ -240,7 +261,10 @@ internal class JournalModel(private val app: Application) : AndroidViewModel(app
     var unlocked by mutableStateOf(false)
     var storageReady by mutableStateOf(false)
         private set
-    private var editorReturn = "today"
+    var editorReturn by mutableStateOf("today")
+        private set
+    var personal by mutableStateOf(Personal())
+        private set
     private var recovery = false
     private var needsSave = false
     private var aiJob: Job? = null
@@ -254,7 +278,10 @@ internal class JournalModel(private val app: Application) : AndroidViewModel(app
         private set
 
     val options = app.settingsStore.data.map {
-        Options(it[Preference.palette]?:DEFAULT_PALETTE,it[Preference.reduced]?:false,it[Preference.contrast]?:false,it[Preference.lock]?:false,true)
+        Options(it[Preference.palette]?:DEFAULT_PALETTE,it[Preference.reduced]?:false,it[Preference.contrast]?:false,it[Preference.lock]?:false,true,
+            // Whoever picked a palette before 2.0 keeps it until they choose otherwise.
+            it[Preference.automatic]?:(it[Preference.palette]==null),it[Preference.still]?:false,(it[Preference.body]?:2).coerceIn(bodySizes.indices),
+            (it[Preference.grain]?:.6f).coerceIn(0f,1f),(it[Preference.glass]?:.3f).coerceIn(0f,1f),it[Preference.lockAfter]?:0)
     }.stateIn(viewModelScope,SharingStarted.Eagerly,Options())
 
     val entries = dao.observe().map { rows ->
@@ -266,6 +293,7 @@ internal class JournalModel(private val app: Application) : AndroidViewModel(app
     init {
         viewModelScope.launch {
             try {
+                personal = withContext(Dispatchers.IO) { readPersonal() }
                 val restored = withContext(Dispatchers.IO) {
                     readSecret(DRAFT)?.let { Note.read(JSONObject(it)) } to
                         (readSecret("provider")?.let { ProviderSettings.read(JSONObject(it)) } ?: ProviderSettings())
@@ -353,7 +381,7 @@ internal class JournalModel(private val app: Application) : AndroidViewModel(app
                 recovery = false
                 draft=null
                 page=target
-                if (completed) message = "Eintrag gespeichert"
+                if (completed) message = "Für heute festgehalten"
                 busy = false
                 after?.invoke()
             } catch (_: Exception) { message="Speichern fehlgeschlagen. Dein Entwurf bleibt geöffnet." }
@@ -381,6 +409,19 @@ internal class JournalModel(private val app: Application) : AndroidViewModel(app
                 if(draft?.id == note.id) { draft=null; needsSave=false; recovery=false }
                 message = "Eintrag gelöscht"
             } catch (_: Exception) { message="Löschen fehlgeschlagen." }
+            finally { writes.unlock() }
+        }
+    }
+
+    private fun readPersonal() = readSecret("personal")?.let { Personal.read(JSONObject(it)) } ?: Personal()
+    fun change(transform: (Personal)->Personal) {
+        val next = transform(personal)
+        if (next == personal) return
+        personal = next
+        viewModelScope.launch {
+            writes.lock()
+            try { withContext(Dispatchers.IO) { check(setSecret("personal",next.json().toString())) } }
+            catch (_: Exception) { message = "Einstellungen konnten nicht gespeichert werden." }
             finally { writes.unlock() }
         }
     }
@@ -413,7 +454,7 @@ internal class JournalModel(private val app: Application) : AndroidViewModel(app
         if (waiting) return
         val current = draft
         if (action == "next" && current != null) {
-            edit { it.copy(question=if(it.body.isBlank()) questions[Math.floorMod(it.step+1,questions.size)]
+            edit { it.copy(question=if(it.body.isBlank()) personal.questions().let { all -> all[Math.floorMod(all.indexOf(it.question)+1,all.size)] }
                 else localFollowUp(it.body,it.step),step=it.step+1) }
             return
         }
@@ -468,7 +509,7 @@ internal class JournalModel(private val app: Application) : AndroidViewModel(app
         val ordered = rows.sortedWith(compareBy<Note> { it.day }.thenBy { it.updated })
         val history = readRetrospectives()
         val json = JSONObject().put("version",1).put("entries",JSONArray().apply { ordered.forEach { put(it.json()) } })
-            .put("retrospectives",JSONObject(history))
+            .put("retrospectives",JSONObject(history)).put("personal",readPersonal().json())
         when(format) {
             "backup" -> Backup.encrypt(json.toString().toByteArray(),password)
             "markdown" -> ordered.joinToString("\n\n") {
@@ -505,10 +546,13 @@ internal class JournalModel(private val app: Application) : AndroidViewModel(app
                     accepted.size
                 }
                 check(setSecret("retrospectives",JSONObject(history).toString()))
+                // Restored questions and mood names only fill an untouched set, they never replace one.
+                json.optJSONObject("personal")?.let { if(readPersonal()==Personal()) check(setSecret("personal",Personal.read(it).json().toString())) }
                 count to history.toMap()
             } finally { raw.fill(0) }
         }
         retrospectives = restored.second
+        personal = withContext(Dispatchers.IO) { readPersonal() }
         return restored.first
     }
 }

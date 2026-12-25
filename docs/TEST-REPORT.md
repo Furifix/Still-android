@@ -36,3 +36,19 @@ Der Emulator meldete Hänger von Android System UI und Quickstep. Die automatisi
 - Das neue Standardmotiv Nachmittagslicht und das optionale Motiv Pflaumendämmerung beleuchten die gesamte Fläche. Vorhandene Palettenwerte bleiben gültig. Die untere Smartphone-Navigation ist eine durchgehende dunkle Leiste mit drei beschrifteten Zielen. Die Aktion zum Schreiben nutzt Glas.
 - Beide AGSL-Programme wurden als Skia-Runtime-Effekte kompiliert. Über fünf Phasen und zwei Ausschnitte lag der niedrigste errechnete Kontrast der hellen Anzeigeschrift in der Stichprobe bei 4,83:1 beziehungsweise 4,84:1. Die beigefügten Bilder sind Renderstudien mit dem Shader der App und typografisch gesetzten Bedienelementen.
 - Release-Build, fünf JVM-Tests und Android Lint liefen erfolgreich. Die APK behält dieselbe Paket-ID und dasselbe Signaturzertifikat wie 1.0.1. Eine vollständige Geräteprüfung dieses Updates steht aus.
+
+## Update 2.0.0
+
+Die Oberfläche ist neu. Paket-ID, Datenbank, Einstellungen, Schlüsselspeicher und die Nummern der Lichter 0 bis 6 sind unverändert. Geprüft wurde der Debug-Build `shop.realitaetcheck.still.debug` (2.0.0-test, Versionscode 4), mit dem Debug-Schlüssel signiert.
+
+- `assembleDebug`, `testDebugUnitTest` und `lintDebug` liefen erfolgreich. 50 Tests bestanden. Android Lint meldet 0 Fehler und 20 Warnungen, überwiegend Hinweise auf neuere Bibliotheksversionen.
+- 32 der Tests öffnen die echte Compose-Oberfläche unter Robolectric mit nativer Grafik und speichern Bilder: Handy 390 × 844 und 360 × 640, Handy quer, Tablet hoch und quer, Systemschrift 130 und 200 Prozent, leeres Journal, gesperrtes Journal und Android 12 ohne AGSL. Robolectric hat keine Systemleisten. Die App bekommt deren Abstände im Test, Uhr und Gestenleiste sind in den Bildern nachgezeichnet.
+- Die Zurück-Geste wurde über den Back-Dispatcher mit Beginn, Fortschritt, Abbruch und Abschluss ausgelöst: Editor, Diktat, geöffneter Eintrag, Kalender und Einstellungen.
+- Kontrast in allen 13 Lichtern, gemessen in den Bildern an den Rändern der Schrift: Frage auf Heute, Textlinks, Knöpfe und Eintragstitel erreichen mindestens 4,5:1. Der niedrigste Wert ist 4,59:1. Das ist eine Stichprobe und kein vollständiger WCAG-Test.
+- Weitere Tests prüfen Textfluss, Stimmungserkennung, Tageszeit, das Lesen älterer Datensätze und die feste Schriftskala.
+
+Offen, weil hier kein Gerät und kein Emulator verfügbar war: Bildrate und Akku, das Gefühl der Zurück-Geste am Finger, Haptik, echte Spracherkennung, Biometrie, Zustellung von Erinnerungen, Dateiauswahl, TalkBack und das Update über eine installierte 1.1.0 mit echtem Signierschlüssel. Ein Release-Build wurde nicht erstellt.
+
+![Handy](screenshots/handy.webp)
+
+![Tablet](screenshots/tablet.webp)

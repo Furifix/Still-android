@@ -1,0 +1,121 @@
+package shop.realitaetcheck.still
+
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import org.junit.*
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk=[35])
+class TabletShots {
+    @get:Rule val rule=createAndroidComposeRule<ComponentActivity>()
+    @Before fun keys() { MemoryKeys.install(); Sample.plant() }
+    private val s by lazy { Stage(rule) }
+    @Test @Config(qualifiers="w1280dp-h800dp-land-mdpi") fun land() {
+        s.start().shot("tablet-today"); s.tap("Einträge"); s.shot("tablet-journal"); s.tap("Rückblick"); s.shot("tablet-week"); s.tap("Einstellungen",1200); s.shot("tablet-settings")
+    }
+    @Test @Config(qualifiers="w1280dp-h800dp-land-mdpi") fun landWrite() { s.start(); s.microphone(); s.tap("Schreiben",1300); s.write(SONG); s.shot("tablet-write"); s.tap("Diktieren",400); s.hear("Und dann habe ich gemerkt, dass ich das Lied noch kenne",9f); s.run(1300); s.shot("tablet-voice") }
+    @Test @Config(qualifiers="w800dp-h1280dp-port-mdpi") fun port() {
+        s.start().shot("tabletport-today"); s.tap("Einträge"); s.shot("tabletport-journal"); s.tap("Heute"); s.tap("Schreiben",1300); s.write(SONG); s.shot("tabletport-write")
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk=[35])
+class EdgeShots {
+    @get:Rule val rule=createAndroidComposeRule<ComponentActivity>()
+    @Before fun keys() { MemoryKeys.install(); Sample.plant() }
+    private val s by lazy { Stage(rule) }
+    @Test @Config(qualifiers="w390dp-h844dp-xhdpi") fun first() { Sample.plant(entries=emptyList()); s.start().shot("empty-today"); s.tap("Einträge"); s.shot("empty-journal"); s.tap("Rückblick"); s.shot("empty-week") }
+    @Test @Config(qualifiers="w390dp-h844dp-xhdpi") fun big() {
+        s.start(2f).shot("big-today"); s.tap("Einträge"); s.shot("big-journal"); s.tap("Rückblick"); s.shot("big-week"); s.tap("Einstellungen",1200); s.shot("big-settings"); s.tap("Darstellung",1200); s.shot("big-look")
+    }
+    @Test @Config(qualifiers="w390dp-h844dp-xhdpi") fun bigWrite() { s.start(2f); s.microphone(); s.tap("Schreiben",1300); s.write(SONG); s.shot("big-write"); s.tap("Diktieren",400); s.hear("Und dann habe ich gemerkt",9f); s.run(1300); s.shot("big-voice") }
+    @Test @Config(qualifiers="w360dp-h640dp-xhdpi") fun small() { s.start().shot("small-today"); s.tap("Einträge"); s.shot("small-journal"); s.tap("Heute"); s.tap("Kurz"); s.tap("Schreiben",1300); s.shot("small-quick") }
+    @Test @Config(qualifiers="w360dp-h640dp-xhdpi") fun narrow() { s.start(1.3f); s.microphone(); s.tap("Schreiben",1300); s.write(SONG); s.shot("narrow-write"); s.tap("Diktieren",400); s.hear("Und dann",7f); s.run(1300); s.shot("narrow-voice"); s.back(); s.back(); s.shot("narrow-today") }
+    @Test @Config(qualifiers="w844dp-h390dp-land-xhdpi") fun low() { s.start().shot("low-today"); s.tap("Einträge"); s.shot("low-journal"); s.tap("Heute"); s.tap("Schreiben",1300); s.write(SONG); s.shot("low-write") }
+    @Test @Config(qualifiers="w390dp-h844dp-xhdpi",sdk=[31]) fun old() { s.start().shot("old-today"); s.tap("Einträge"); s.shot("old-journal") }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk=[35],qualifiers="w390dp-h844dp-xhdpi")
+class MoreShots {
+    @get:Rule val rule=createAndroidComposeRule<ComponentActivity>()
+    @Before fun keys() { MemoryKeys.install(); Sample.plant() }
+    private val s by lazy { Stage(rule) }
+    @Test fun aLockedJournalShowsNothingOfItself() {
+        s.start { it.option(Preference.lock,true); it.unlocked=false }
+        s.shot("phone-locked")
+        Assert.assertTrue(s.says("Entsperren")); Assert.assertFalse(s.says("Schreiben")); Assert.assertFalse(s.says("24. Dezember, ruhig"))
+        s.vm.unlocked=true; s.run(1200); Assert.assertTrue(s.says("Schreiben"))
+        s.vm.option(Preference.lock,false); s.run(300)
+    }
+    @Test fun licences() { s.start(); s.tap("Einstellungen",1200); s.tap("Still ${BuildConfig.VERSION_NAME}, Lizenzen"); s.shot("phone-licences") }
+    @Test @Config(qualifiers="w1280dp-h800dp-land-mdpi") fun tabletPages() {
+        s.start(); s.tap("Einstellungen",1200); s.tap("Darstellung",900); s.shot("tablet-set-look"); s.tap("Deine Stimmungen",900); s.shot("tablet-set-moods"); s.tap("Leicht"); s.shot("tablet-set-mood")
+    }
+    /** The gesture goes back in small steps, so the pictures show the way and not only its ends. */
+    @Test fun wayBack() {
+        s.start(); s.tap("Schreiben",1300); s.write(SONG)
+        for((i,p) in listOf(.15f,.35f,.6f,.9f).withIndex()) { s.backTo(p); s.shot("move-back-$i"); if(i<3) s.backCancel() }
+        Assert.assertTrue(s.vm.draft!=null)
+    }
+}
+
+/** Every light, with the pixels around each text measured against the colour of the text. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk=[35],qualifiers="w390dp-h844dp-mdpi")
+class LightShots {
+    @get:Rule val rule=createAndroidComposeRule<ComponentActivity>()
+    @Before fun keys() { MemoryKeys.install(); Sample.plant() }
+    private val s by lazy { Stage(rule) }
+    private fun lum(c: Int): Double { fun f(v: Int): Double { val x=v/255.0; return if(x<=.03928) x/12.92 else Math.pow((x+.055)/1.055,2.4) }; return .2126*f(c shr 16 and 255)+.7152*f(c shr 8 and 255)+.0722*f(c and 255) }
+    private fun measure(range: IntRange) {
+        s.start { it.option(Preference.automatic,false) }
+        val ink=lum(0xFFFBF4EE.toInt()); val low=ArrayList<String>()
+        for(p in range) {
+            s.vm.option(Preference.palette,p); s.run(1500); s.shot("light-$p")
+            var image=android.graphics.BitmapFactory.decodeFile("${System.getProperty("still.shots")}/light-$p.png")
+            fun place(label: String)=rule.onAllNodes(hasContentDescription(label,substring=true) or hasText(label,substring=true)).fetchSemanticsNodes().first().boundsInRoot
+            fun judge(name: String,need: Double,found: List<Double>) {
+                val c=(ink+.05)/(found.sorted()[(found.size*.95).toInt()]+.05)
+                println("LIGHT $p $name ${"%.2f".format(java.util.Locale.ROOT,c)}")
+                if(c<need) low+="$p $name ${"%.2f".format(java.util.Locale.ROOT,c)}"
+            }
+            /** The question's node is all the free room. Its two lines stand right below the date, and the light only grows downwards. */
+            fun question(name: String) { val top=place("Freitag, 25. Dezember").bottom.toInt(); judge(name,4.5,(70..73).flatMap { y -> (20 until 340).map { x -> lum(image.getPixel(x,top+y)) } }) }
+            fun check(label: String,need: Double,inside: Boolean) {
+                val r=place(label)
+                val found=ArrayList<Double>()
+                fun row(y: Float) { for(x in r.left.toInt()+(if(inside) 24 else 0) until r.right.toInt()-(if(inside) 24 else 0)) found+=lum(image.getPixel(x.coerceIn(0,image.width-1),y.toInt().coerceIn(0,image.height-1))) }
+                // Beside the letters, never through them: above and below a text, or the free band inside a button.
+                if(inside) { for(k in 0..4) { row(r.top+r.height*.2f+k); row(r.top+r.height*.76f+k) } } else for(k in 0..3) { row(r.top-k); row(r.bottom+k) }
+                judge(label,need,found)
+            }
+            question("Frage"); check("Andere Frage",4.5,false); check("Vor einem Jahr",4.5,false); check("Schreiben",4.5,true); check("Sprechen",4.5,true)
+            s.touch("Freitag, 25. Dezember",1100) { click() }; s.shot("light-$p-month"); image=android.graphics.BitmapFactory.decodeFile("${System.getProperty("still.shots")}/light-$p-month.png")
+            question("Frage unter dem Kalender"); s.back()
+        }
+        Assert.assertTrue("too little contrast: $low",low.isEmpty())
+    }
+    /** The title of an entry stands on its light. The rows right above and below the letters are measured. */
+    @Test fun titles() {
+        s.start(); s.tap("24. Dezember, ruhig",1300)
+        val ink=lum(0xFFFBF4EE.toInt()); val low=ArrayList<String>()
+        for(p in palettes.indices) {
+            s.vm.change { it.copy(colors=mapOf("Ruhig" to p)) }; s.run(1100); s.shot("title-$p",clean=true)
+            val image=android.graphics.BitmapFactory.decodeFile("${System.getProperty("still.shots")}/title-$p.png")
+            val r=rule.onAllNodes(hasText("Das Licht auf der Brücke")).fetchSemanticsNodes().last().boundsInRoot
+            val found=(-3..0).flatMap { k -> (0 until 305).flatMap { x -> listOf(lum(image.getPixel(r.left.toInt()+x,r.top.toInt()+k)),lum(image.getPixel(r.left.toInt()+x,r.bottom.toInt()-k))) } }.sorted()
+            val c=(ink+.05)/(found[(found.size*.95).toInt()]+.05)
+            println("LIGHT $p Titel ${"%.2f".format(java.util.Locale.ROOT,c)}")
+            if(c<4.5) low+="$p ${"%.2f".format(java.util.Locale.ROOT,c)}"
+        }
+        Assert.assertTrue("too little contrast: $low",low.isEmpty())
+    }
+    @Test fun firstLights() = measure(0..6)
+    @Test fun laterLights() = measure(7..12)
+}

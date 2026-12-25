@@ -1,0 +1,536 @@
+package shop.realitaetcheck.still
+
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.text.rememberTextMeasurer
+import android.content.*
+import android.os.PowerManager
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import android.Manifest
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.*
+import androidx.compose.ui.geometry.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.key.*
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.*
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.*
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.LocalTime
+import kotlin.math.*
+
+private data class Destination(val id: String,val label: String)
+private val destinations = listOf(Destination("today","Heute"),Destination("journal","Einträge"),Destination("reflections","Rückblick"))
+
+/** Sizes that every page shares. */
+@Immutable internal data class Frame(val width: Dp,val height: Dp,val top: Dp,val bottom: Dp,val left: Dp,val right: Dp,val wide: Boolean,val large: Boolean,val scale: Float) {
+    val roomy get()=width>=600.dp
+    val low get()=height<480.dp
+    val margin get()=if(roomy) 32.dp else 20.dp
+    val rail get()=if(wide) left+(if(roomy && !low) 118.dp else 92.dp) else 0.dp
+    val bar get()=if(wide) 0.dp else 68.dp+bottom.coerceAtLeast(16.dp)
+    val stack get()=scale>=1.5f && !wide
+    val action get()=if(stack) 72.dp else if(low) 56.dp else 68.dp
+    /** Right edge of the light on Heute, with the last days beside it. */
+    val stageEnd get()=if(wide && large) width-364.dp else width
+    val dockHome get()=(if(stack) action*2+10.dp else action)+24.dp
+    val editorAction get()=if(scale>=1.5f) 88.dp else if(low) 52.dp else 64.dp
+}
+
+/** Ambient flow, only while somebody can see it. */
+@Composable private fun Flowing(scene: Scene,active: Boolean) {
+    val context=LocalContext.current
+    val owner=LocalLifecycleOwner.current
+    var awake by remember { mutableStateOf(false) }
+    DisposableEffect(context,owner) {
+        val power=context.getSystemService(PowerManager::class.java)
+        fun check() { awake=owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && !power.isPowerSaveMode }
+        val observer=LifecycleEventObserver { _,_ -> check() }
+        val receiver=object : BroadcastReceiver() { override fun onReceive(c: Context,i: Intent) = check() }
+        owner.lifecycle.addObserver(observer)
+        context.registerReceiver(receiver,IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED))
+        check()
+        onDispose { owner.lifecycle.removeObserver(observer); context.unregisterReceiver(receiver) }
+    }
+    if(awake && active) LaunchedEffect(Unit) {
+        var last=0L
+        while(true) withInfiniteAnimationFrameNanos { now ->
+            if(last==0L) last=now
+            // Thirty steps a second are plenty for something that takes a minute.
+            if(now-last>=32_000_000L) { scene.time=(scene.time+((now-last)/1e9f).coerceAtMost(.05f))%3600f; last=now }
+        }
+    }
+}
+
+@Composable
+internal fun StillApp(vm: JournalModel,reminder: Int,shortcuts: Shortcuts,unlock: ()->Unit) {
+    val context=LocalContext.current
+    val options by vm.options.collectAsStateWithLifecycle()
+    val notes by vm.entries.collectAsStateWithLifecycle()
+    val clock by produceState(Clock.now()) { while(true) { delay(20_000); value=Clock.now() } }
+    val systemCalm=remember { Settings.Global.getFloat(context.contentResolver,Settings.Global.ANIMATOR_DURATION_SCALE,1f)==0f }
+    val look=Look(options.reduced || systemCalm,!options.still && !options.reduced && !systemCalm,options.contrast,options.grain*.4f,options.glass,bodySizes[options.body])
+    val sheets=remember { Sheets() }
+    CompositionLocalProvider(LocalLook provides look,LocalSheets provides sheets) {
+        Box(Modifier.fillMaxSize().background(Ground)) {
+            if(options.loaded) {
+                if(options.lock && !vm.unlocked) Locked(clock.toLocalTime(),options,unlock)
+                else Unlocked(vm,options,notes,clock.toLocalDate(),clock.toLocalTime(),reminder,shortcuts,sheets)
+            }
+        }
+    }
+}
+
+@Composable private fun Locked(now: LocalTime,options: Options,unlock: ()->Unit) {
+    val back=rememberBackdrop()
+    val light=if(options.automatic) lightAt(now.hour*60+now.minute).labs() else labsOf(options.palette)
+    Box(Modifier.fillMaxSize()) {
+        LightPatch(light,.81f,Modifier.fillMaxSize(),radius=0.dp,crop=false,center=false,quiet=1f,into=back)
+        Column(Modifier.fillMaxSize().safeDrawingPadding().padding(20.dp),verticalArrangement=Arrangement.SpaceBetween) {
+            Title("Dein Journal ist gesperrt.",Modifier.padding(top=64.dp).widthIn(max=420.dp))
+            GlassAction("Entsperren",Modifier.widthIn(max=420.dp).fillMaxWidth(),"lock",back,.5f,onClick=unlock)
+        }
+    }
+}
+
+@Composable
+private fun Unlocked(vm: JournalModel,options: Options,notes: List<Note>,date: LocalDate,now: LocalTime,reminder: Int,shortcuts: Shortcuts,sheets: Sheets) {
+    val context=LocalContext.current
+    val look=LocalLook.current
+    val feel=LocalHapticFeedback.current
+    val keyboard=LocalSoftwareKeyboardController.current
+    val focus=LocalFocusManager.current
+    val density=LocalDensity.current
+    val scope=rememberCoroutineScope()
+    val personal=vm.personal
+    val page=vm.page
+    val writing=page=="write"
+    val scene=remember { Scene().apply { scope.launch {
+        if(writing) open.snapTo(1f)
+        if((if(writing) vm.editorReturn else page)!="today") home.snapTo(0f)
+        if(page=="settings") settings.snapTo(1f)
+    } } }
+    val scribe=remember { Scribe(context,vm) }
+    var settingsBack by rememberSaveable { mutableStateOf("today") }
+    var settingsPage by rememberSaveable { mutableStateOf("") }
+    var readingId by rememberSaveable { mutableStateOf<String?>(null) }
+    var origin by rememberSaveable { mutableStateOf("") }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var dayFilter by rememberSaveable { mutableStateOf<String?>(null) }
+    var monthOpen by rememberSaveable { mutableStateOf(false) }
+    var mode by rememberSaveable { mutableStateOf(Mode.GUIDED) }
+    var turned by rememberSaveable { mutableIntStateOf(0) }
+    var focusMode by rememberSaveable { mutableStateOf(false) }
+
+    // The page below the editor or the settings, and the last one that was not Heute.
+    val base=when(page) { "write" -> vm.editorReturn; "settings" -> settingsBack; else -> page }
+    var other by rememberSaveable { mutableStateOf(if(base=="today") "journal" else base) }
+    if(base!="today" && other!=base) other=base
+
+    val reading=notes.firstOrNull { it.id==readingId }
+    var lastRead by remember { mutableStateOf<Note?>(null) }
+    if(reading!=null) lastRead=reading
+    var lastDraft by remember { mutableStateOf<Note?>(null) }
+    vm.draft?.takeIf { writing }?.let { lastDraft=it }
+
+    val daylight=lightAt(now.hour*60+now.minute)
+    val ambient=if(options.automatic) daylight.labs() else labsOf(options.palette)
+    val ambientPalette=if(options.automatic) (if(daylight.mix>.5f) daylight.to else daylight.from) else options.palette
+    val today=notes.filter { it.day==date.toString() }
+    val pool=personal.questions()
+    val daily=pool[Math.floorMod(date.toEpochDay().toInt()-20811+turned,pool.size)]
+    val question=when(mode) { Mode.FREE -> "Schreib, was da ist."; Mode.QUICK -> "Wie geht es dir gerade?"; else -> daily }
+
+    // Motion follows the page, never the other way round.
+    LaunchedEffect(writing) { scene.open.animateTo(if(writing) 1f else 0f,look.of(if(writing) Springs.action else Springs.action)) }
+    LaunchedEffect(base) { scene.home.animateTo(if(base=="today") 1f else 0f,tween(if(look.calm) 120 else 220)) }
+    LaunchedEffect(scribe.recording) { scene.record.animateTo(if(scribe.recording) 1f else 0f,look.of(Springs.record)) }
+    LaunchedEffect(monthOpen) { scene.month.animateTo(if(monthOpen) 1f else 0f,look.of(Springs.day)) }
+    LaunchedEffect(page=="settings") { scene.settings.animateTo(if(page=="settings") 1f else 0f,look.of(Springs.day)) }
+    LaunchedEffect(settingsPage.isNotEmpty()) { scene.sub.animateTo(if(settingsPage.isNotEmpty()) 1f else 0f,look.of(Springs.day)) }
+    LaunchedEffect(readingId!=null) { scene.day.animateTo(if(readingId!=null) 1f else 0f,look.of(Springs.day)) }
+
+    val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        vm.message=if(granted) "Mikrofon ist bereit. Tippe oder halte Sprechen." else "Mikrofonzugriff wurde verweigert. Du kannst weiterschreiben."
+    }
+    SideEffect {
+        scribe.requestPermission={ permission.launch(Manifest.permission.RECORD_AUDIO) }
+        scribe.hush={ keyboard?.hide() }
+        scribe.disclose={ sheets.show("Diktat über deinen Sprachdienst") { close ->
+            Body("Für Deutsch steht hier kein lokaler Sprachdienst bereit. Der Android-Sprachdienst kann deine Stimme zur Erkennung an seinen Anbieter übertragen. Still legt keine Audiodatei an.",style=Type.text())
+            Spacer(Modifier.height(20.dp))
+            GlassAction("Diktat starten",Modifier.fillMaxWidth(),"mic") { close(); scribe.agree() }
+        } }
+    }
+    val owner=LocalLifecycleOwner.current
+    DisposableEffect(owner,scribe) {
+        val observer=LifecycleEventObserver { _,event -> if(event==Lifecycle.Event.ON_STOP) scribe.keep() }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer); scribe.keep() }
+    }
+    vm.draft?.let { draft -> LaunchedEffect(draft.id,draft.body) { scribe.sync(draft) } }
+    LaunchedEffect(writing,scribe.speakSoon,vm.draft?.id) {
+        val draft=vm.draft
+        if(writing && scribe.speakSoon && draft!=null) { scribe.speakSoon=false; scribe.sync(draft); scribe.voice() }
+    }
+    // The mood waits until the hand rests, so the light never flickers with every word.
+    LaunchedEffect(vm.draft?.body,vm.draft?.mood,personal.recognise,writing) {
+        val draft=vm.draft
+        if(writing && draft!=null && personal.recognise && (draft.mood.isBlank() || draft.moodRead)) {
+            delay(600)
+            val found=readMood(draft.body).orEmpty()
+            if(found!=draft.mood) vm.edit { it.copy(mood=found,moodRead=found.isNotEmpty()) }
+        }
+    }
+
+    var focusSoon by remember { mutableStateOf(false) }
+    fun begin(kind: Mode,voice: Boolean=false,soon: Boolean=false) {
+        if(!vm.storageReady || vm.busy) return
+        focusSoon=soon && !voice && kind!=Mode.QUICK
+        scribe.speakSoon=voice
+        focusMode=false
+        val open=if(kind==Mode.GUIDED) today.firstOrNull { !it.completed } else null
+        vm.start(open?.mode ?: kind,ambientPalette,if(kind==Mode.QUICK) "" else question,open)
+    }
+    fun leave() {
+        if(scribe.recording) scribe.keep()
+        scribe.speakSoon=false
+        keyboard?.hide(); focus.clearFocus()
+        vm.save(false)
+    }
+    fun finish() {
+        val note=vm.draft ?: return
+        if(vm.busy || !writing) return
+        if(scribe.recording) scribe.keep()
+        if(vm.draft?.hasContent!=true) return
+        val read=vm.draft!!.let { d -> if(personal.recognise && (d.mood.isBlank() || d.moodRead)) readMood(d.body).orEmpty() else d.mood }
+        val automatic=note.mood.isBlank() || note.moodRead
+        vm.edit { d -> d.copy(mood=read,moodRead=automatic && read.isNotEmpty(),palette=if(d.ownColor) d.palette else personal.colorOf(read) ?: d.palette) }
+        focus.clearFocus(); keyboard?.hide()
+        feel.performHapticFeedback(HapticFeedbackType.Confirm)
+        vm.save(true)
+    }
+    fun open(note: Note,from: String) { origin=from; readingId=note.id; if(from=="") scene.windows.remove("/${note.day}") }
+    fun edit(note: Note) { focusSoon=false; scribe.speakSoon=false; focusMode=false; vm.start(note.mode,note.palette,note.question,note) }
+    fun tab(target: String) {
+        if(target!="journal") { readingId=null; dayFilter=null; searching=false; query="" }
+        if(target!=page) vm.navigate(target)
+    }
+    fun openDay(day: String,from: String) {
+        val found=notes.filter { it.day==day }
+        when {
+            found.size==1 -> open(found.first(),from)
+            found.size>1 -> { dayFilter=day; tab("journal") }
+            day==date.toString() -> begin(Mode.GUIDED,soon=true)
+        }
+    }
+
+    var handledReminder by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(reminder,vm.storageReady) {
+        if(reminder!=handledReminder && vm.storageReady) { handledReminder=reminder; if(vm.page!="write") begin(Mode.GUIDED) }
+    }
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val bars=WindowInsets.safeDrawing.exclude(WindowInsets.ime).asPaddingValues()
+        val wide=maxWidth>=640.dp && maxWidth>maxHeight
+        val frame=Frame(maxWidth,maxHeight,bars.calculateTopPadding(),bars.calculateBottomPadding(),bars.calculateLeftPadding(LayoutDirection.Ltr),
+            bars.calculateRightPadding(LayoutDirection.Ltr),wide,maxWidth>=1000.dp && maxHeight>=560.dp,density.fontScale)
+        val pane=frame.wide && frame.width>=840.dp
+        val ime=WindowInsets.ime
+        val stage=rememberBackdrop()
+        val light=rememberLight()
+        val draft=if(writing) vm.draft else lastDraft
+        val moodPalette=draft?.let { if(it.ownColor) it.palette else personal.colorOf(it.mood) }
+        val labs=animateLabs(if(writing && moodPalette!=null) labsOf(moodPalette) else ambient,look.calm)
+        val level=scribe.speech.levels.lastOrNull() ?: 0f
+        val voice=animateFloatAsState(if(!scribe.speech.active) 0f else if(look.calm) .35f else .30f+level*.70f,Springs.voice,label="voice")
+        val seed by animateFloatAsState(if(draft?.mode==Mode.QUICK && writing) .47f else .81f,snap(),label="seed")
+        val lit by remember { derivedStateOf { scene.settings.value<.99f && (scene.home.value>.01f || scene.open.value>.01f) && (scene.day.value<.99f || scene.open.value>.01f) } }
+        Flowing(scene,lit && look.flow)
+
+        val under=Modifier.graphicsLayer {
+            val s=scene.settings.value
+            alpha=if(s>=.999f) 0f else 1f-.5f*s.coerceIn(0f,1f)
+        }.then(if(page=="settings" || sheets.current!=null) Modifier.clearAndSetSemantics {} else Modifier)
+        Box(under.fillMaxSize()) {
+            Spacer(Modifier.fillMaxSize().backdrop(stage) {
+                if(scene.settings.value>=.999f) return@backdrop
+                val c=scene.open.value; val cc=c.coerceIn(0f,1f); val h=scene.home.value; val r=scene.record.value.coerceIn(0f,1f); val m=scene.month.value.coerceIn(0f,1f)
+                val floor=size.height-ime.getBottom(this)
+                val bottom=mix(size.height-frame.bar.toPx(),floor,cc)
+                val right=mix(frame.stageEnd.toPx(),size.width,cc)
+                val radius=if(frame.wide && frame.stageEnd==frame.width) 0f else 40.dp.toPx()*(1f-cc)
+                val target=mix(.42f,.34f,r)
+                val strength=mix(h*(1f-.1f*m)*(beneath(scene.day.value)),.95f,cc)
+                // The opened calendar pushes the light down, so the question below it keeps a dark ground.
+                val sink=if(h>.5f) mix(.3f*m,target,cc) else mix(.92f,target,cc)
+                val left=if(frame.wide && radius>0f) -40.dp.toPx() else 0f
+                val chip=if(cc>.9f && r<.1f) scene.chip else Rect.Zero
+                light(Rect(left,-44.dp.toPx(),right,bottom),Beam(labs.value,seed,strength,sink,voice=voice.value*r,time=scene.time,grain=look.grain,top=0f,bottom=radius,bed=chip,contrast=look.contrast))
+            })
+
+            // Pages below the editor
+            val covered: ()->Float={ leaving(scene.open.value)*(if(pane) 1f else beneath(scene.day.value)) }
+            if(whileVisible(covered)) Box(Modifier.fillMaxSize().seen(covered).then(if(writing || reading!=null && !pane) Modifier.clearAndSetSemantics {} else Modifier)) {
+                if(whileVisible { scene.home.value }) Box(Modifier.fillMaxSize().graphicsLayer { alpha=scene.home.value; if(!look.calm) translationY=-18.dp.toPx()*scene.open.value }) {
+                    Today(scene,frame,stage,date,question,mode,{ mode=it },notes,personal,active=base=="today" && !writing,monthOpen,{ monthOpen=it },
+                        turn={ turned+=it; mode=Mode.GUIDED },write={ begin(mode,soon=true) },openDay={ openDay(it,"today") },open={ open(it,""); if(pane) tab("journal") },
+                        settings={ settingsBack="today"; vm.navigate("settings") })
+                }
+                if(whileVisible { 1f-scene.home.value }) Box(Modifier.fillMaxSize().seen { 1f-scene.home.value }) {
+                    Crossfade(other,animationSpec=tween(if(look.calm) 120 else 220),label="tab") { tab ->
+                        if(tab=="journal") Archive(scene,frame,stage,notes,personal,date,searching,{ searching=it; if(!it) query="" },query,{ query=it },dayFilter,{ dayFilter=it },
+                            if(pane) reading else null,pane,openDay={ day -> openDay(day,"journal") },open={ open(it,if(searching) "" else "journal") },edit=::edit,
+                            favorite={ vm.updateEntry(it.copy(favorite=!it.favorite,updated=System.currentTimeMillis())) },
+                            delete={ readingId=null; vm.delete(it) },write={ begin(Mode.GUIDED,soon=true) })
+                        else Retrospective(scene,frame,stage,notes,vm,date,{ open(it,""); if(pane) tab("journal") },{ tag -> query=tag; searching=true; dayFilter=null; tab("journal") },{ settingsBack="reflections"; vm.navigate("settings") })
+                    }
+                }
+                Navigation(frame,stage,base,Modifier.graphicsLayer { if(!look.calm) translationY=20.dp.toPx()*scene.open.value },::tab)
+            }
+
+            // One entry, grown out of its day
+            val shown=reading ?: lastRead
+            if(shown!=null && !pane && whileVisible { scene.day.value }) Reader(scene,frame,shown,personal,notes,origin,Modifier.seen { leaving(scene.open.value) },active=reading!=null && !writing,
+                close={ readingId=null },edit={ edit(shown) },favorite={ vm.updateEntry(shown.copy(favorite=!shown.favorite,updated=System.currentTimeMillis())) },
+                delete={ readingId=null; vm.delete(shown) },turn={ readingId=it.id })
+
+            if(draft!=null && whileVisible { scene.open.value }) Editor(scene,frame,stage,draft,vm,scribe,writing,focusMode,{ focusMode=!focusMode },focusSoon,{ focusSoon=false },::leave)
+            QuestionMorph(scene,frame,base=="today",writing)
+            Dock(scene,frame,stage,base,writing,reading!=null,draft,scribe,vm.storageReady && !vm.busy,vm.draft?.hasContent==true || mode==Mode.GUIDED && today.any { !it.completed },ime,
+                write={ feel.performHapticFeedback(HapticFeedbackType.ContextClick); begin(mode,soon=true) },finish=::finish,speak={ begin(mode,voice=true) })
+        }
+
+        // Settings, their pages, and what each back gesture reveals
+        if(whileVisible { scene.settings.value }) SettingsLayer(scene,frame,vm,options,ambient,settingsPage,{ settingsPage=it },
+            Modifier.then(if(sheets.current!=null) Modifier.clearAndSetSemantics {} else Modifier)) { settingsPage=""; vm.navigate(settingsBack) }
+
+        Notice(vm,frame,writing,base,ime)
+
+        // Back, from the outermost page to the innermost. Exactly one of these is on at a time.
+        val free=sheets.current==null
+        val top=page!="write" && page!="settings" && free
+        val journalBusy=base=="journal" && (searching || dayFilter!=null)
+        val inReader=readingId!=null && !pane
+        BackGesture(top && base!="today" && !inReader && !journalBusy,{ p,_ -> scene.home.snapTo(p*.72f) },{ scene.home.animateTo(0f,tween(180)) }) { tab("today") }
+        BackGesture(top && !inReader && journalBusy,{ _,_ -> },{}) { if(searching) { searching=false; query="" } else dayFilter=null }
+        BackGesture(top && base=="today" && !inReader && monthOpen,{ p,_ -> scene.month.snapTo(1f-.8f*p) },{ scene.month.animateTo(1f,look.of(Springs.day)) }) { monthOpen=false }
+        BackGesture(top && inReader,{ p,_ -> scene.day.snapTo(1f-.72f*p) },{ scene.day.animateTo(1f,look.of(Springs.day)) }) { readingId=null }
+        BackGesture(page=="settings" && free && (settingsPage.isEmpty() || pane),{ p,right -> scene.backFromRight=right; scene.settings.snapTo(1f-.5f*p) },
+            { scene.settings.animateTo(1f,look.of(Springs.day)) }) { settingsPage=""; vm.navigate(settingsBack) }
+        BackGesture(page=="settings" && free && settingsPage.isNotEmpty() && !pane,{ p,right -> scene.backFromRight=right; scene.sub.snapTo(1f-.5f*p) },
+            { scene.sub.animateTo(1f,look.of(Springs.day)) }) { settingsPage="" }
+        BackGesture(writing && free && !scribe.recording,{ p,_ -> keyboard?.hide(); scene.open.snapTo(1f-.78f*p) },{ scene.open.animateTo(1f,look.of(Springs.action)) }) { leave() }
+        BackGesture(writing && free && scribe.recording,{ p,_ -> scene.record.snapTo(1f-.8f*p) },{ scene.record.animateTo(1f,look.of(Springs.record)) }) { scribe.keep() }
+        SheetHost(sheets,frame.wide)
+
+        SideEffect {
+            shortcuts.new={ if(page!="write") begin(Mode.FREE,soon=true) }
+            shortcuts.search={ if(page!="write") { tab("journal"); readingId=null; searching=true } }
+            shortcuts.finish=if(writing) ::finish else null
+            shortcuts.neighbour=if(reading!=null && page!="write" && page!="settings" && !searching) { step -> neighbour(notes,reading,step)?.let { readingId=it.id } } else null
+        }
+    }
+}
+
+/** Earlier entries lie to the left, as in a calendar. */
+internal fun neighbour(notes: List<Note>,note: Note,step: Int): Note? {
+    val index=notes.indexOfFirst { it.id==note.id }
+    return if(index<0) null else notes.getOrNull(index-step)
+}
+
+@Composable private fun Navigation(frame: Frame,stage: Backdrop,page: String,modifier: Modifier,go: (String)->Unit) {
+    val feel=LocalHapticFeedback.current
+    fun choose(id: String) { if(id!=page) feel.performHapticFeedback(HapticFeedbackType.SegmentTick); go(id) }
+    Box(modifier.fillMaxSize()) {
+        if(frame.wide) Column(Modifier.align(Alignment.CenterStart).padding(start=frame.left+(if(frame.low) 8.dp else 28.dp)).selectableGroup(),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+            destinations.forEach { d ->
+                val on=d.id==page
+                val touch=remember { MutableInteractionSource() }
+                val press=pressure(touch)
+                val tint by animateFloatAsState(if(on) .6f else .08f,tween(220),label="rail")
+                Column(Modifier.width(80.dp).heightIn(min=if(frame.low) 64.dp else 80.dp).pressable(touch,press,24.dp).glass(stage,24.dp,tint) { press.value }
+                    .selectable(on,touch,null,role=Role.Tab) { choose(d.id) }.padding(vertical=8.dp),
+                    horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(5.dp,Alignment.CenterVertically)) { Destination(d,on) }
+            }
+        } else Row(Modifier.align(Alignment.BottomCenter).padding(bottom=frame.bottom.coerceAtLeast(16.dp)).widthIn(max=560.dp).fillMaxWidth().padding(horizontal=20.dp).selectableGroup()) {
+            destinations.forEach { d ->
+                val on=d.id==page
+                Column(Modifier.weight(1f).height(68.dp).selectable(on,remember { MutableInteractionSource() },null,role=Role.Tab) { choose(d.id) },
+                    horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(5.dp,Alignment.CenterVertically)) { Destination(d,on) }
+            }
+        }
+    }
+}
+@Composable private fun Destination(d: Destination,on: Boolean) {
+    val shade by animateColorAsState(if(on) Ink else if(LocalLook.current.contrast) Muted else Color(0xFFA39492),tween(200),label="destination")
+    Glyph(d.id,color=shade,size=25.dp)
+    // Navigation labels stop growing at 1.3, the bar keeps its place.
+    val d2=LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(d2.density,min(d2.fontScale,1.3f))) { Text(d.label,color=shade,style=Type.small(if(on) 620 else 550),maxLines=1) }
+}
+
+/** Two glass actions that change their work, never their place in the hand. */
+@Composable private fun Dock(
+    scene: Scene,frame: Frame,stage: Backdrop,base: String,writing: Boolean,reading: Boolean,draft: Note?,scribe: Scribe,ready: Boolean,unfinished: Boolean,ime: WindowInsets,
+    write: ()->Unit,finish: ()->Unit,speak: ()->Unit
+) {
+    val density=LocalDensity.current
+    val height=with(density) { frame.height.toPx() }
+    val homeWidth=with(density) { min(if(frame.wide) (if(frame.large) 424.dp else 380.dp).toPx() else 560.dp.toPx(),
+        (frame.stageEnd-frame.margin-(if(frame.wide) frame.rail+(if(frame.roomy && !frame.low) 26.dp else 12.dp) else frame.margin)).toPx()) }
+    val editorWidth=with(density) { min(frame.width.toPx()-2*frame.margin.toPx(),if(frame.roomy) 576.dp.toPx() else 560.dp.toPx()) }
+    val first=if(unfinished) "Weiterschreiben" else "Schreiben"
+    val homeWords=wordsOf(first,"Sprechen",homeWidth-with(density) { 10.dp.toPx() },frame.stack)
+    val voiceWords=wordsOf("Verwerfen","Stopp",editorWidth-with(density) { 12.dp.toPx() },false)
+    val doneWords=wordsOf("Für heute fertig","",editorWidth-with(density) { 12.dp.toPx()+frame.editorAction.toPx() },true)
+    fun rects(): Pair<Rect,Rect> = with(density) {
+        val c=scene.open.value; val r=scene.record.value
+        val x0=if(frame.wide) (frame.rail+(if(frame.roomy && !frame.low) 26.dp else 12.dp)).toPx() else frame.margin.toPx()
+        val w0=homeWidth
+        val h0=frame.action.toPx(); val gap0=10.dp.toPx()
+        val y0=height-frame.bar.toPx()-(if(frame.wide) max(frame.bottom.value,16f).dp+16.dp else 24.dp).toPx()-h0
+        val a0: Rect; val b0: Rect
+        if(frame.stack) { a0=Rect(Offset(x0,y0-h0-gap0),Size(w0,h0)); b0=Rect(Offset(x0,y0),Size(w0,h0)) }
+        else { val first=homeWords.first; a0=Rect(Offset(x0,y0),Size(first,h0)); b0=Rect(Offset(x0+first+gap0,y0),Size(w0-first-gap0,h0)) }
+        val w1=editorWidth
+        val x1=(frame.width.toPx()-w1)/2; val h1=frame.editorAction.toPx(); val gap1=12.dp.toPx()
+        val lift=ime.getBottom(this)
+        val y1=height-max(lift+16.dp.toPx(),max(frame.bottom.toPx(),12.dp.toPx())+12.dp.toPx())-h1
+        val second=mix(h1,max(w1-gap1-voiceWords.first,voiceWords.last),r)
+        val a1=Rect(Offset(x1,y1),Size(w1-gap1-second,h1)); val b1=Rect(Offset(x1+w1-second,y1),Size(second,h1))
+        fun blend(p: Rect,q: Rect)=Rect(mix(p.left,q.left,c),mix(p.top,q.top,c),mix(p.right,q.right,c),mix(p.bottom,q.bottom,c))
+        blend(a0,a1) to blend(b0,b1)
+    }
+    if(!writing && !whileVisible { max(scene.home.value*(1f-scene.day.value),scene.open.value) }) return
+    val home: ()->Float={ leaving(scene.open.value) }
+    val editor: ()->Float={ arriving(scene.open.value)*(1f-scene.record.value*2.2f) }
+    val record: ()->Float={ arriving(scene.open.value)*(scene.record.value*1.8f-.8f) }
+    val recording=scribe.recording && writing
+    val canWrite=ready && (if(writing) draft?.hasContent==true || recording else !reading)
+    val gone=if(!writing && (base!="today" || reading)) Modifier.clearAndSetSemantics {} else Modifier
+    Box(Modifier.fillMaxSize().seen { max(scene.open.value,scene.home.value*beneath(scene.day.value)) }.then(gone)) {
+        Action({ rects().first },stage,tint={ mix(.5f,mix(.45f,.1f,scene.record.value),scene.open.value) },
+            label=if(recording) "Verwerfen" else if(writing) "Für heute fertig" else if(unfinished) "Weiterschreiben" else "Schreiben",enabled=canWrite,
+            tap={ if(recording) scribe.drop() else if(writing) finish() else write() }) {
+            Face("pen",first,home,homeWords.size,ready)
+            Face(null,"Für heute fertig",editor,doneWords.size,draft?.hasContent==true)
+            Face("close","Verwerfen",record,voiceWords.size,true)
+        }
+        var held by remember { mutableStateOf(false) }
+        Action({ rects().second },stage,tint={ mix(.1f,mix(.1f,.5f,scene.record.value),scene.open.value) },
+            label=if(recording) "Stopp" else if(writing) "Diktieren" else "Sprechen",enabled=ready && (writing || !reading) && !scribe.speech.finishing,
+            tap={ if(writing) scribe.voice() else speak() },
+            hold={ held=true; if(writing) { if(!scribe.recording) scribe.voice() } else speak() },
+            release={ if(held) { held=false; scribe.speakSoon=false; if(scribe.speech.active) scribe.speech.stop() } }) {
+            Face("mic","Sprechen",home,homeWords.size,ready)
+            Face("mic","",editor,17f,true)
+            Face("stop","Stopp",record,voiceWords.size,true)
+        }
+    }
+}
+/** The width of the left button, the most the right one may take for itself, and the one text size that both labels share. */
+internal data class Labels(val first: Float,val last: Float,val size: Float)
+/** Two buttons side by side always speak in the same size. When it gets tight both step down together, the wider word gets the wider button. */
+@Composable private fun wordsOf(a: String,b: String,room: Float,apart: Boolean): Labels {
+    val measure=rememberTextMeasurer(); val density=LocalDensity.current
+    return remember(a,b,room,apart,density) {
+        val around=with(density) { (22+9+2*12).dp.toPx() }
+        fun need(word: String,size: Float)=if(word.isEmpty()) 0f else around+measure.measure(word,Type.text(620).copy(fontSize=size.sp),softWrap=false,maxLines=1).size.width
+        var size=17f
+        while(size>11f && (if(apart) max(need(a,size),need(b,size)) else need(a,size)+need(b,size))>room) size-=.5f
+        val x=need(a,size); Labels(x+max(0f,room-x-need(b,size))/2,min(room*.55f,room-x),size)
+    }
+}
+@Composable private fun Face(icon: String?,label: String,alpha: ()->Float,size: Float,enabled: Boolean) {
+    if(!whileVisible(alpha)) return
+    val shade=if(enabled) Ink else Dimmed
+    // While the button is still growing or shrinking its words scale with it instead of being cut.
+    Row(Modifier.fillMaxSize().seen(alpha).clearAndSetSemantics {}.layout { content,limits ->
+        val words=content.measure(androidx.compose.ui.unit.Constraints(maxHeight=limits.maxHeight))
+        val w=limits.maxWidth; val h=limits.maxHeight
+        val fit=if(label.isEmpty()) 1f else ((w-20.dp.toPx())/words.width.coerceAtLeast(1)).coerceIn(.3f,1f)
+        layout(w,h) { words.placeWithLayer((w-words.width)/2,(h-words.height)/2) { scaleX=fit; scaleY=fit } }
+    },Arrangement.spacedBy(9.dp,Alignment.CenterHorizontally),Alignment.CenterVertically) {
+        if(icon!=null) Glyph(icon,color=shade,size=22.dp)
+        if(label.isNotEmpty()) Text(label,color=shade,style=Type.text(620).copy(fontSize=size.sp),maxLines=1,softWrap=false)
+    }
+}
+@Composable private fun Action(rect: ()->Rect,stage: Backdrop,tint: ()->Float,label: String,enabled: Boolean,tap: ()->Unit,hold: (()->Unit)?=null,release: ()->Unit={},content: @Composable BoxScope.()->Unit) {
+    val touch=remember { MutableInteractionSource() }
+    val press=pressure(touch)
+    val feel=LocalHapticFeedback.current
+    val scope=rememberCoroutineScope()
+    val onTap by rememberUpdatedState(tap); val onHold by rememberUpdatedState(hold); val onRelease by rememberUpdatedState(release); val on by rememberUpdatedState(enabled)
+    // Steps are enough for the tint, the lens is rebuilt when it changes.
+    val shade by remember { derivedStateOf { (tint()*24).roundToInt()/24f } }
+    Box(Modifier.at(rect).pressable(touch,press,34.dp).glass(stage,44.dp,shade) { press.value }
+        .focusable(enabled,touch)
+        .semantics(mergeDescendants=true) {
+            role=Role.Button; contentDescription=label
+            if(enabled) onClick { onTap(); true } else disabled()
+        }
+        .onKeyActivate { if(on) onTap() }
+        .pointerInput(Unit) {
+            awaitEachGesture {
+                val down=awaitFirstDown(); down.consume()
+                if(!on) return@awaitEachGesture
+                val pressed=PressInteraction.Press(down.position)
+                scope.launch { touch.emit(pressed) }
+                var early=false
+                val up=if(onHold==null) waitForUpOrCancellation().also { early=true } else withTimeoutOrNull(350) { waitForUpOrCancellation().also { early=true } }
+                if(up!=null) { up.consume(); onTap() }
+                else if(!early) {
+                    feel.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onHold?.invoke()
+                    while(true) { val e=awaitPointerEvent(); e.changes.forEach { it.consume() }; if(e.changes.none { it.pressed }) break }
+                    onRelease()
+                }
+                scope.launch { touch.emit(PressInteraction.Release(pressed)) }
+            }
+        },content=content)
+}
+private fun Modifier.onKeyActivate(act: ()->Unit)=onKeyEvent {
+    val hit=it.key==Key.Enter || it.key==Key.NumPadEnter || it.key==Key.DirectionCenter || it.key==Key.Spacebar
+    if(hit && it.type==KeyEventType.KeyUp) act()
+    hit
+}
+
+/** Says what happened, close to where it happened, and leaves on its own. */
+@Composable private fun Notice(vm: JournalModel,frame: Frame,writing: Boolean,base: String,ime: WindowInsets) {
+    var text by remember { mutableStateOf("") }
+    LaunchedEffect(vm.message) {
+        val m=vm.message
+        if(m.isNotBlank()) { text=m; delay(if(m.length>60) 6000 else 3600); if(vm.message==m) vm.message="" }
+    }
+    val raise=if(writing) frame.editorAction+36.dp else if(base=="today" && vm.page=="today") frame.bar+frame.dockHome+12.dp else frame.bar+16.dp
+    val calm=LocalLook.current.calm
+    Box(Modifier.fillMaxSize().windowInsetsPadding(ime).padding(bottom=raise+(if(writing || frame.wide) frame.bottom else 0.dp),start=20.dp,end=20.dp),contentAlignment=Alignment.BottomCenter) {
+        AnimatedVisibility(vm.message.isNotBlank(),enter=fadeIn(tween(200))+(if(calm) EnterTransition.None else slideInVertically(tween(260)) { it/3 }),exit=fadeOut(tween(180))) {
+            Text(text,Modifier.widthIn(max=480.dp).background(Passing,RoundedCornerShape(20.dp)).padding(horizontal=20.dp,vertical=13.dp).semantics { liveRegion=LiveRegionMode.Polite },
+                color=Ink,style=Type.note(550))
+        }
+    }
+}
