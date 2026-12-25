@@ -63,10 +63,15 @@ float3 nearest(float2 p,float2 b0,float2 b1,float2 b2) {
     float t = clamp((det2(q,d20)+2.0*det2(d10,q))/(2.0*a+b+d+.0001),0.0,1.0);
     return float3(mix(mix(b0,b1,t),mix(b1,b2,t),t),t);
 }
+// A slow current made of waves. Unlike value noise it has no grid, so nothing in the smoke breaks into pieces. Stays within -.5 to .5.
+float2 current(float2 p,float t) {
+    float2 a = float2(sin(p.y*1.31+p.x*.42+t),sin(p.x*1.17-p.y*.53-t*.83+1.9));
+    float2 b = p+a*.55;
+    return a*.30+float2(sin(b.y*2.07-b.x*.71-t*.61+4.1),sin(b.x*2.23+b.y*.87+t*.47+.7))*.20;
+}
 half4 main(float2 xy) {
     float2 u = xy/density;
-    float2 w = float2(vn(u*.016+float2(T*.05,3.0)),vn(u*.016+float2(7.0,-T*.04)))-.5;
-    w += (float2(vn(u*.045+float2(-T*.06,11.0)),vn(u*.045+float2(19.0,T*.05)))-.5)*.45;
+    float2 w = current(u*.021,T*.07);
     float2 q = xy+w*62.0*density;
     float3 acc = float3(0.0); float sum = 0.0; float strong = 0.0; float near = 0.0;
     float3 body = float3(0.0); float cover = 0.0;
@@ -100,30 +105,29 @@ half4 main(float2 xy) {
     }
     // Smoke runs between the lights, with sand in it that streams from the light to the dream.
     float3 haze = float3(0.0); float thick = 0.0; float sand = 0.0;
-    float2 curl = float2(vn(u*.021+float2(-T*.16,2.0)),vn(u*.021+float2(8.0,T*.14)))-.5;
-    curl += (float2(vn(u*.055+float2(T*.26,31.0)),vn(u*.055+float2(41.0,-T*.22)))-.5)*.28;
+    float2 curl = current(u*.024+9.0,T*.12);
     for (int i = 0; i < 28; i++) {
         float str = end[i].z;
         if (str > .004) {
             float2 lo = min(min(way[i].xy,way[i].zw),end[i].xy); float2 hi = max(max(way[i].xy,way[i].zw),end[i].xy);
             float2 out2 = max(lo-xy,xy-hi);
-            if (max(out2.x,out2.y) < 26.0*density) {
-                float3 k = nearest(xy,way[i].xy,way[i].zw,end[i].xy); float t = k.z;
+            if (max(out2.x,out2.y) < 46.0*density) {
+                float3 k = nearest(xy,way[i].xy,way[i].zw,end[i].xy); float t = k.z; float s0 = length(end[i].xy-way[i].xy)/density;
                 // Loose in the middle, tied at both ends.
                 float free = 4.0*t*(1.0-t);
-                k = nearest(xy+curl*density*(3.0+27.0*free),way[i].xy,way[i].zw,end[i].xy); t = k.z;
+                k = nearest(xy+curl*density*min(26.0,s0*.20)*free,way[i].xy,way[i].zw,end[i].xy); t = k.z;
                 float2 dir = normalize(mix(way[i].zw-way[i].xy,end[i].xy-way[i].zw,t)+.0001);
                 float side = (k.x*dir.y-k.y*dir.x)/density; float off = length(k.xy)/density;
-                float s = t*length(end[i].xy-way[i].xy)/density;
+                float s = t*s0;
                 float lane = float(i)*13.7;
-                float wide = mix(4.2,7.6,free)*(.70+.62*vn(float2(s*.040-T*.42+lane,lane)));
+                float wide = mix(4.2,7.6,free)*(1.0+.20*sin(s*.045-T*.30+lane));
                 float body2 = exp(-off*off/(wide*wide)); float veil2 = exp(-off*off/(wide*wide*6.5));
-                float strand = vn(float2(s*.022-T*.40+lane,side*.34+lane))*.70+vn(float2(s*.045-T*.85+lane,side*.80-lane))*.50;
+                float strand = .5+.27*sin(side*.62+sin(s*.030-T*.34+lane)*1.9+lane)+.23*sin(side*.31-s*.022+T*.26+lane*1.7);
                 float born = 1.0-smoothstep(end[i].w-.12,end[i].w+.02,t);
-                float g = (body2*mix(.42,1.25,smoothstep(.22,.92,strand))+veil2*.30)*str*born*mix(1.0,.55,smoothstep(.72,1.0,t));
-                haze += mix(dyeA[i],dyeB[i],smoothstep(.15,.95,t+(strand-.6)*.3))*g; thick += g;
-                float2 cell = float2(s*1.15-T*11.0+lane*7.0,side*1.15); float2 id = floor(cell); float2 in2 = fract(cell)-.5;
-                float pick2 = h2(id+lane); sand += smoothstep(.84,.97,pick2)*(1.0-smoothstep(.16,.46,length(in2)))*(body2+veil2*.45)*str*born;
+                float g = (body2*mix(.66,1.10,strand)+veil2*.30)*str*born*mix(1.0,.55,smoothstep(.72,1.0,t));
+                haze += mix(dyeA[i],dyeB[i],smoothstep(.15,.95,t+(strand-.5)*.18))*g; thick += g;
+                float2 cell = float2(s*1.15-T*6.5+lane*7.0,side*1.15); float2 id = floor(cell); float2 in2 = fract(cell)-.5;
+                float pick2 = h2(id+lane); sand += .55*smoothstep(.89,.99,pick2)*(1.0-smoothstep(.06,.46,length(in2)))*(body2+veil2*.45)*str*born;
             }
         }
     }
@@ -138,7 +142,7 @@ half4 main(float2 xy) {
     float mist = 0.0; float3 c = float3(0.0);
     if (sum > .004) {
         float3 L = acc/sum;
-        float veil = .55+.9*vn(q/density*.030+float2(T*.03,5.0));
+        float veil = 1.0+.45*current(u*.018+3.0,T*.05).x;
         mist = (1.0-exp(-strong*.95*veil))*fade; float halo = min(near,1.0);
         // Names lie on the mist, so it never grows brighter than they can bear.
         c = day > 0.0 ? toRgb(float3(.86,L.yz*.62)) : toRgb(float3(min(L.x,.50)*(mix(.52,.80,mist)+.34*halo),L.yz*(.92+.25*halo)));
@@ -154,7 +158,7 @@ half4 main(float2 xy) {
     float n = (h2(floor(xy*2.0/density))+h2(floor(xy*2.0/density)+57.0)-1.0)*.60+(vn(xy*2.0/density/2.6+3.0)-.5)*.55;
     float3 o = mix(c*a,body,cover); a = max(a,cover);
     if (day > 0.0) { o = mix(mix(paper,c,mist*.72),body,cover); a = max(smoothstep(0.0,.02,mist),cover); o = o*a; }
-    o += o*n*grain*mix(1.0,.55,day);
+    o += o*n*grain*mix(1.0,.55*max(smoothstep(0.0,.5,max(mist,cover)),0.0),day);
     o += (h1(xy)-.5)/255.0*a;
     return half4(half3(clamp(o,0.0,1.0)),max(a,max(o.r,max(o.g,o.b))));
 }
