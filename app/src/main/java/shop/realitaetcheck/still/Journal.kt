@@ -207,8 +207,12 @@ internal data class Options(
     val welcomed: Boolean = false, val nudge: Boolean = true, val ear: Int = 0, val byHour: Boolean = true
 ) {
     /** Free keeps everything on the device. Pro may also ask a cloud. */
-    val pro get() = !paywall || bought
+    /** Whether Pro has to be bought. While testing a switch decides, in the store [SELLING] does. */
+    val walled get() = if(BuildConfig.TESTER) paywall else SELLING
+    val pro get() = !walled || bought
 }
+/** Exactly what an AI is given to read. The question before it counts the same text. */
+internal fun material(notes: List<Note>) = notes.joinToString("\n\n") { "${it.day}\n${it.own.take(5500)}" }.take(24000)
 internal const val AI_PER_DAY = 20
 internal val MORNING_HOURS = 4..10
 internal val Context.journal: JournalDatabase get() = DatabaseSingleton.get(this)
@@ -259,6 +263,9 @@ internal class JournalModel(private val app: Application) : AndroidViewModel(app
     private var aiJob: Job? = null
     var waiting by mutableStateOf(false)
         private set
+    /** The last thing an AI has said, so it can be reported. It is not kept. */
+    var aiSaid by mutableStateOf("")
+        private set
     var retrospectives by mutableStateOf<Map<String,String>>(emptyMap())
         private set
     /** The journal has been read once. Before that nobody can tell an empty one from a slow one. */
@@ -268,6 +275,8 @@ internal class JournalModel(private val app: Application) : AndroidViewModel(app
     var welcoming by mutableStateOf(false)
     /** Shows how Still is used, after the welcome and from the settings. */
     var touring by mutableStateOf(false)
+    /** Set when the welcome ends with the first sentence. Holds the mood that was chosen there, or nothing. */
+    var firstWords: String?=null
     /** The first page has been chosen. Counts up when somebody comes back after a while. */
     var arrivals by mutableIntStateOf(0)
     private var seen = emptyList<Note>()
@@ -470,7 +479,7 @@ internal class JournalModel(private val app: Application) : AndroidViewModel(app
         val settings = ai
         val source = if (action == "retrospective") notes else listOfNotNull(current)
         val prior = if (settings.history && action != "retrospective") (if(current?.dream==true) dreams else entries).value.filter { it.id != current?.id }.take(4) else emptyList()
-        val material = (source+prior).distinctBy { it.id }.joinToString("\n\n") { "${it.day}\n${it.own.take(5500)}" }.take(24000)
+        val material = material((source+prior).distinctBy { it.id })
         if (material.isBlank()) return
         val task = when(action) {
             "deeper" -> "Stelle genau eine kurze, konkrete Rückfrage zum jüngsten Text. Sprich die Person mit du an."
@@ -483,8 +492,9 @@ internal class JournalModel(private val app: Application) : AndroidViewModel(app
                 waiting = true
                 if (!mayAsk()) { message = tr("Für heute sind deine %s KI-Anfragen aufgebraucht. Morgen geht es weiter.",AI_PER_DAY); return@launch }
                 val response = callProvider(settings,reflectionPrompt(task,material))
+                aiSaid = if(action=="deeper") response.lineSequence().first { it.isNotBlank() }.trim().take(240) else response
                 when(action) {
-                    "deeper" -> ask(response.lineSequence().first { it.isNotBlank() }.trim().take(240))
+                    "deeper" -> ask(aiSaid)
                     "title" -> edit { it.copy(title=response.lineSequence().first().trim('"','„','“').take(100)) }
                     "summary" -> edit { it.copy(reflection=response.take(1500)) }
                     else -> {
@@ -537,12 +547,13 @@ internal class JournalModel(private val app: Application) : AndroidViewModel(app
         if(waiting || !ai.enabled || !options.value.pro) return
         val settings = ai
         val prior = if(settings.history) dreams.value.filter { it.id!=note.id }.take(4) else emptyList()
-        val material = (listOf(note)+prior).joinToString("\n\n") { "${it.day}\n${it.own.take(5500)}" }.take(24000)
+        val material = material(listOf(note)+prior)
         aiJob = viewModelScope.launch {
             try {
                 waiting = true
                 if(!mayAsk()) { message = tr("Für heute sind deine %s KI-Anfragen aufgebraucht. Morgen geht es weiter.",AI_PER_DAY); return@launch }
                 val response = callProvider(settings,reflectionPrompt(DREAM_TASK,material)).take(1500)
+                aiSaid = response
                 updateEntry((dreams.value.firstOrNull { it.id==note.id } ?: return@launch).copy(reflection=response,updated=System.currentTimeMillis()))
             } catch(e: CancellationException) { throw e }
             catch(e: Exception) { message=providerError(e) }
@@ -550,6 +561,9 @@ internal class JournalModel(private val app: Application) : AndroidViewModel(app
         }
     }
 
+    fun forgetRetrospective(key: String) { viewModelScope.launch {
+        retrospectives = withContext(Dispatchers.IO) { val left=readRetrospectives()-key; check(setSecret("retrospectives",JSONObject(left).toString())); left }
+    } }
     fun stopAi() { aiJob?.cancel(); aiJob=null; waiting=false }
     private fun readRetrospectives(): Map<String,String> {
         val history = readSecret("retrospectives")?.let(::JSONObject) ?: return emptyMap()

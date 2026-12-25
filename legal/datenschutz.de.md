@@ -46,7 +46,7 @@ Ohne Sprachpaket nutzt Still die Spracherkennung deines Geräts. Siehe Abschnitt
 
 Ein Sprachpaket ist eine Datei mit einem Spracherkennungsmodell. Still lädt es von Hugging Face (Hugging Face, Inc., USA). Das polnische Paket kommt von GitHub (GitHub, Inc., USA). Dabei sieht der jeweilige Server deine IP Adresse, den Zeitpunkt, die angefragte Datei und technische Angaben zur Verbindung. Deine Einträge werden dabei nicht gesendet.
 
-Das Laden beginnt, wenn du es antippst. Es kann auch von allein beginnen: Wenn du nach der Einrichtung die Spracheingabe von Still nutzen kannst, lädt Still das Paket deiner Sprache in einem Netz ohne Datenlimit. Du kannst das Laden abbrechen und das Paket in den Einstellungen entfernen.
+Das Laden beginnt, wenn du es antippst. Wird es unterbrochen, setzt Still es später in einem Netz ohne Datenlimit fort. Hast du schon ein Paket und stellst die Sprache um, lädt Still das passende Paket nach. Du kannst das Laden abbrechen und das Paket in den Einstellungen entfernen.
 
 Rechtsgrundlage: Art. 6 Abs. 1 lit. b DSGVO.
 
@@ -110,7 +110,7 @@ Empfänger sind nur die oben genannten Stellen, und nur im jeweiligen Fall. Bei 
 
 ## 14. Speicherdauer und Löschen
 
-Daten auf deinem Gerät bleiben, bis du sie löschst. Einzelne Einträge und Träume löschst du in der App. Alles auf einmal löschst du über die Android Einstellungen unter Apps, Still, Speicher, „Daten löschen“, oder durch Deinstallieren. Exportierte Dateien und geteilte Bilder musst du selbst löschen. Daten bei KI Anbietern, Google, Hugging Face oder GitHub löschst du nach deren Regeln.
+Daten auf deinem Gerät bleiben, bis du sie löschst. Einzelne Einträge und Träume löschst du in der App. Alles auf einmal löschst du in den Einstellungen unter Privatsphäre und Daten, „Alles löschen“, oder durch Deinstallieren. Exportierte Dateien und geteilte Bilder musst du selbst löschen. Daten bei KI Anbietern, Google, Hugging Face oder GitHub löschst du nach deren Regeln.
 
 ## 15. Kinder
 
@@ -124,18 +124,6 @@ Du kannst dich bei einer Datenschutzaufsicht beschweren, zum Beispiel an deinem 
 
 Du musst keine Daten angeben. Ohne die freiwilligen Funktionen kannst du Still trotzdem zum Schreiben nutzen.
 
-## 17. Erst gültig, wenn verfügbar: KI im Abo über unseren Server
-
-**Dieser Abschnitt gilt noch nicht.** Er gilt erst, wenn die Funktion in der App angeboten wird. Vorher werden die Platzhalter ausgefüllt.
-
-* Dein Text geht erst nach deiner Zustimmung an unseren Server bei [HOSTER, LAND] und von dort an [KI ANBIETER, LAND].
-* Verarbeitet werden: Text, Datum, Sprache, Nachweis des Kaufs, Zähler der Anfragen, IP Adresse.
-* Zweck: Antwort liefern, Abo prüfen, Missbrauch verhindern.
-* Texte und Antworten werden [nicht gespeichert / FRIST]. Technische Protokolle werden nach [FRIST] gelöscht. Sie enthalten keine Texte.
-* Die Texte werden nicht zum Training genutzt. [Nur behaupten, wenn vertraglich gesichert.]
-* Mit Dienstleistern bestehen Verträge zur Auftragsverarbeitung nach Art. 28 DSGVO.
-* Rechtsgrundlagen: Art. 6 Abs. 1 lit. b, Art. 9 Abs. 2 lit. a, für den Schutz vor Missbrauch Art. 6 Abs. 1 lit. f DSGVO.
-
-## 18. Änderungen
+## 17. Änderungen
 
 Ändert sich die App, passen wir diese Erklärung an. Es gilt die Fassung mit dem neuesten Datum. Vor neuen Übertragungen deiner Daten fragen wir dich in der App.

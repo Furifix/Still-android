@@ -19,7 +19,7 @@ export function himmel(box,shader,{calm,time}){
   const lights=M.map(()=>({lit:1,x:0,y:0,r:0,w:0}));let pick=-1,born=null,slow=0,scale=1,W=0,H=0
   names.forEach((b,i)=>b.addEventListener('click',()=>{pick=pick==i?-1:i;names.forEach((n,k)=>n.setAttribute('aria-pressed',k==pick));say.textContent=pick<0?say.dataset.all:b.dataset.say}))
   const L=M.map(m=>PAL[m[0]].map(lab)),pack=k=>new Float32Array(L.flatMap(l=>l[k]))
-  return (now,dt)=>{
+  const draw=(now,dt)=>{
     const w=box.clientWidth,h=box.clientHeight,tall=h>w*1.05,d=Math.min(devicePixelRatio||1,1.6)*scale
     if(W!=Math.round(w*d)||H!=Math.round(h*d)){W=canvas.width=Math.round(w*d);H=canvas.height=Math.round(h*d);lights.forEach((o,i)=>o.w=names[i].offsetWidth/2)}
     if(born==null)born=now
@@ -39,4 +39,5 @@ export function himmel(box,shader,{calm,time}){
     // a device that cannot keep up gets fewer pixels, not fewer pictures
     if(!calm){slow=dt>.026?slow+1:Math.max(0,slow-.5);if(slow>40&&scale>.5){slow=-120;scale*=.8}}
   }
+  draw.lights=lights;return draw
 }

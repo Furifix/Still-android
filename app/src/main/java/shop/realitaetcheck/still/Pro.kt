@@ -65,6 +65,9 @@ internal fun plansOf(product: ProductDetails?): List<Plan> = product?.subscripti
     }
     fun close() = client.endConnection()
 }
+/** Turn this on once the subscription exists in the Play Console. Until then nothing that works today is locked. */
+internal const val SELLING=false
+
 /** A subscription can end while the app is closed, so whoever has one is looked up once per start. */
 @Composable internal fun StillSubscribed(vm: JournalModel) {
     val context=LocalContext.current
@@ -104,11 +107,14 @@ private tailrec fun Context.activity(): Activity?=when(this) { is Activity -> th
         if(!shop.asking) Body(tr("Bald im Play Store."),Modifier.padding(top=8.dp))
     }
     TextAction(tr("Kauf wiederherstellen"),Modifier.align(Alignment.CenterHorizontally).padding(top=4.dp),color=Muted) { shop.restore() }
+    val sheets=LocalSheets.current
+    TextAction(tr("Datenschutzerklärung"),Modifier.align(Alignment.CenterHorizontally),color=Muted) { sheets.show(tr("Datenschutzerklärung")) { PrivacyPolicy() } }
 }
 @Composable internal fun ColumnScope.ProSheet(vm: JournalModel,reason: String,close: ()->Unit) {
     val options by vm.options.collectAsStateWithLifecycle()
     Body(reason,Modifier.padding(bottom=10.dp),color=Ink,style=Type.text())
     Gains()
+    Body(tr("Schreiben, Sprechen, Kalender, Sperre und Export bleiben frei."),Modifier.padding(top=8.dp))
     Buy(vm,options)
     TextAction(tr("Bei der freien Version bleiben"),Modifier.align(Alignment.CenterHorizontally),onClick=close)
 }
@@ -116,7 +122,6 @@ private tailrec fun Context.activity(): Activity?=when(this) { is Activity -> th
     Title(tr("Still Pro"),Modifier.padding(top=8.dp,bottom=10.dp))
     Body(tr("Schreiben, Sprechen, Kalender, Sperre und Export bleiben frei."),Modifier.padding(bottom=12.dp))
     Gains()
-    if(options.paywall) Buy(vm,options)
-    Section(tr("Zum Testen"))
-    SwitchRow(tr("Bezahlschranke"),options.paywall,sub=if(options.paywall) tr("An: Pro-Funktionen sind gesperrt, bis sie gekauft sind") else tr("Aus: alles ist offen")) { vm.option(Preference.paywall,it) }
+    if(options.walled) Buy(vm,options)
+    if(BuildConfig.TESTER) { Section(tr("Zum Testen")); SwitchRow(tr("Bezahlschranke"),options.paywall,sub=if(options.paywall) tr("An: Pro-Funktionen sind gesperrt, bis sie gekauft sind") else tr("Aus: alles ist offen")) { vm.option(Preference.paywall,it) } }
 }

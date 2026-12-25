@@ -8,7 +8,10 @@ NAME='Still'                                            # ein neuer Name wird nu
 ADRESSE='https://furifix.github.io/Still-android/'      # die spätere Webadresse, wichtig für Google
 LADEN='https://github.com/Furifix/Still-android/releases' # später der Link in den Play Store
 CODE='https://github.com/Furifix/Still-android'
-KONTAKT=''                                              # E-Mail für das Impressum und die Frage nach dem iPhone
+ANBIETER=dict(l.split('=',1) for l in (REPO/'legal/anbieter.properties').read_text().splitlines() if '=' in l and l[0]!='#')
+KONTAKT=ANBIETER['email']                               # E-Mail für das Impressum und die Frage nach dem iPhone
+def gefuellt(s): return s.replace('[NAME]',ANBIETER['name'] or '[NAME]').replace('[ANSCHRIFT]',ANBIETER['anschrift'] or '[ANSCHRIFT]').replace('[ADDRESS]',ANBIETER['anschrift'] or '[ADDRESS]').replace('[E-MAIL]',KONTAKT or '[E-MAIL]')
+def recht(n): return (REPO/'legal'/n).read_text()
 
 DE=dict(lang='de',other='en',otherName='English',home='',otherHome='en/',datum='Dezember',
  title=f'{NAME}: Tagebuch, das auf deinem Handy bleibt',desc=f'{NAME} ist ein kostenloses, privates Tagebuch für Android. Schreiben oder sprechen, Stimmung als Farbe, Traumtagebuch, verschlüsselt und ohne Konto.',
@@ -122,7 +125,7 @@ def text(md):
     zu(); return '\n'.join(out)
 def brief(t,titel,datei,md):
     up='' if t['lang']=='de' else '../'
-    return kopf(t,up,f'{titel} | {NAME}',f'{titel}, {NAME}',datei)+f'<body><main class="brief"><nav class="oben"><a href="index.html">{NAME}</a></nav><article>{text(md)}</article>{fuss(t)}</main></body></html>'
+    return kopf(t,up,f'{titel} | {NAME}',f'{titel}, {NAME}',datei)+f'<body><main class="brief"><nav class="oben"><a href="index.html">{NAME}</a></nav><article>{text(gefuellt(md))}</article>{fuss(t)}</main></body></html>'
 
 for d in ('bild','schrift','en'): (ZIEL/d).mkdir(parents=True,exist_ok=True)
 shutil.copy(HIER/'quelle/stil.css',ZIEL/'stil.css')
@@ -134,8 +137,8 @@ for n in [n for n,_ in DE['sc']]+['icon']: shutil.copy(next(p for p in (HIER/f'q
 if (HIER/'quelle/teilen.jpg').exists(): shutil.copy(HIER/'quelle/teilen.jpg',ZIEL/'bild/teilen.jpg')
 (ZIEL/'index.html').write_text(seite(DE)); (ZIEL/'en/index.html').write_text(seite(EN))
 RECHT=REPO/'docs/store'
-(ZIEL/'datenschutz.html').write_text(brief(DE,'Datenschutz','datenschutz.html',(RECHT/'DATENSCHUTZ.de.md').read_text()))
-(ZIEL/'en/privacy.html').write_text(brief(EN,'Privacy','privacy.html',(RECHT/'PRIVACY.en.md').read_text()))
+(ZIEL/'datenschutz.html').write_text(brief(DE,'Datenschutz','datenschutz.html',recht('datenschutz.de.md')))
+(ZIEL/'en/privacy.html').write_text(brief(EN,'Privacy','privacy.html',recht('datenschutz.en.md')))
 (ZIEL/'impressum.html').write_text(brief(DE,'Impressum','impressum.html','# Impressum\n\nAngaben nach § 5 DDG\n\n[NAME]\n\n[ANSCHRIFT]\n\n## Kontakt\n\nE-Mail: '+(KONTAKT or '[E-MAIL]')+'\n\n## Verantwortlich für den Inhalt\n\n[NAME], Anschrift wie oben'))
 (ZIEL/'en/legal.html').write_text(brief(EN,'Legal notice','legal.html','# Legal notice\n\nInformation under section 5 of the German Digital Services Act (DDG)\n\n[NAME]\n\n[ADDRESS]\n\n## Contact\n\nEmail: '+(KONTAKT or '[EMAIL]')))
 (ZIEL/'robots.txt').write_text(f'User-agent: *\nAllow: /\nSitemap: {ADRESSE}sitemap.xml\n')

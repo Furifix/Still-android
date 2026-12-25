@@ -125,7 +125,7 @@ internal fun sparks(dreams: List<Note>,all: List<Motif>,stars: List<Star>,names:
                 if(abs(x[k]-s.x)<half && y[k]>top && y[k]<low) { val side=half-abs(x[k]-s.x); if(low-y[k]<side) y[k]=low+.5f else x[k]+=(side+.5f)*(if(x[k]>=s.x) 1 else -1) }
             }
             for(j in k+1 until n) { val dx=x[j]-x[k]; val dy=y[j]-y[k]; val d=max(.01f,hypot(dx,dy)); if(d<13f) { val m=(13f-d)/2/d; x[k]-=dx*m; y[k]-=dy*m; x[j]+=dx*m; y[j]+=dy*m } }
-            x[k]=x[k].coerceIn(5f,width-5f); y[k]=y[k].coerceIn(5f,height-5f)
+            x[k]=x[k].coerceIn(12f,width-12f); y[k]=y[k].coerceIn(8f,height-8f)
         }
     }
     return List(n) { Spark(found[it].first.day,found[it].first.id,x[it],y[it],found[it].second) }

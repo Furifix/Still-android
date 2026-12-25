@@ -176,7 +176,7 @@ import kotlin.math.*
         val current=selected ?: shown.firstOrNull()
         Box(Modifier.padding(start=frame.rail,top=frame.lintel,bottom=frame.sill).width(frame.half-frame.rail).fillMaxHeight()) {
             if(current!=null) androidx.compose.animation.Crossfade(current.id,animationSpec=tween(if(look.calm) 120 else 240),label="entry") { id ->
-                notes.firstOrNull { it.id==id }?.let { note -> ReadingPage(note,personal,notes,frame,true,null,{ edit(note) },{ favorite(note) },{ sheets.entry(note,edit,favorite,delete) },{ open(it) }) }
+                notes.firstOrNull { it.id==id }?.let { note -> ReadingPage(note,personal,notes,frame,true,null,{ edit(note) },{ favorite(note) },{ sheets.entry(note,edit,favorite,delete) },{ open(it) },below=if(note.reflection.isNotBlank() && !note.dream) ({ AiFoot(vm,note.reflection) }) else null) }
             }
         }
         page(Modifier.weight(1f).fillMaxHeight().padding(start=frame.gap,end=frame.gap+frame.right,bottom=frame.bottom))

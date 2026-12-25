@@ -21,7 +21,7 @@ class LanguageTest {
     @Test fun complete() {
         val source=File("src/main/java/shop/realitaetcheck/still").walk().filter { it.extension=="kt" && it.name!="Language.kt" }.joinToString("\n") { it.readText() }
         val said=Regex("\\btr\\(\\s*\"((?:[^\"\\\\]|\\\\.)*)\"").findAll(source).map { it.groupValues[1].replace("\\\"","\"").replace("\\n","\n") }.toSet()+
-            themes.keys+themes.values.flatten()+palettes.map { it.name }+bodyNames+moods+SignIn.entries.map { it.label }
+            themes.keys+themes.values.flatten()+palettes.map { it.name }+bodyNames+moods+reasons+SignIn.entries.map { it.label }
         assertTrue(said.size>600)
         others.forEach { code ->
             val words=Tongue.read(context,code)

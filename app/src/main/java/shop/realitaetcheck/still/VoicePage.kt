@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
     val part=VoiceModel.progress
     if(part==null) GlassAction(tr("Sprachpaket laden, %s MB",VoiceModel.megabytes),Modifier.fillMaxWidth(),"mic") { vm.loadVoice() }
     else Loading(vm,part)
+    if(part==null) Body(tr("Kommt einmal von %s. Danach geht Sprechen ohne Internet.",VoiceModel.from),Modifier.padding(top=8.dp))
     // It may also have been on its way already.
     LaunchedEffect(VoiceModel.ready) { if(VoiceModel.ready && here[0]) ready() }
     GlassAction(tr("Spracheingabe vom Handy"),Modifier.fillMaxWidth().padding(top=12.dp),tint=.12f,height=60.dp,onClick=later)
@@ -47,6 +48,6 @@ import androidx.compose.ui.unit.dp
         !fits -> Body(tr("Auf diesem Gerät nutzt Still die Spracheingabe vom Handy."))
         part!=null -> Loading(vm,part)
         VoiceModel.ready -> { Body(tr("%s und Englisch, nur auf diesem Gerät und ohne Internet.",languages[Tongue.code]),color=Ink); TextAction(tr("Sprachpaket entfernen, %s MB",VoiceModel.megabytes),color=Fault,icon="trash") { vm.removeVoice() } }
-        else -> { Body(tr("Für %s und Englisch, nur auf diesem Gerät.",languages[Tongue.code])); GlassAction(tr("Sprachpaket laden, %s MB",VoiceModel.megabytes),Modifier.fillMaxWidth().padding(top=12.dp),"mic",tint=.2f,height=60.dp) { vm.loadVoice() } }
+        else -> { Body(tr("Für %s und Englisch, nur auf diesem Gerät.",languages[Tongue.code])); Body(tr("Kommt einmal von %s. Danach geht Sprechen ohne Internet.",VoiceModel.from)); GlassAction(tr("Sprachpaket laden, %s MB",VoiceModel.megabytes),Modifier.fillMaxWidth().padding(top=12.dp),"mic",tint=.2f,height=60.dp) { vm.loadVoice() } }
     }
 }

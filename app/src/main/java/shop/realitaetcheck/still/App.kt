@@ -293,6 +293,10 @@ private fun Unlocked(vm: JournalModel,options: Options,notes: List<Note>,date: L
         val open=if(kind==Mode.DREAM) dreams.firstOrNull { it.day==day.toString() && !it.completed } else if(kind==Mode.GUIDED) notes.firstOrNull { it.day==day.toString() && !it.completed } else null
         vm.start(open?.mode ?: kind,ambientPalette,when { kind==Mode.QUICK -> ""; kind==Mode.DREAM -> dreamQuestion; day!=date -> tr(PAST_QUESTION); else -> question },open,day)
     }
+    LaunchedEffect(vm.storageReady,vm.busy) { if(vm.storageReady && !vm.busy) vm.firstWords?.let { mood ->
+        vm.firstWords=null; begin(Mode.GUIDED,voice=personal.speaks,soon=true)
+        if(mood.isNotEmpty()) vm.edit { it.copy(mood=mood,palette=personal.colorOf(mood) ?: it.palette) }
+    } }
     fun offerPro(reason: String) { sheets.show(tr("Still Pro")) { close -> ProSheet(vm,reason,close) } }
     fun leave() {
         if(scribe.recording) scribe.keep()
@@ -310,7 +314,12 @@ private fun Unlocked(vm: JournalModel,options: Options,notes: List<Note>,date: L
         vm.edit { d -> d.copy(mood=read,moodRead=automatic && read.isNotEmpty(),palette=if(d.ownColor) d.palette else personal.colorOf(read) ?: d.palette) }
         focus.clearFocus(); keyboard?.hide()
         feel.performHapticFeedback(HapticFeedbackType.Confirm)
-        vm.save(true)
+        // The first entry shows what a reminder would be for. Before it the question would have come too early.
+        val first=notes.isEmpty() && dreams.isEmpty()
+        vm.save(true) { if(first) scope.launch {
+            if(ReminderPlan.read(context.settingsStore.data.first()[Preference.reminders]).slots.any { it.enabled }) return@launch
+            delay(1200); sheets.show(tr("Wann hast du einen Moment nur für dich?")) { close -> ReminderOffer(vm,close) }
+        } }
     }
     fun open(note: Note,from: String) { origin=from; readingId=note.id; if(from=="") scene.windows.remove("/${note.day}") }
     fun edit(note: Note) { focusSoon=false; scribe.speakSoon=false; focusMode=false; vm.start(note.mode,note.palette,note.question,note) }
@@ -420,7 +429,7 @@ private fun Unlocked(vm: JournalModel,options: Options,notes: List<Note>,date: L
             if(shown!=null && (!pane || shown.dream) && whileVisible { scene.day.value }) Reader(scene,frame,shown,personal,if(shown.dream) dreams else notes,origin,Modifier.seen { leaving(scene.open.value) },active=reading!=null && !writing,
                 close={ readingId=null },edit={ edit(shown) },favorite={ vm.updateEntry(shown.copy(favorite=!shown.favorite,updated=System.currentTimeMillis())) },
                 delete={ readingId=null; vm.delete(shown) },turn={ readingId=it.id },
-                below=if(shown.dream) ({ Reading(shown,dreams,personal,vm,options.pro,::offerPro) { settings("dreams","companion") } }) else null)
+                below=if(shown.dream) ({ Reading(shown,dreams,personal,vm,options.pro,::offerPro) { settings("dreams","companion") } }) else if(shown.reflection.isNotBlank()) ({ AiFoot(vm,shown.reflection) }) else null)
 
             if(draft!=null && whileVisible { scene.open.value }) Editor(scene,frame,stage,draft,vm,scribe,writing,focusMode,{ focusMode=!focusMode },focusSoon,{ focusSoon=false },options,::offerPro,::leave)
             QuestionMorph(scene,frame,base=="today",writing)

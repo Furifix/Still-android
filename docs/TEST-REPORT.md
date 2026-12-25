@@ -108,3 +108,12 @@ Der Bereich Konto und Sync ist in den Einstellungen ausgeblendet, bis es einen S
 - `Films.kt` nimmt die laufende App als Bildfolge auf. Es läuft nur, wenn `STILL_FILM` einen Ordner nennt.
 
 Offen ohne Gerät: alles, was bei 2.3.0 als offen steht, dazu der automatische Download im WLAN und das Tempo der neuen Sprachpakete. Die Übersetzungen hat noch niemand gegengelesen, der die Sprache als Muttersprache spricht.
+
+### Nachtrag: Einstieg, Rechte, Größe
+
+- 202 Tests in der App und 1 in der Uhr-App, alle bestanden. Der erste Durchlauf brach ab, weil der Rechner zu wenig Arbeitsspeicher hatte. Danach liefen alle Testklassen in zwei Hälften vollständig durch.
+- Android Lint meldet 0 Fehler und 13 Warnungen in der App.
+- Der Einstieg hat vier Fragen und endet beim ersten Satz. Nach einer Erinnerung fragt Still erst nach dem ersten Eintrag. Ein Test geht den ganzen Weg.
+- Neu geprüft: Datenschutzerklärung in der App, Alles löschen, KI-Antwort melden, Einwilligung vor jedem Senden, Schlüssel entfernen.
+- Die verkleinerte Test-APK ist 32,7 MB statt 34,9 MB groß. Die Sprachbibliothek ist dafür fest eingebunden (sherpa-onnx, statische Fassung). Sie wurde nicht auf einem Gerät gestartet.
+- Das Profil für einen schnelleren Start ist eingebaut. Ob der Start schneller wird, ist nicht gemessen.

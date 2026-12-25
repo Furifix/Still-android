@@ -177,7 +177,8 @@ internal fun nightOf(note: Note,year: Boolean=false): String = LocalDate.parse(n
         if(note.reflection.isNotBlank()) {
             Text(tr("Eine mögliche Deutung"),Modifier.padding(top=30.dp,bottom=6.dp).semantics { heading() },color=Muted,style=Type.note(620))
             Text(note.reflection,color=Ink,style=Type.text())
-            Body(tr("Von einer KI geschrieben. Was er bedeutet, weißt nur du."),Modifier.padding(top=10.dp))
+            Body(tr("Was er bedeutet, weißt nur du."),Modifier.padding(top=10.dp))
+            AiFoot(vm,note.reflection)
         }
         if(vm.waiting) Waiting { vm.stopAi() }
         else if(note.own.isNotBlank()) FlowRowActions {

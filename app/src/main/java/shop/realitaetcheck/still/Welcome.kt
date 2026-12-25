@@ -25,7 +25,7 @@ import androidx.compose.ui.unit.*
 import kotlinx.coroutines.launch
 import java.time.LocalTime
 
-private const val STEPS=5
+private const val STEPS=4
 
 /** One page of a guide: where one stands, a title with at most one line, something to do, and one way on. */
 @Composable internal fun Guide(step: Int,steps: Int,light: Labs,title: (Int)->String,text: (Int)->String,next: String,skip: String?,onSkip: ()->Unit,go: (Int)->Unit,body: @Composable ColumnScope.(Int)->Unit) {
@@ -77,7 +77,10 @@ private const val STEPS=5
     }
 }
 
-/** Five short questions. Every answer changes something that can be seen at once: the light, the words, the first question. */
+/**
+ * Four short questions, then the first sentence. Every answer changes something that can be seen at once.
+ * Reminders are asked for after the first entry, when it is clear what they are for ([ReminderOffer]).
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable internal fun Welcome(vm: JournalModel,options: Options,now: LocalTime) {
     val context=LocalContext.current
@@ -85,24 +88,16 @@ private const val STEPS=5
     val keyboard=LocalSoftwareKeyboardController.current
     var step by rememberSaveable { mutableIntStateOf(0) }
     var mood by rememberSaveable { mutableStateOf("") }
-    var time by rememberSaveable { mutableStateOf("") }
     var tongues by rememberSaveable { mutableStateOf(false) }
     val p=vm.personal
     val hears=remember { Voice.supported(context) }
-    val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
-    fun finish() {
+    fun finish(tour: Boolean=false) {
         keyboard?.hide(); feel.performHapticFeedback(HapticFeedbackType.Confirm)
-        if(time.isNotEmpty()) {
-            val plan=ReminderPlan().let { it.copy(slots=it.slots.mapIndexed { i,s -> if(i==2) s.copy(time=time,enabled=true) else s }) }
-            vm.option(Preference.reminders,plan.encode()); scheduleReminders(context,plan)
-            if(Build.VERSION.SDK_INT>=33) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
-        vm.touring=true; vm.option(Preference.welcomed,true); vm.welcoming=false
+        if(tour) vm.touring=true else vm.firstWords=mood
+        vm.option(Preference.welcomed,true); vm.welcoming=false
     }
     fun go(to: Int) {
         keyboard?.hide()
-        // The language is settled, so its pack can come while the other questions are answered.
-        if(step==0 && to==1 && hears && options.ear==0) vm.option(Preference.ear,1)
         if(to>=STEPS) finish() else if(to>=0) step=to
     }
     val light=if(mood.isNotEmpty()) labsOf(p.colorOf(mood) ?: 6) else lightAt(now.hour*60+now.minute).labs()
@@ -111,31 +106,24 @@ private const val STEPS=5
         0 -> tr("Schön, dass du da bist.")
         1 -> if(name.isBlank()) tr("Was beschäftigt dich gerade?") else tr("%s, was beschäftigt dich gerade?",name)
         2 -> tr("Wie erzählst du lieber?")
-        3 -> tr("Wann hast du einen Moment nur für dich?")
         else -> tr("Und wie geht es dir jetzt?")
     } },{ when(it) {
         1 -> tr("Danach richten sich deine Fragen.")
         2 -> tr("Beides geht immer.")
-        3 -> tr("Still erinnert dich dann leise.")
-        4 -> tr("Das Licht folgt deiner Stimmung.")
+        3 -> tr("Das Licht folgt deiner Stimmung.")
         else -> ""
-    } },if(step==0) tr("Los geht’s") else if(step==1 && p.themes.isEmpty()) tr("Von allem etwas") else tr("Weiter"),if(step in 1 until STEPS-1) tr("Auslassen") else null,{ go(step+1) },::go) { at -> when(at) {
+    } },if(step==0) tr("Los geht’s") else if(step==1 && p.themes.isEmpty()) tr("Von allem etwas") else if(step<STEPS-1) tr("Weiter") else if(p.speaks) tr("Ersten Satz sprechen") else tr("Ersten Satz schreiben"),
+        if(step==0) null else if(step<STEPS-1) tr("Auslassen") else tr("So geht Still"),{ if(step<STEPS-1) go(step+1) else finish(tour=true) },::go) { at -> when(at) {
         0 -> {
             Field(name,{ v -> vm.change { it.copy(called=v.take(40)) } },tr("Wie soll Still dich nennen?"),hint=tr("Hier tippen, wenn du magst"),done={ go(1) })
             RowLink(tr("Sprache"),languages[Tongue.code].orEmpty(),arrow=if(tongues) "up" else "down") { tongues=!tongues }
             AnimatedVisibility(tongues) { Column { languages.forEach { (code,own) -> RowLink(own,line=true,chosen=code==Tongue.code) { vm.option(Preference.language,code); tongues=false } } } }
-            if(hears && options.ear==0) Row(Modifier.padding(top=14.dp),horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically) {
-                Glyph("mic",color=OnLight,size=18.dp); Text(tr("Im WLAN lädt dazu ein Sprachpaket, %s MB.",VoiceModel.megabytes),color=OnLight,style=Type.note())
-            }
         }
         1 -> FlowRow(horizontalArrangement=Arrangement.spacedBy(10.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) { themes.keys.forEach { t -> Pick(tr(t),t in p.themes) { vm.change { it.copy(themes=if(t in it.themes) it.themes-t else it.themes+t) } } } }
         2 -> Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
             Big("pen",tr("Ich schreibe"),tr("In Ruhe, mit den Fingern"),!p.speaks) { vm.change { it.copy(speaks=false) } }
             Big("mic",tr("Ich spreche"),tr("Ähms lässt Still weg"),p.speaks) { vm.change { it.copy(speaks=true) } }
-            if(hears) PackLine(vm,Modifier.padding(top=8.dp))
-        }
-        3 -> Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
-            listOf("07:30" to tr("Morgens, bevor es losgeht"),"12:30" to tr("Mittags, zwischendurch"),"21:00" to tr("Abends, wenn es ruhig wird"),"" to tr("Lieber ohne Erinnerung")).forEach { (t,label) -> Big(if(t.isEmpty()) "close" else "clock",label,if(t.isEmpty()) "" else tr("%s Uhr",t),time==t) { time=t } }
+            if(hears) { PackLine(vm,Modifier.padding(top=8.dp)); if(!VoiceModel.ready) Body(tr("Kommt einmal von %s. Danach geht Sprechen ohne Internet.",VoiceModel.from),color=OnLight) }
         }
         else -> {
             FlowRow(horizontalArrangement=Arrangement.spacedBy(10.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) { moods.forEachIndexed { i,m -> Pick(p.nameOf(m),m==mood,{ MoodDot(p.colorOf(m) ?: 6,.3f+.09f*i,26.dp) }) { mood=if(mood==m) "" else m } } }
@@ -143,6 +131,22 @@ private const val STEPS=5
             Words(listOf(tr("Wie das Handy"),tr("Hell"),tr("Dunkel")),options.theme,tr("Hell oder dunkel?"),onLight=true) { vm.option(Preference.theme,it) }
         }
     } }
+}
+
+/** Comes once, after the first entry. */
+@Composable internal fun ColumnScope.ReminderOffer(vm: JournalModel,close: ()->Unit) {
+    val context=LocalContext.current; val feel=LocalHapticFeedback.current
+    val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    Body(tr("Still erinnert dich dann leise."),Modifier.padding(bottom=14.dp),style=Type.text())
+    Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
+        listOf("07:30" to tr("Morgens, bevor es losgeht"),"12:30" to tr("Mittags, zwischendurch"),"21:00" to tr("Abends, wenn es ruhig wird")).forEach { (time,label) -> Big("clock",label,tr("%s Uhr",time),false) {
+            val plan=ReminderPlan().let { it.copy(slots=it.slots.mapIndexed { i,s -> if(i==2) s.copy(time=time,enabled=true) else s }) }
+            vm.option(Preference.reminders,plan.encode()); scheduleReminders(context,plan)
+            if(Build.VERSION.SDK_INT>=33) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            feel.performHapticFeedback(HapticFeedbackType.Confirm); close()
+        } }
+    }
+    TextAction(tr("Lieber ohne Erinnerung"),Modifier.align(Alignment.CenterHorizontally).padding(top=8.dp),onClick=close)
 }
 
 /** How far the pack of the language is, in one quiet line. */

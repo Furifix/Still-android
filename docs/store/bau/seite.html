@@ -1,0 +1,26 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Store-Bilder</title><style>
+@font-face{font-family:News;src:url(../../../app/src/main/res/font/newsreader.ttf);font-weight:200 800}
+*{margin:0;box-sizing:border-box}body{background:#fff}
+#b{position:relative;overflow:hidden;width:100vw;height:100vh;font-family:News;font-weight:360;letter-spacing:-.045em;font-optical-sizing:auto}
+h1{position:absolute;font-weight:inherit;font-size:var(--s);line-height:.96;white-space:nowrap}
+.k{display:inline-block;height:.40em;width:.262em;margin:0 0 -.215em .02em}.gross{position:absolute}
+.tel{position:absolute;background:#000;overflow:hidden}.tel img{display:block;width:100%;height:100%;object-fit:cover}
+</style><div id="b"></div><script type="module">
+const Q=new URLSearchParams(location.search),q=k=>Q.get(k),W=innerWidth,H=innerHeight,n=+q('n'),L=q('l'),art=q('art'),b=document.querySelector('#b')
+const C={apricot:'#FF9C66',blau:'#23287A',weiss:'#FFFFFF',schwarz:'#000000',zitrone:'#E3EA5C',rosa:'#F7B9CB',rot:'#D43520',tinte:'#1C0A05',creme:'#FFF4EB'}
+const T=await (await fetch(`../texte/${L}.json`)).json()
+const komma=(f,st='')=>`<svg class="k" style="${st}" viewBox="27.6 34.4 25.6 39.2"><path fill="${f}" stroke="${f}" stroke-width="1.5" stroke-linejoin="round" d="M52.4,47.2A12,12 0 1 0 39.4,59.16C39.4,64.7 37,69.2 33,72.8C44.9,69.4 52.4,59.2 52.4,47.2Z"/></svg>`
+const satz=(s,f)=>{const [a,z]=s.split(',');return `${a}${komma(f)}<br>${z.trim()}`}
+//            ground    ink      comma     picture
+const TEL=[['apricot','tinte','blau','heute'],['blau','creme','apricot','sprechen'],['weiss','schwarz','rot','kalender'],['schwarz','creme','zitrone','traeume'],['zitrone','tinte','blau','lesen'],['rosa','tinte','blau','hell-heute']]
+const TAB=[['apricot','tinte','blau','tablet-heute',0],['weiss','schwarz','rot','tablet-kalender',2],['schwarz','creme','zitrone','tablet-traeume',3],['blau','creme','apricot','tablet-schreiben',1]]
+if(art=='feature'){b.style.background=C.apricot;b.innerHTML=`<h1 style="--s:${W*.118}px;left:${W*.06}px;top:${H*.27}px;color:${C.tinte}">${L=='de'?'Setz ein<br>Komma':'Add a<br>comma'}</h1>`+komma(C.blau,`position:absolute;left:${W*.60}px;top:${H*.10}px;height:${H*1.02}px;width:${H*.668}px;margin:0`)}
+else{const tab=art=='tablet',[g,i,k,bild,zeile=n]=(tab?TAB:TEL)[n];b.style.background=C[g];b.style.color=C[i];const h=document.createElement('h1');h.innerHTML=satz(T.bilder[zeile],C[k]);b.append(h)
+ const rand=tab?W*.045:W*.075;h.style.left=rand+'px';let s=tab?W*.062:W*.148;h.style.setProperty('--s',s+'px');await document.fonts.load('360 100px News');await document.fonts.ready
+ const platz=tab?W*.40:W-rand*2;if(h.scrollWidth>platz||h.getBoundingClientRect().width>platz){s*=platz/h.getBoundingClientRect().width;h.style.setProperty('--s',s+'px')}
+ const t=document.createElement('div');t.className='tel';const img=new Image();img.src=`../app/${L}/${bild}.webp`;await img.decode();t.append(img)
+ if(tab){h.style.top=H*.10+'px';const tw=W*.80,th=tw*img.height/img.width,r=tw*.018;Object.assign(t.style,{width:tw+r*2+'px',height:th+r*2+'px',padding:r+'px',borderRadius:tw*.03+'px',left:W*.255+'px',top:H*.335+'px'});img.style.borderRadius=tw*.018+'px'}
+ else{h.style.top=H*.055+'px';const unten=h.offsetTop+h.offsetHeight+H*.045,r=W*.014,tw=W*(H/W>2?.80:.72),th=tw*img.height/img.width;Object.assign(t.style,{width:tw+r*2+'px',height:th+r*2+'px',padding:r+'px',borderRadius:tw*.125+'px',left:(W-tw)/2-r+'px',top:unten+'px'});img.style.borderRadius=tw*.112+'px'}
+ b.append(t)}
+await document.fonts.ready;window.fertig=1
+</script>

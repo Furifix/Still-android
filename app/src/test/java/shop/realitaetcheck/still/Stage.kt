@@ -134,10 +134,11 @@ internal class Stage(val rule: AndroidComposeTestRule<ActivityScenarioRule<Compo
         settle()
     }
     private fun paintBars(image: Bitmap) {
-        val c=android.graphics.Canvas(image); val p=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color=-1; textSize=14*px; typeface=android.graphics.Typeface.DEFAULT_BOLD }
+        val ink=if(android.graphics.Color.luminance(image.getPixel(2,2))>.5f) 0xFF241512.toInt() else -1
+        val c=android.graphics.Canvas(image); val p=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color=ink; textSize=14*px; typeface=android.graphics.Typeface.DEFAULT_BOLD }
         c.drawText("18:20",(24+bars[2])*px,(bars[0]/2f+5)*px,p)
         val w=image.width; c.drawRoundRect(w-46*px,(bars[0]/2f-5)*px,w-24*px,(bars[0]/2f+5)*px,3*px,3*px,p)
-        if(bars[0]==36) { p.color=0xFF1A1A1A.toInt(); c.drawCircle(w/2f,18*px,11*px,p); p.color=-1 }
+        if(bars[0]==36) { p.color=0xFF1A1A1A.toInt(); c.drawCircle(w/2f,18*px,11*px,p); p.color=ink }
         val h=image.height; c.drawRoundRect(w/2f-54*px,h-13*px,w/2f+54*px,h-9*px,2*px,2*px,p)
     }
     fun settle() { repeat(12) { ShadowLooper.idleMainLooper(); Thread.sleep(8) } }

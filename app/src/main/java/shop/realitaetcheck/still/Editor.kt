@@ -156,6 +156,7 @@ internal fun Modifier.faded(top: Dp,bottom: Dp)=graphicsLayer { compositingStrat
                         if(note.reflection.isNotBlank()) {
                             Text(tr("Zusammenfassung"),Modifier.padding(top=22.dp,bottom=6.dp).semantics { heading() },color=Muted,style=Type.note(620))
                             Text(note.reflection,color=Ink,style=Type.text())
+                            AiFoot(vm,note.reflection) { vm.edit { it.copy(reflection="") } }
                         }
                     }
                 }
@@ -308,6 +309,7 @@ private val askedLook = androidx.compose.ui.text.input.VisualTransformation { an
         if(vm.ai.enabled || !options.pro) TextAction(tr("Persönliche Nachfrage der KI"),enabled=!vm.waiting,icon=if(options.pro) "turn" else "lock",color=OnLight) {
             if(options.pro) sheets.consent(vm.ai,note.own.length) { vm.reflect("deeper") } else offerPro(tr("Persönliche Nachfragen gehören zu Still Pro."))
         }
+        if(vm.aiSaid.isNotBlank() && vm.aiSaid in note.body) AiReport(vm,vm.aiSaid,sheets)
     }
 }
 
@@ -315,16 +317,17 @@ private val askedLook = androidx.compose.ui.text.input.VisualTransformation { an
 internal fun Sheets.consent(settings: ProviderSettings,length: Int,send: ()->Unit) {
     show(tr("Diesen Text an die KI senden?")) { close -> Consent(settings,length,{ close(); send() },close) }
 }
-@Composable internal fun ColumnScope.Consent(settings: ProviderSettings,length: Int,send: ()->Unit,stay: ()->Unit) {
+@Composable internal fun ColumnScope.Consent(settings: ProviderSettings,length: Int,send: ()->Unit,stay: ()->Unit,texts: Int=1) {
     val host=runCatching { java.net.URI.create(settings.url).host }.getOrNull().orEmpty()
     var more by remember { mutableStateOf(false) }
-    Body(if(settings.history) tr("Der Text und bis zu vier frühere Einträge verlassen dafür dein Gerät.") else tr("Nur dieser Text verlässt dafür dein Gerät, %s Zeichen.",length.coerceAtMost(5500)),style=Type.text())
+    Body(if(texts>1) tr("%s Texte aus dieser Zeit verlassen dafür dein Gerät, zusammen %s Zeichen.",texts,length) else if(settings.history) tr("Der Text und bis zu vier frühere Einträge verlassen dafür dein Gerät.") else tr("Nur dieser Text verlässt dafür dein Gerät, %s Zeichen.",length.coerceAtMost(5500)),style=Type.text())
     Text(tr("Er geht an %s.",listOf(settings.provider.label,host).filter(String::isNotBlank).joinToString(", ")),Modifier.padding(top=10.dp),color=Ink,style=Type.note(550))
     TextAction(tr("Was heißt das für meine Daten?"),icon="shield",color=Accent,trailing=if(more) null else "down") { more=!more }
     if(more) Column(Modifier.padding(bottom=6.dp),verticalArrangement=Arrangement.spacedBy(9.dp)) {
         Body(tr("Unterwegs ist der Text verschlüsselt, der Anbieter kann ihn aber lesen."))
         Body(tr("Gesendet werden nur Text und Datum. Name, Stimmung und Schlagwörter bleiben hier."))
         Body(tr("Ob er ihn speichert oder auswertet, steht in seinen Bedingungen."))
+        HelpLine()
     }
     GlassAction(tr("Einmal senden"),Modifier.fillMaxWidth().padding(top=10.dp),onClick=send)
     TextAction(tr("Lieber nicht"),Modifier.align(Alignment.CenterHorizontally).padding(top=6.dp),onClick=stay)

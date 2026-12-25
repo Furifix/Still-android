@@ -42,7 +42,7 @@ Still uses the microphone only when you start speech input. With Still's own spe
 
 A speech pack is a file containing a speech recognition model. Still downloads it from Hugging Face (Hugging Face, Inc., USA). The Polish pack comes from GitHub (GitHub, Inc., USA). The server sees your IP address, the time, the requested file and technical connection details. No entries are sent.
 
-The download starts when you tap it. It can also start on its own: if your device supports Still's speech input, Still downloads the pack for your language after setup on an unmetered network. You can cancel the download and remove the pack in settings.
+The download starts when you tap it. If it is interrupted, Still continues later on an unmetered network. If you already have a pack and change the language, Still downloads the matching one. You can cancel the download and remove the pack in settings.
 
 Legal basis: Art. 6(1)(b) GDPR.
 
@@ -98,7 +98,7 @@ Data goes only to the parties named above, and only in the case described. Autho
 
 ## 14. Retention and deletion
 
-Data on your device stays until you delete it. You delete single entries and dreams in the app. To delete everything, use Android settings, Apps, Still, Storage, "Clear data", or uninstall the app. Delete exported files and shared pictures yourself. For data held by AI providers, Google, Hugging Face or GitHub, follow their procedures.
+Data on your device stays until you delete it. You delete single entries and dreams in the app. To delete everything, use Privacy and data in the settings, "Delete everything", or uninstall the app. Delete exported files and shared pictures yourself. For data held by AI providers, Google, Hugging Face or GitHub, follow their procedures.
 
 ## 15. Children
 
@@ -110,18 +110,6 @@ You have the right of access, rectification, erasure, restriction, portability a
 
 You do not have to provide any data. You can write in Still without the optional features.
 
-## 17. Applies only once available: subscription AI through our server
-
-**This section does not apply yet.** It applies only once the feature is offered in the app. The placeholders will be completed before then.
-
-* With your consent your text goes to our server at [HOSTER, COUNTRY] and from there to [AI PROVIDER, COUNTRY].
-* Processed: text, date, language, proof of purchase, request counter, IP address.
-* Purpose: deliver the reply, check the subscription, prevent abuse.
-* Texts and replies are [not stored / PERIOD]. Technical logs are deleted after [PERIOD] and contain no texts.
-* Texts are not used for training. [State only if secured by contract.]
-* Processors are bound under Art. 28 GDPR.
-* Legal bases: Art. 6(1)(b), Art. 9(2)(a), and for abuse prevention Art. 6(1)(f) GDPR.
-
-## 18. Changes
+## 17. Changes
 
 If the app changes, we update this policy. The version with the latest date applies. We will ask you in the app before any new transfer of your data.

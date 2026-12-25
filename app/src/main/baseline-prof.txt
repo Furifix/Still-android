@@ -1,0 +1,4 @@
+# Android translates these ahead of time, so the first start and the first swipe do not wait for the compiler.
+# Compose brings its own list. This one is Still's own code.
+HSPLshop/realitaetcheck/still/**->**(**)**
+Lshop/realitaetcheck/still/**;

@@ -56,6 +56,8 @@ internal object VoiceModel {
             Part("tokens.txt",24_057,"bc7068b51c00a995dd9562385768b45a9f8ca41fffa5cb11137bdbcc04e7f6f0"))))
 
     val code get()=Tongue.code.takeIf { it in packs } ?: "en"
+    /** Whose server the pack comes from. It sees the address of the phone, so it is named before. */
+    val from get()=if(code=="pl") "GitHub" else "Hugging Face"
     val megabytes get()=packs.getValue(code).megabytes
     private var loading by mutableStateOf("")
     private var part by mutableFloatStateOf(0f)

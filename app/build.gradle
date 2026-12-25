@@ -7,7 +7,8 @@ plugins {
 // The runtime for the speech model goes into the app. The model itself is loaded on the phone when somebody wants to speak.
 def voiceDir = rootProject.file('.gradle/voice')
 def voiceFiles = [
-    'runtime/sherpa-onnx-2.0.4.aar': ['https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-2.0.4.aar', '1a0408dd0b315e20c2f7a340476c56e5581e923f44e0dc38e9f7750640905efc']
+    // The runtime is linked into the one library. That is smaller than the two apart.
+    'runtime/sherpa-onnx-static-2.0.4.aar': ['https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-static-link-onnxruntime-2.0.4.aar', '0a8a733aeec4da28f0a22375606ee1c7d8b9c7125babd707a9a0d4e3a3975087']
 ]
 def sha256 = { File f ->
     def digest = java.security.MessageDigest.getInstance('SHA-256')
@@ -30,12 +31,20 @@ def fetchVoice = tasks.register('fetchVoice') {
         }
     }
 }
+// Who runs the app. It stands in the policy and in the notice, so nothing goes to Google Play without it.
+def owner = new Properties()
+rootProject.file('legal/anbieter.properties').withReader('UTF-8') { owner.load(it) }
+tasks.matching { it.name == 'bundleRelease' }.configureEach { doFirst {
+    def missing = ['name', 'anschrift', 'email'].findAll { !owner[it] }
+    if (missing) throw new GradleException("In legal/anbieter.properties fehlt: ${missing.join(', ')}")
+} }
 android {
     namespace 'shop.realitaetcheck.still'
     compileSdk 36
     buildToolsVersion "36.0.0"
     buildFeatures { buildConfig true; resValues true }
     sourceSets.main.assets.srcDir rootProject.file("licenses")
+    sourceSets.main.assets.srcDir rootProject.file("legal")
     packaging.jniLibs.excludes += ['lib/*/libsherpa-onnx-c-api.so', 'lib/*/libsherpa-onnx-cxx-api.so',
         'lib/armeabi-v7a/libsherpa*', 'lib/x86/libsherpa*', 'lib/x86_64/libsherpa*',
         'lib/armeabi-v7a/libonnx*', 'lib/x86/libonnx*', 'lib/x86_64/libonnx*']
@@ -74,7 +83,11 @@ android {
         }
     }
     buildTypes {
-        all { buildConfigField 'boolean', 'PRIVATE_WINDOW', name == 'release' ? 'true' : 'false' }
+        all {
+            buildConfigField 'boolean', 'PRIVATE_WINDOW', name == 'release' ? 'true' : 'false'
+            buildConfigField 'boolean', 'TESTER', name == 'release' ? 'false' : 'true'
+            [OWNER: 'name', OWNER_ADDRESS: 'anschrift', OWNER_MAIL: 'email'].each { field, key -> buildConfigField 'String', field, groovy.json.JsonOutput.toJson(owner[key] ?: '') }
+        }
         debug {
             // Installs beside the published app and keeps its own data.
             applicationIdSuffix '.debug'
@@ -101,7 +114,7 @@ android {
     }
 }
 dependencies {
-    implementation files(new File(voiceDir, 'runtime/sherpa-onnx-2.0.4.aar')) { builtBy fetchVoice }
+    implementation files(new File(voiceDir, 'runtime/sherpa-onnx-static-2.0.4.aar')) { builtBy fetchVoice }
     // Only its bzip2 reader stays in the app.
     implementation 'org.apache.commons:commons-compress:1.28.0'
     implementation platform('androidx.compose:compose-bom:2026.01.01')

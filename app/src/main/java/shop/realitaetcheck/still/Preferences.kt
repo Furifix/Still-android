@@ -67,7 +67,7 @@ internal fun momentLine(plan: ReminderPlan): String {
         "moods" to if(personal.recognise) tr("Automatisch erkannt") else tr("Von dir gewählt"),
         "moment" to momentLine(plan),
         "voice" to (if(VoiceModel.ready) tr("Nur auf diesem Gerät") else tr("Über dein Handy")),
-        "pro" to (if(options.bought) tr("Freigeschaltet") else if(options.paywall) tr("Persönliche Nachfragen und mehr") else tr("Zum Testen ist alles offen")),
+        "pro" to (if(options.bought) tr("Freigeschaltet") else if(options.walled) tr("Persönliche Nachfragen und mehr") else if(BuildConfig.TESTER) tr("Zum Testen ist alles offen") else tr("Gerade für alle offen")),
         "earlier" to if(!personal.earlier) tr("Aus") else if(personal.spared.isEmpty()) tr("Zeigt alte Einträge") else tr("Zeigt alte Einträge, außer %s",together(moods.filter { it in personal.spared }.map { personal.nameOf(it).lowercase(Tongue.locale) })),
         "look" to listOf(tr("Wie das Handy"),tr("Hell"),tr("Dunkel"))[options.theme]+", "+languages[Tongue.code].orEmpty(),
         "privacy" to if(options.lock) tr("Verschlüsselt, gesperrt %s",lockName(options.lockAfter)) else tr("Verschlüsselt, ohne Sperre"),
@@ -441,6 +441,9 @@ private class Transfer { var secret=CharArray(0); var working by mutableStateOf(
         Export { password -> transfer.wipe(); close(); val date=Clock.date(); if(password==null) open.launch("Still-$date.html") else { transfer.secret=password; closed.launch("Still-$date.still") } }
     } }
     RowLink(tr("Daten wieder einlesen"),tr("Aus einer Datei, die du exportiert hast"),color=opened(tr("Daten wieder einlesen")),enabled=ready) { pick.launch(arrayOf("*/*")) }
+    RowLink(tr("Alles löschen"),tr("Alle Einträge und Einstellungen auf diesem Gerät"),line=true,color=Fault,enabled=ready) { sheets.show(tr("Alles löschen")) { close -> EraseAll(close) } }
+    Section(tr("Nachlesen"))
+    RowLink(tr("Datenschutzerklärung"),color=opened(tr("Datenschutzerklärung"))) { sheets.show(tr("Datenschutzerklärung")) { PrivacyPolicy() } }
     if(transfer.working) Body(tr("Einen Moment …"),Modifier.padding(top=12.dp).semantics { liveRegion=LiveRegionMode.Polite },color=Accent)
 }
 @Composable private fun ColumnScope.Export(go: (CharArray?)->Unit) {
@@ -499,6 +502,8 @@ private class Transfer { var secret=CharArray(0); var working by mutableStateOf(
     Field(value.key,{ value=value.copy(key=it) },if(easy) tr("Dein Schlüssel") else tr("Schlüssel, falls nötig"),masked=if(show) VisualTransformation.None else PasswordVisualTransformation(),keyboard=KeyboardOptions(keyboardType=KeyboardType.Password),help=tr("Wird verschlüsselt auf diesem Gerät gespeichert"),
         trailing={ TextAction(if(show) tr("Verbergen") else tr("Zeigen"),Modifier.padding(horizontal=10.dp),color=Muted) { show=!show } })
     if(easy) TextAction(tr("Schlüssel bei %s holen",value.provider.label),color=Accent,trailing="chevron") { runCatching { web.openUri(value.provider.keys) } }
+    if(saved.key.isNotBlank()) TextAction(tr("Schlüssel entfernen"),color=Fault,icon="trash") { vm.saveProvider(saved.copy(key="",enabled=false)) }
+    if(value.provider==Provider.GEMINI) Body(tr("In Europa erlaubt Google das nur mit einem bezahlten Zugang und ab 18 Jahren."),Modifier.padding(top=8.dp))
     Spacer(Modifier.height(8.dp))
     SwitchRow(tr("Regeln des Anbieters gelesen"),value.permitted,sub=tr("Mindestalter und Umgang mit deinen Texten")) { value=value.copy(permitted=it) }
     FineLine()
@@ -511,7 +516,9 @@ private class Transfer { var secret=CharArray(0); var working by mutableStateOf(
     val valid=address && next.permitted && next.model.isNotBlank() && (!easy || next.key.isNotBlank())
     if(vm.connectionStatus.isNotBlank()) Body(vm.connectionStatus,Modifier.padding(top=12.dp).semantics { liveRegion=LiveRegionMode.Polite },color=Ink)
     GlassAction(if(done) tr("Verbunden") else tr("Verbinden"),Modifier.fillMaxWidth().padding(top=14.dp),if(done) "check" else null,tint=.2f,enabled=valid && !done && !vm.waiting) { vm.connectProvider(next) }
-    Body(tr("Höchstens %s Mal am Tag.",AI_PER_DAY),Modifier.padding(top=12.dp))
+    Body(tr("Höchstens %s Mal am Tag.",AI_PER_DAY),Modifier.padding(top=12.dp,bottom=8.dp))
+    AiReport(vm,vm.aiSaid)
+    HelpLine(Modifier.padding(top=8.dp))
 }
 
 // ---- Über Still ------------------------------------------------------------------------------------
@@ -519,6 +526,13 @@ private class Transfer { var secret=CharArray(0); var working by mutableStateOf(
 @Composable private fun About() {
     Title(tr("Über Still"),Modifier.padding(top=8.dp,bottom=10.dp))
     Body(tr("Version %s",BuildConfig.VERSION_NAME),color=Ink)
+    val sheets=LocalSheets.current; val context=LocalContext.current
+    Spacer(Modifier.height(10.dp))
+    RowLink(tr("Datenschutzerklärung"),color=opened(tr("Datenschutzerklärung"))) { sheets.show(tr("Datenschutzerklärung")) { PrivacyPolicy() } }
+    if(BuildConfig.OWNER_MAIL.isNotBlank()) RowLink(tr("Schreib uns"),BuildConfig.OWNER_MAIL,line=true) { runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_SENDTO,Uri.parse("mailto:"+BuildConfig.OWNER_MAIL))) } }
+    RowLink(tr("Quellcode"),"GitHub",line=true) { context.browse(SOURCE) }
+    if(BuildConfig.OWNER.isNotBlank()) { Section(tr("Impressum")); Body(BuildConfig.OWNER+"\n"+BuildConfig.OWNER_ADDRESS,color=Ink) }
+    Section(tr("Wenn es dir nicht gut geht")); HelpLine()
     Section(tr("Womit Still gebaut ist"))
     Licences()
 }

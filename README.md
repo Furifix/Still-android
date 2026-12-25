@@ -102,6 +102,8 @@ Keine Serien zum Durchhalten, keine Punkte, kein Druck.
 - **KI nur, wenn du willst.** Ab Werk ist sie aus. Ein Text geht erst an einen Anbieter, wenn du genau diesen Text sendest.
 - **Sperre** mit Fingerabdruck, Gesicht oder PIN.
 - **Meine Daten exportieren** ist ein Knopf. Du bekommst eine Datei, die du im Browser lesen und in Still wieder einlesen kannst. Mit Passwort ist sie verschlüsselt, ohne kann sie jeder lesen, der sie hat.
+- **Alles löschen** entfernt Einträge, Schlüssel und Einstellungen vom Gerät.
+- Die ganze [Datenschutzerklärung](legal/datenschutz.de.md) steht auch in der App ([English](legal/datenschutz.en.md)).
 
 Gut zu wissen: Ohne Sprachpaket nutzt Still die Spracheingabe deines Handys, und die kann Ton an ihren Anbieter senden. Das Sprachpaket lädt Still einmal von Hugging Face, dabei geht nichts aus deinem Journal hinaus.
 
@@ -109,7 +111,7 @@ Gut zu wissen: Ohne Sprachpaket nutzt Still die Spracheingabe deines Handys, und
 
 ## Spracheingabe ohne Internet
 
-Für jede Sprache gibt es ein eigenes, kleines Sprachpaket. Es versteht dich direkt auf dem Gerät und kommt auch mit Englisch zurecht. Still lädt es beim Einrichten von selbst, sobald du im WLAN bist.
+Für jede Sprache gibt es ein eigenes, kleines Sprachpaket. Es versteht dich direkt auf dem Gerät und kommt auch mit Englisch zurecht. Beim Einrichten lädst du es mit einem Tippen. Wechselst du später die Sprache, holt Still das passende Paket im WLAN.
 
 | Sprache | Größe |
 |---|---:|
@@ -184,6 +186,9 @@ Kotlin, Jetpack Compose, Room, DataStore und Android Keystore. Das Licht ist ein
 - [KI-Anbieter](docs/PROVIDERS.md)
 - [Prüfbericht](docs/TEST-REPORT.md)
 - [Kampagnen](docs/KAMPAGNEN.md)
+- [Store-Paket](docs/store/README.md): Texte, Bilder und Angaben für Google Play und Apple
+- [Filme](film/README.md): ein Befehl rendert alle
+- Homepage: `python3 homepage/bauen.py` baut sie nach `homepage/web`
 
 Die Bilder hier stammen aus diesen Tests, nicht von einem Gerät. Alle Einträge darin sind erfunden. Foto bei „Licht einfangen“: [petradr auf Unsplash](https://unsplash.com/photos/WqK_xV_hbug).
 

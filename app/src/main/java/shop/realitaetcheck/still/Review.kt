@@ -61,9 +61,10 @@ internal fun moodSentence(notes: List<Note>,period: String,personal: Personal): 
     if(result.isNotBlank()) {
         Text(tr("Von der KI geschrieben"),Modifier.padding(top=22.dp,bottom=6.dp).semantics { heading() },color=Muted,style=Type.note(620))
         Text(result,color=Ink,style=Type.text())
+        AiFoot(vm,result) { vm.forgetRetrospective(key) }
     }
     if(vm.waiting) Waiting { vm.stopAi() }
-    else if(asking) Column(Modifier.padding(top=20.dp)) { Consent(vm.ai.copy(history=false),written.sumOf { it.own.length },{ asking=false; vm.reflect("retrospective",written,key) }) { asking=false } }
+    else if(asking) Column(Modifier.padding(top=20.dp)) { Consent(vm.ai.copy(history=false),material(written).length,{ asking=false; vm.reflect("retrospective",written,key) },{ asking=false },written.size) }
     else if(vm.ai.enabled && options.pro && written.isNotEmpty()) TextAction(if(result.isBlank()) tr("Rückblick schreiben lassen") else tr("Neu schreiben lassen"),Modifier.padding(top=8.dp),icon="turn",color=Accent) {
         asking=true
     }

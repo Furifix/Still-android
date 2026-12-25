@@ -123,6 +123,12 @@ class SkyTest {
             for(j in i+1 until stars.size) { val b=stars[j]; val dx=kotlin.math.abs(a.x-b.x); val apart=dx>=(maxOf(2*a.r,label)+maxOf(2*b.r,label))/2 || (if(a.y<b.y) b.y-b.r-(a.y+a.r+LABEL) else a.y-a.r-(b.y+b.r+LABEL))>=-1f; assertTrue("n=$n w=$w h=$h label=$label $a $b",apart) } }
     } }
     @Test fun theSameDreamsGiveTheSameSky() = assertEquals(constellation(m(6),List(6) { 70f },340f,224f),constellation(m(6),List(6) { 70f },340f,224f))
+    /** The dreams between the lights stay inside, off every light, and where they were last time. */
+    @Test fun dreamsStandBetweenTheLights() { val motifs=m(6); val names=List(6) { 70f }; val notes=List(9) { Note(id="d$it",mode=Mode.DREAM) }
+        for((w,h) in listOf(300f to 208f,346f to 208f,520f to 252f)) { val stars=constellation(motifs,names,w,h); val found=sparks(notes,motifs,stars,names,w,h)
+            assertTrue(found.isNotEmpty()); assertEquals(found,sparks(notes,motifs,stars,names,w,h))
+            found.forEach { d -> assertTrue("$w $d",d.x in 0f..w && d.y in 0f..h); stars.forEach { assertTrue("$w $d $it",kotlin.math.hypot(d.x-it.x,d.y-it.y)>=it.r-1f) } } }
+    }
     @Test fun moreDreamsMakeABiggerLight() { val s=constellation(m(6),List(6) { 70f },340f,224f); assertTrue(s.first().r>s.last().r) }
 }
 
