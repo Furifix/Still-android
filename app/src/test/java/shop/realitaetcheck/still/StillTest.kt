@@ -44,6 +44,6 @@ class StillTest {
     @Test fun providerFeedbackDoesNotEchoPrivateRequestContext() {
         assertEquals("Der Anbieter hat nicht rechtzeitig geantwortet.",
             providerError(java.net.SocketTimeoutException("private synthetic context")))
-        assertEquals("Keine Verbindung zum ausgewählten Anbieter.",providerError(Exception("private synthetic context")))
+        assertEquals("Keine Verbindung. Prüfe dein Internet.",providerError(Exception("private synthetic context")))
     }
 }

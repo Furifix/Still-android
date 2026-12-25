@@ -83,3 +83,16 @@ Offen ohne Gerät: Bildrate und Akku, Mikrofon und Spracherkennung auf echter Ha
 Offen ohne Gerät: Start der verkleinerten APK, Verbindung zwischen Uhr und Handy, Kauf über Google Play, Download des Sprachmodells auf dem Handy, Antwort einer echten KI, Mikrofon, Haptik, Biometrie, TalkBack, Bildrate, Akku und das Update über eine installierte 1.1.0.
 
 Nur vorbereitet: Konto und Sync. Vor einer Veröffentlichung müssen das Produkt `still_pro` in der Play Console angelegt, der Testschalter für die Bezahlschranke entfernt und die Lizenz des Sprachmodells geklärt werden.
+
+## Update 2.3.0
+
+- 141 Tests in der App, alle bestanden. Beim ersten vollständigen Lauf schlug einer fehl, weil er noch den alten Wortlaut einer Fehlermeldung erwartete. Nach der Anpassung wurde diese Testklasse erneut ausgeführt.
+- Ein Sprachmodell für alle neun Sprachen: NVIDIA Nemotron 3.5 ASR (560 ms, int8) mit sherpa-onnx 2.0.4. Wortfehlerrate mit je 10 vorgelesenen FLEURS-Sätzen, gemessen auf einem Linux-Server: Spanisch 3,8 %, Deutsch 5,4 bis 6,2 % (6 Sätze), Italienisch 8,1 %, Portugiesisch 8,8 %, Französisch 11,4 %, Englisch 11,8 %, Türkisch 15,6 %, Polnisch 16,6 %, Niederländisch 21,0 %. Die Stichproben sind klein, und anders geschriebene Zahlen zählen als Fehler. Das alte deutsche Modell lag auf denselben sechs Sätzen bei 3,1 %.
+- Aufwand auf demselben Server: etwa 0,28 der Echtzeit mit zwei Kernen und knapp 1 GB Arbeitsspeicher. Das sagt nichts Sicheres über ein Handy aus. Still bietet das Sprachpaket erst ab 5,2 GB gemeldetem Arbeitsspeicher und nur auf arm64 an.
+- Das Modell verschluckte die ersten Wörter, wenn der Ton sofort begann. Mit 0,8 Sekunden Stille vor dem Start und nach jeder Pause waren die Sätze in der Probe vollständig. Der letzte Punkt fehlt oft.
+- Export: Ein Test schreibt die Datei, liest sie wieder ein und prüft auch Passwort, falsches Passwort und ältere JSON-Dateien. Die Seite wurde in Chromium hell und dunkel angesehen.
+- Der Download setzt nach einem Abbruch fort. Das prüft ein Test mit nachgestellten Daten, nicht der echte Download auf einem Handy.
+
+Offen ohne Gerät: Tempo, Akku und Wärme des Sprachmodells auf einem Handy, Mikrofon, der Download von 682 MB, die Dateiauswahl beim Export, die vorbelegten KI-Modelle mit echtem Schlüssel und alles, was bei 2.2.0 als offen steht. Die Übersetzungen hat noch niemand gegengelesen, der die Sprache als Muttersprache spricht.
+
+Der Bereich Konto und Sync ist in den Einstellungen ausgeblendet, bis es einen Server gibt.
