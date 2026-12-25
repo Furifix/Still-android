@@ -91,6 +91,7 @@ Nur vorbereitet: Konto und Sync. Vor einer Veröffentlichung müssen das Produkt
 - Aufwand auf demselben Server: etwa 0,28 der Echtzeit mit zwei Kernen und knapp 1 GB Arbeitsspeicher. Das sagt nichts Sicheres über ein Handy aus. Still bietet das Sprachpaket erst ab 5,2 GB gemeldetem Arbeitsspeicher und nur auf arm64 an.
 - Das Modell verschluckte die ersten Wörter, wenn der Ton sofort begann. Mit 0,8 Sekunden Stille vor dem Start und nach jeder Pause waren die Sätze in der Probe vollständig. Der letzte Punkt fehlt oft.
 - Export: Ein Test schreibt die Datei, liest sie wieder ein und prüft auch Passwort, falsches Passwort und ältere JSON-Dateien. Die Seite wurde in Chromium hell und dunkel angesehen.
+- Android Lint meldet 0 Fehler und je 7 Warnungen in der App und der Uhr-App. Der Test der Uhr-App ist bestanden. Beide Testbuilds wurden gebaut, aber auf keinem Gerät gestartet.
 - Der Download setzt nach einem Abbruch fort. Das prüft ein Test mit nachgestellten Daten, nicht der echte Download auf einem Handy.
 
 Offen ohne Gerät: Tempo, Akku und Wärme des Sprachmodells auf einem Handy, Mikrofon, der Download von 682 MB, die Dateiauswahl beim Export, die vorbelegten KI-Modelle mit echtem Schlüssel und alles, was bei 2.2.0 als offen steht. Die Übersetzungen hat noch niemand gegengelesen, der die Sprache als Muttersprache spricht.
