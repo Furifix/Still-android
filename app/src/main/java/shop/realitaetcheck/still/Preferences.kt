@@ -45,7 +45,7 @@ private val groups = listOf(
     "Sicherheit" to listOf("privacy" to "Privatsphäre und Sicherung","account" to "Konto und Sync"),
     "Mehr aus Still" to listOf("pro" to "Still Pro","companion" to "Schreibbegleitung"))
 private val chapters = groups.flatMap { it.second }
-private fun lockName(minutes: Int)=when(minutes) { 0 -> "sofort"; 1 -> tr("nach 1 Minute"); else -> tr("nach %s Minuten",minutes) }
+private fun lockName(minutes: Int)=when(minutes) { 0 -> tr("sofort"); 1 -> tr("nach 1 Minute"); else -> tr("nach %s Minuten",minutes) }
 internal fun momentLine(plan: ReminderPlan): String {
     val on=plan.slots.filter { it.enabled }
     if(on.isEmpty() || plan.days==0) return tr("Keine Erinnerung")
@@ -400,7 +400,7 @@ private class Transfer { var secret=CharArray(0); var working by mutableStateOf(
     }
     Intro(tr("Privatsphäre und Sicherung"),tr("Nur du kannst lesen, was du schreibst."))
     Column(Modifier.fillMaxWidth().background(Recess,RoundedCornerShape(26.dp)).padding(horizontal=18.dp,vertical=10.dp)) {
-        listOf("lock" to "Jeder Eintrag, jeder Traum und jeder Entwurf liegt mit AES-256 verschlüsselt auf diesem Gerät. Der Schlüssel steckt im geschützten Speicher von Android und kommt dort nicht heraus.",
+        listOf("lock" to tr("Jeder Eintrag, jeder Traum und jeder Entwurf liegt mit AES-256 verschlüsselt auf diesem Gerät. Der Schlüssel steckt im geschützten Speicher von Android und kommt dort nicht heraus."),
             "shield" to tr("Es gibt keinen Server mit deinen Texten, kein Konto und keine Auswertung. Auch wir können nichts davon lesen."),
             "mic" to tr("Tonaufnahmen werden nie gespeichert."),
             "question" to tr("Ein Text geht nur an eine KI, wenn du ihn selbst sendest. Still fragt jedes Mal.")).forEach { (icon,line) ->
@@ -483,7 +483,7 @@ private class Transfer { var secret=CharArray(0); var working by mutableStateOf(
 
 @Composable private fun Licences() {
     val context=LocalContext.current
-    val texts by produceState(emptyList<Pair<String,String>>()) { value=withContext(Dispatchers.IO) { context.assets.list("").orEmpty().filter { it.endsWith(".txt") }.map { it.removeSuffix(tr(".txt")).replace(tr("-OFL")," (OFL)") to context.assets.open(it).bufferedReader().use { r -> r.readText() } } } }
+    val texts by produceState(emptyList<Pair<String,String>>()) { value=withContext(Dispatchers.IO) { context.assets.list("").orEmpty().filter { it.endsWith(".txt") }.map { it.removeSuffix(".txt").replace("-OFL"," (OFL)") to context.assets.open(it).bufferedReader().use { r -> r.readText() } } } }
     texts.forEach { (name,text) -> Text(name,Modifier.padding(top=14.dp,bottom=6.dp).semantics { heading() },color=Ink,style=Type.text(620)); Body(text.trim(),style=Type.small()) }
 }
 

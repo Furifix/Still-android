@@ -14,6 +14,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.*
 import androidx.compose.ui.geometry.Offset
@@ -22,6 +23,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.style.TextAlign
@@ -91,7 +93,8 @@ private fun send(context: Context,mood: Mood,done: (Boolean)->Unit) {
         val l=Offset(c.x+cos(time*2)*size.width*.12f,c.y+size.height*.14f)
         drawCircle(Brush.radialGradient(0f to mix(Mood::light).copy(alpha=.75f),1f to Color.Transparent,center=l,radius=r*.72f),r*.72f,l)
         // The name keeps a calm ground in every light.
-        drawCircle(Brush.radialGradient(0f to Color.Black.copy(alpha=.42f),1f to Color.Transparent,center=center,radius=size.minDimension*.42f),size.minDimension*.42f,center)
+        val calm=lerp(Color.Black,mix(Mood::deep),grown.coerceIn(0f,1f)*.8f)
+        drawRect(Brush.radialGradient(0f to calm.copy(alpha=.42f+.36f*grown.coerceIn(0f,1f)),1f to calm.copy(alpha=0f),center=center,radius=size.minDimension*(.42f+.28f*grown)))
     }) {
         if(kept==null) {
             HorizontalPager(pager,Modifier.fillMaxSize().rotaryScrollable(RotaryScrollableDefaults.snapBehavior(pager,rememberPagerSnap(pager)),focus).clickable(touch,null,onClickLabel=keepIt,role=Role.Button) {

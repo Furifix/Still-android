@@ -272,7 +272,7 @@ internal class SheetSpec(val title: String,val dirty: ()->Boolean,val from: Rect
     fun gone(spec: SheetSpec) { if(current===spec) { current=null; asking=false } }
     fun drop() { current=null; asking=false }
 }
-internal val LocalSheets = staticCompositionLocalOf<Sheets> { error(tr("No sheets")) }
+internal val LocalSheets = staticCompositionLocalOf<Sheets> { error("No sheets") }
 
 @Composable internal fun Unsaved(stay: ()->Unit,leave: ()->Unit) {
     Body(tr("Deine Eingabe ist noch nicht gesichert."),Modifier.padding(top=6.dp).semantics { liveRegion=LiveRegionMode.Assertive },color=Ink)
