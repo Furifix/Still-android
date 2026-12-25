@@ -18,6 +18,9 @@ import androidx.core.content.ContextCompat
         private set
     var requestPermission: ()->Unit={}
     var disclose: ()->Unit={}
+    /** Offers the ear for German once. Afterwards the phone's own recogniser is good enough until somebody wants it. */
+    var offer: ()->Unit={}
+    var offered=false
     var hush: ()->Unit={}
     /** Set between asking for the editor with voice and the editor being there. */
     var speakSoon by mutableStateOf(false)
@@ -33,7 +36,10 @@ import androidx.core.content.ContextCompat
         vm.rememberSelection(id,value.selection.start,value.selection.end)
         if(changed) vm.edit { it.copy(body=value.text) }
     }
-    fun insert(raw: String) {
+    /** Without the sounds of thinking and with the person's own words spelled their way. */
+    fun tidied(raw: String)=Tidy.clean(raw,vm.personal.words,vm.personal.tidy)
+    fun insert(said: String) {
+        val raw=tidied(said)
         if(raw.isBlank()) return
         val from=input.selection.min; val to=input.selection.max
         val text=glue(raw)
@@ -56,9 +62,10 @@ import androidx.core.content.ContextCompat
         when {
             speech.active -> speech.stop()
             speech.finishing -> Unit
+            speech.fits && !VoiceModel.ready && !offered -> { offered=true; offer() }
             speech.onDevice -> { remote=false; if(allowed) listen() else requestPermission() }
             speech.available -> if(remote && allowed) listen() else disclose()
-            else -> vm.message="Hier ist kein Sprachdienst installiert. Diktat über die Tastatur bleibt möglich."
+            else -> vm.message=tr("Hier ist kein Sprachdienst installiert. Diktat über die Tastatur bleibt möglich.")
         }
     }
     fun keep() { insert(speech.close()) }

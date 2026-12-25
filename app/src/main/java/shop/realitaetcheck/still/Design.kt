@@ -38,41 +38,53 @@ import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
-import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.*
 
 internal val German = Locale.forLanguageTag("de-DE")
-internal fun LocalDate.formatDe(pattern: String): String = format(DateTimeFormatter.ofPattern(pattern,German))
 
 // ---- Tokens ------------------------------------------------------------------------------
 
-internal val Ink = Color(0xFFFBF4EE)
-/** Secondary text on black. */
-internal val Muted = Color(0xFFCBB9B6)
+/** Every colour that is not light itself. In the bright setting the light turns to pastel, so one ink reads everywhere. */
+@Immutable internal class Tones(
+    val bright: Boolean,val ink: Color,val muted: Color,val onLight: Color,val accent: Color,val dimmed: Color,val softened: Color,val chosen: Color,
+    val smoke: Color,val rosewood: Color,val quiet: Color,val resting: Color,val ground: Color,val raised: Color,val recess: Color,
+    val unlit: Color,val hairline: Color,val fault: Color,val off: Color,val knob: Color,val destination: Color,val scrim: Color
+)
+internal val Dark = Tones(false,Color(0xFFFBF4EE),Color(0xFFCBB9B6),Color(0xFFEADAD5),Color(0xFFF3B7A2),Color(0xFFB9A8A5),Color(0xFFCDBFBB),Color(0xFF7B5A5E),
+    Color(0xFF130B0F),Color(0xFF5A2B33),Color(0xFF978886),Color(0xFF877B78),Color(0xFF000000),Color(0xFF000000),Color(0xFF1B1819),
+    Color(0xFFFBF4EE).copy(alpha=.065f),Color(0xFFFBF4EE).copy(alpha=.14f),Color(0xFFFFB4AB),Color(0xFF2A2527),Color(0xFFA89996),Color(0xFFA39492),Color(0xA8000000))
+internal val Bright = Tones(true,Color(0xFF2A1A1D),Color(0xFF6A5557),Color(0xFF543F43),Color(0xFF9A3F33),Color(0xFF74605F),Color(0xFF6A5557),Color(0xFFF0C3B2),
+    Color(0xFFFFFAF6),Color(0xFFF2CDBF),Color(0xFF7C6968),Color(0xFF7C6968),Color(0xFFFBF6F1),Color(0xFFFFFCF9),Color(0xFFF2E9E3),
+    Color(0xFF2A1A1D).copy(alpha=.055f),Color(0xFF2A1A1D).copy(alpha=.14f),Color(0xFFA3211B),Color(0xFFDCCFC9),Color(0xFFFFFFFF),Color(0xFF6A5557),Color(0x662A1A1D))
+internal var tone by mutableStateOf(Dark)
+/** What the phone and the person want. Tests hold it. */
+internal object Theme { var held: Boolean?=null }
+
+internal val Ink get()=tone.ink
+/** Secondary text on the page. */
+internal val Muted get()=tone.muted
 /** Secondary text on light. */
-internal val OnLight = Color(0xFFEADAD5)
-internal val Accent = Color(0xFFF3B7A2)
+internal val OnLight get()=tone.onLight
+internal val Accent get()=tone.accent
 /** Text on glass while an action has to wait. */
-internal val Dimmed = Color(0xFFB9A8A5)
+internal val Dimmed get()=tone.dimmed
 /** Days without an entry, set on the light. */
-internal val Softened = Color(0xFFCDBFBB)
-internal val Chosen = Color(0xFF7B5A5E)
-internal val Passing = Color(0xFF000000)
+internal val Softened get()=tone.softened
+internal val Chosen get()=tone.chosen
 /** The two tints of the smoked glass. */
-internal val Smoke = Color(0xFF130B0F)
-internal val Rosewood = Color(0xFF5A2B33)
-internal val Quiet = Color(0xFF978886)
-internal val Resting = Color(0xFF877B78)
-internal val Ground = Color(0xFF000000)
-/** Sheets and anything that lies above the page: pure black, held by [floating]'s fine rim. */
-internal val Raised = Color(0xFF000000)
-internal val Recess = Color(0xFF1B1819)
+internal val Smoke get()=tone.smoke
+internal val Rosewood get()=tone.rosewood
+internal val Quiet get()=tone.quiet
+internal val Resting get()=tone.resting
+internal val Ground get()=tone.ground
+/** Sheets and anything that lies above the page, held by [floating]'s fine rim. */
+internal val Raised get()=tone.raised
+internal val Recess get()=tone.recess
 /** A day without light. */
-internal val Unlit = Ink.copy(alpha=.065f)
-internal val Hairline = Ink.copy(alpha=.14f)
-internal val Fault = Color(0xFFFFB4AB)
+internal val Unlit get()=tone.unlit
+internal val Hairline get()=tone.hairline
+internal val Fault get()=tone.fault
 
 internal object Springs {
     val action = spring<Float>(.92f,130f)
@@ -131,10 +143,10 @@ internal val stillTypography = Typography(
     bodyLarge=Type.text(),bodyMedium=Type.note(),bodySmall=Type.note(),
     labelLarge=Type.note(620),labelMedium=Type.note(550),labelSmall=Type.small(550)
 )
-internal val inkScheme = darkColorScheme(primary=Accent,onPrimary=Color(0xFF2A1512),primaryContainer=Color(0xFF7B5A5E),onPrimaryContainer=Ink,
-    secondaryContainer=Color(0xFF7B5A5E),onSecondaryContainer=Ink,tertiaryContainer=Color(0xFF7B5A5E),onTertiaryContainer=Ink,
-    background=Ground,surface=Ground,onSurface=Ink,onBackground=Ink,surfaceVariant=Recess,surfaceContainerHighest=Recess,surfaceContainerHigh=Raised,
-    onSurfaceVariant=Muted,outline=Quiet,outlineVariant=Hairline,error=Fault)
+internal fun schemeOf(t: Tones): ColorScheme { val base=if(t.bright) lightColorScheme() else darkColorScheme()
+    return base.copy(primary=t.accent,onPrimary=t.ground,primaryContainer=t.chosen,onPrimaryContainer=t.ink,secondaryContainer=t.chosen,onSecondaryContainer=t.ink,tertiaryContainer=t.chosen,onTertiaryContainer=t.ink,
+        background=t.ground,surface=t.ground,onSurface=t.ink,onBackground=t.ink,surfaceVariant=t.recess,surfaceContainerHighest=t.recess,surfaceContainerHigh=t.raised,
+        onSurfaceVariant=t.muted,outline=t.quiet,outlineVariant=t.hairline,error=t.fault) }
 
 // ---- Text --------------------------------------------------------------------------------
 
@@ -157,17 +169,20 @@ private val outlines = mapOf(
     "pen" to "M15.6 4.6a2 2 0 0 1 2.9 0l.9.9a2 2 0 0 1 0 2.9L9 18.8 4.5 19.5 5.2 15z",
     "mic" to "${pill(9f,3f,6f,11f,3f)} M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21",
     "back" to "M19 12H5M11 6l-6 6 6 6","check" to "M5 12.5l4.5 4.5L19 7.5","search" to "${ring(11f,11f,6.5f)} M16 16l4 4",
-    "bookmark" to "M7 4h10v16l-5-3.6L7 20z","chevron" to "M9.5 6l6 6-6 6","previous" to "M14.5 6l-6 6 6 6","down" to "M6 9.5l6 6 6-6",
+    "bookmark" to "M7 4h10v16l-5-3.6L7 20z","chevron" to "M9.5 6l6 6-6 6","previous" to "M14.5 6l-6 6 6 6","down" to "M6 9.5l6 6 6-6","up" to "M6 14.5l6-6 6 6",
     "close" to "M6.5 6.5l11 11M17.5 6.5l-11 11","plus" to "M12 5v14M5 12h14","turn" to "M19 12a7 7 0 1 1-2.2-5.1M17.5 3.5v3.8h-3.8",
     "clock" to "${ring(12f,12f,8f)} M12 7.5V12l3 2",
     "more" to "M5 8h14M5 16h9","focus" to "M9 4H4v5M15 4h5v5M20 15v5h-5M9 20H4v-5",
     "lock" to "M8 11V8a4 4 0 0 1 8 0v3 ${pill(5f,11f,14f,9.5f,3f)}",
+    "letter" to "${pill(3.5f,5.5f,17f,13f,3f)} M4.5 7.5l7.5 6 7.5-6","shield" to "M12 3.5l7 2.6v5.4c0 4.4-2.9 7.6-7 9-4.1-1.4-7-4.6-7-9V6.1z M9 12l2.2 2.2L15.2 10",
+    "question" to "M9 9.2a3 3 0 1 1 4.4 2.7c-1 .6-1.4 1.1-1.4 2.3M12 17.8v.1","day" to "${pill(4f,5.5f,16f,14f,3.2f)} M4.5 10h15M8.5 3.5v3.5M15.5 3.5v3.5",
     "trash" to "M5 7h14M9.5 7V4.5h5V7M7 7l.8 12.5h8.4L17 7"
 )
 private val solids = mapOf(
     "stop" to pill(7f,7f,10f,10f,2.5f),
     "today" to "M4.2 14.2a7.8 7.8 0 1 1 15.6 0z ${pill(3f,16.6f,18f,2f,1f)}",
     "journal" to listOf(4f to 3.5f,13f to 3.5f,4f to 13f,13f to 13f).joinToString(" ") { (x,y) -> pill(x,y,7f,7.8f,2.4f) },
+    "letters" to "M6 5h12a3 3 0 0 1 3 3v.4l-9 5.4-9-5.4V8a3 3 0 0 1 3-3zM3 10.8l8.3 5a1.4 1.4 0 0 0 1.4 0l8.3-5V16a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3z",
     "reflections" to listOf(3.5f,10f,16.5f).joinToString(" ") { pill(it,5f,4.2f,14f,2.1f) }
 )
 @Composable internal fun Glyph(id: String,modifier: Modifier=Modifier,color: Color=Ink,size: Dp=22.dp,filled: Boolean=false) {
@@ -258,6 +273,18 @@ internal fun Modifier.pressable(source: MutableInteractionSource,press: State<Fl
     }
 }
 
+@Composable internal fun Knob(on: Boolean) { val look=LocalLook.current; val place by animateFloatAsState(if(on) 1f else 0f,look.of(Springs.switch),label="knob"); Knob({ place }) { 0f } }
+@Composable internal fun Knob(at: ()->Float,press: ()->Float) {
+    val look=LocalLook.current
+    Canvas(Modifier.size(64.dp,34.dp)) {
+        val place=at()
+        val on=place.coerceIn(0f,1f)
+        drawRoundRect(lerp(tone.off,if(tone.bright) tone.accent else tone.chosen,on),cornerRadius=CornerRadius(17.dp.toPx()))
+        if(look.contrast) drawRoundRect(Muted,cornerRadius=CornerRadius(17.dp.toPx()),style=Stroke(1.dp.toPx()))
+        val w=(34+6*press()).dp.toPx(); val inset=4.dp.toPx()
+        drawRoundRect(lerp(tone.knob,if(tone.bright) tone.raised else Ink,on),Offset(inset+(size.width-inset*2-w)*place,inset),Size(w,26.dp.toPx()),CornerRadius(13.dp.toPx()))
+    }
+}
 @Composable internal fun SwitchRow(title: String,checked: Boolean,modifier: Modifier=Modifier,sub: String="",enabled: Boolean=true,change: (Boolean)->Unit) {
     val feel=LocalHapticFeedback.current
     val look=LocalLook.current
@@ -279,13 +306,7 @@ internal fun Modifier.pressable(source: MutableInteractionSource,press: State<Fl
             Text(title,color=if(enabled) Ink else Quiet,style=Type.text(620))
             if(sub.isNotEmpty()) Text(sub,color=Muted,style=Type.note())
         }
-        Canvas(Modifier.size(64.dp,34.dp)) {
-            val on=place.coerceIn(0f,1f)
-            drawRoundRect(lerp(Color(0xFF2A2527),Color(0xFF7B5A5E),on),cornerRadius=CornerRadius(17.dp.toPx()))
-            if(look.contrast) drawRoundRect(Muted,cornerRadius=CornerRadius(17.dp.toPx()),style=Stroke(1.dp.toPx()))
-            val w=(34+6*press.value).dp.toPx(); val inset=4.dp.toPx()
-            drawRoundRect(lerp(Color(0xFFA89996),Ink,on),Offset(inset+(size.width-inset*2-w)*place,inset),Size(w,26.dp.toPx()),CornerRadius(13.dp.toPx()))
-        }
+        Knob({ place },{ press.value })
     }
 }
 
@@ -366,17 +387,17 @@ internal fun Modifier.pressable(source: MutableInteractionSource,press: State<Fl
 }
 
 /** Label above, text on a recessed strip, help or fault right below. */
-@Composable internal fun Field(value: String,change: (String)->Unit,label: String,modifier: Modifier=Modifier,help: String="",fault: String="",keyboard: KeyboardOptions=KeyboardOptions.Default,masked: VisualTransformation=VisualTransformation.None,single: Boolean=true,trailing: (@Composable ()->Unit)?=null) {
+@Composable internal fun Field(value: String,change: (String)->Unit,label: String,modifier: Modifier=Modifier,help: String="",fault: String="",keyboard: KeyboardOptions=KeyboardOptions.Default,masked: VisualTransformation=VisualTransformation.None,single: Boolean=true,hint: String=tr("Hier tippen"),done: (()->Unit)?=null,trailing: (@Composable ()->Unit)?=null) {
     val touch=remember { MutableInteractionSource() }
     val focused by touch.collectIsFocusedAsState()
     Column(modifier.fillMaxWidth().padding(vertical=7.dp)) {
         Text(label,Modifier.padding(bottom=6.dp).clearAndSetSemantics {},color=Muted,style=Type.note(550))
         BasicTextField(value,change,Modifier.fillMaxWidth().semantics { contentDescription=label; if(fault.isNotEmpty()) error(fault) },singleLine=single,textStyle=Type.text().copy(color=Ink),
-            cursorBrush=SolidColor(Accent),keyboardOptions=keyboard,visualTransformation=masked,interactionSource=touch,decorationBox={ inner ->
+            cursorBrush=SolidColor(Accent),keyboardOptions=keyboard,keyboardActions=androidx.compose.foundation.text.KeyboardActions(onDone=done?.let { act -> { act() } }),visualTransformation=masked,interactionSource=touch,decorationBox={ inner ->
                 Row(Modifier.fillMaxWidth().heightIn(min=54.dp).clip(RoundedCornerShape(14.dp)).background(Recess)
                     .border(if(focused || fault.isNotEmpty()) 1.5.dp else 1.dp,if(fault.isNotEmpty()) Fault else if(focused) Accent else Quiet.copy(alpha=.55f),RoundedCornerShape(14.dp))
                     .padding(start=16.dp,end=if(trailing==null) 16.dp else 4.dp,top=4.dp,bottom=4.dp),verticalAlignment=Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f).padding(vertical=8.dp)) { inner() }
+                    Box(Modifier.weight(1f).padding(vertical=8.dp)) { if(value.isEmpty()) Text(hint,Modifier.clearAndSetSemantics {},color=Quiet,style=Type.text(),maxLines=1,overflow=TextOverflow.Ellipsis); inner() }
                     trailing?.invoke()
                 }
             })

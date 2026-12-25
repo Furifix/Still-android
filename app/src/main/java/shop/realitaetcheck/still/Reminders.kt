@@ -16,7 +16,20 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.ZoneId
 import java.util.concurrent.TimeUnit
+
+internal const val REFLECT="shop.realitaetcheck.still.REFLECT"
+internal const val LETTERS="shop.realitaetcheck.still.LETTERS"
+/** A worker starts without the app, so it asks for the language itself. */
+private suspend fun speak(context: Context) = Tongue.use(context,context.settingsStore.data.first()[Preference.language].orEmpty())
+/** One line a day, never a reproach. */
+internal fun called(time: LocalTime,day: LocalDate): String {
+    val lines=when(time.hour) { in 4..10 -> listOf("Was bringt der Tag?","Ein Satz, bevor es losgeht?","Guten Morgen. Wie bist du aufgewacht?")
+        in 11..16 -> listOf("Kurz Luft holen?","Was war bis jetzt gut?","Ein Gedanke zwischendurch?")
+        else -> listOf("Was bleibt von heute?","Zwei Minuten nur für dich?","Magst du den Tag kurz ablegen?") }
+    return tr(lines[Math.floorMod(day.toEpochDay().toInt(),lines.size)])
+}
 
 internal data class Reminder(val name: String,val time: String,val enabled: Boolean = false)
 internal data class ReminderPlan(
@@ -75,14 +88,46 @@ class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWork
             } }.getOrDefault(true)
             if(found) return Result.success()
         }
+        speak(ctx)
         val channel = "still_local"
-        manager.createNotificationChannel(NotificationChannel(channel,"Erinnerungen",NotificationManager.IMPORTANCE_DEFAULT))
-        val intent=Intent(ctx,MainActivity::class.java).setAction("shop.realitaetcheck.still.REFLECT")
+        manager.createNotificationChannel(NotificationChannel(channel,tr("Erinnerungen"),NotificationManager.IMPORTANCE_DEFAULT))
+        val intent=Intent(ctx,MainActivity::class.java).setAction(REFLECT)
         val pending=PendingIntent.getActivity(ctx,1,intent,PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         manager.notify(1,NotificationCompat.Builder(ctx,channel).setSmallIcon(R.drawable.still_notification)
-            .setContentTitle("Still").setContentText("Zeit für einen kleinen Rückblick?")
+            .setContentTitle("Still").setContentText(called(LocalTime.now(),day))
             .setVisibility(NotificationCompat.VISIBILITY_SECRET).setAutoCancel(true).setContentIntent(pending).build())
         history.edit().apply { due.forEach { (i,_) -> putString("slot_$i",day.toString()) } }.apply()
+        return Result.success()
+    }
+}
+
+/** One quiet piece of work per letter that is still closed. Anything that no longer waits is taken back. */
+internal fun scheduleLetters(context: Context,letters: List<Note>) {
+    val work=WorkManager.getInstance(context)
+    val seen=context.getSharedPreferences("letter_plan",Context.MODE_PRIVATE)
+    val wanted=letters.filter { it.sealed(LocalDate.now()) }.associate { it.id to it.opens }
+    val before=seen.all.mapValues { it.value.toString() }
+    if(before==wanted) return
+    (before.keys-wanted.keys).forEach { id -> if(letters.none { it.id==id && it.opens.isNotBlank() && !it.opened }) work.cancelUniqueWork("letter_$id") }
+    wanted.forEach { (id,opens) -> if(before[id]!=opens) {
+        // Nine in the morning of its day. The notice names neither the letter nor a word of it.
+        val at=LocalDate.parse(opens).atTime(9,0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        work.enqueueUniqueWork("letter_$id",ExistingWorkPolicy.REPLACE,OneTimeWorkRequestBuilder<LetterWorker>()
+            .setInitialDelay((at-System.currentTimeMillis()).coerceAtLeast(0),TimeUnit.MILLISECONDS).build())
+    } }
+    seen.edit().clear().apply { wanted.forEach { (id,opens) -> putString(id,opens) } }.apply()
+}
+class LetterWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context,params) {
+    override suspend fun doWork(): Result {
+        val ctx=applicationContext
+        if(Build.VERSION.SDK_INT>=33 && ContextCompat.checkSelfPermission(ctx,Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED) return Result.success()
+        speak(ctx)
+        val manager=ctx.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(NotificationChannel("still_letters",tr("Briefe an dich"),NotificationManager.IMPORTANCE_DEFAULT))
+        val pending=PendingIntent.getActivity(ctx,2,Intent(ctx,MainActivity::class.java).setAction(LETTERS),PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        manager.notify(2,NotificationCompat.Builder(ctx,"still_letters").setSmallIcon(R.drawable.still_notification)
+            .setContentTitle("Still").setContentText(tr("Ein Brief von dir ist angekommen."))
+            .setVisibility(NotificationCompat.VISIBILITY_SECRET).setAutoCancel(true).setContentIntent(pending).build())
         return Result.success()
     }
 }

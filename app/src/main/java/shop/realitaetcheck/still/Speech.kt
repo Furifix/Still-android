@@ -16,7 +16,10 @@ internal class SpeechInput(private val context: Context) {
     private var recognizer: SpeechRecognizer? = null
     private var hearing: Hearing? = null
     private val main=Handler(Looper.getMainLooper())
-    val own=Voice.supported(context)
+    /** Still understands German itself, once its ear is loaded. Every other language is the phone's. */
+    val fits get()=Voice.supported() && Tongue.code=="de"
+    val own get()=fits && VoiceModel.ready
+    init { VoiceModel.look(context) }
     var active by mutableStateOf(false)
         private set
     var finishing by mutableStateOf(false)
@@ -33,7 +36,7 @@ internal class SpeechInput(private val context: Context) {
         if (active || finishing) return
         if (own) { listen(commit,report); return }
         if (!available || !onDevice && !allowRemote) {
-            report("Auf diesem Gerät ist kein lokaler Sprachdienst verfügbar."); return
+            report(tr("Auf diesem Gerät ist kein lokaler Sprachdienst verfügbar.")); return
         }
         try {
             val engine = if (Build.VERSION.SDK_INT >= 31 && onDevice && !allowRemote) SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
@@ -61,12 +64,12 @@ internal class SpeechInput(private val context: Context) {
                 override fun onError(error: Int) {
                     val text = partial
                     val message = when(error) {
-                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Mikrofonzugriff wurde verweigert."
+                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> tr("Mikrofonzugriff wurde verweigert.")
                         SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED, SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ->
-                            "Deutsch ist beim gewählten Sprachdienst nicht verfügbar."
+                            tr("Deine Sprache ist beim gewählten Sprachdienst nicht verfügbar.")
                         SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT ->
-                            if(text.isBlank()) "Es wurde keine Sprache erkannt." else null
-                        else -> "Die Spracherkennung wurde unterbrochen."
+                            if(text.isBlank()) tr("Es wurde keine Sprache erkannt.") else null
+                        else -> tr("Die Spracherkennung wurde unterbrochen.")
                     }
                     end(text,message)
                 }
@@ -78,13 +81,13 @@ internal class SpeechInput(private val context: Context) {
             })
             engine.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE,"de-DE")
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE,Tongue.locale.toLanguageTag())
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS,true)
                 putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE,!allowRemote)
             })
         } catch (_: Exception) {
             close()
-            report("Das Mikrofon konnte nicht gestartet werden.")
+            report(tr("Das Mikrofon konnte nicht gestartet werden."))
         }
     }
     private fun listen(commit: (String) -> Unit,report: (String) -> Unit) {
@@ -97,7 +100,7 @@ internal class SpeechInput(private val context: Context) {
             done={ text,fault -> here {
                 close()
                 if(text.isNotBlank()) commit(text)
-                else report(if(fault==null) "Es wurde keine Sprache erkannt." else if(fault is IllegalStateException) "Das Mikrofon ist gerade belegt." else "Die Spracherkennung konnte nicht starten.")
+                else report(if(fault==null) tr("Es wurde keine Sprache erkannt.") else if(fault is IllegalStateException) tr("Das Mikrofon ist gerade belegt.") else tr("Die Spracherkennung konnte nicht starten."))
             } })
         hearing=now
         now.start()

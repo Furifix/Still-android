@@ -133,6 +133,8 @@ uniform float grain;
 uniform float crop;
 uniform float center;
 uniform float cap;
+uniform float day;
+uniform float3 paper;
 uniform float4 bed;
 uniform float4 pts[7];
 uniform float3 lab[7];
@@ -184,6 +186,15 @@ float3 sky(float2 p) {
     float3 c = toRgb(L);
     return c*smoothstep(.012,.06,dot(c,float3(.2126,.7152,.0722)));
 }
+// By day the same field is painted onto paper: what was dark is the paper itself, what glowed is its colour.
+float3 onPaper(float3 c) {
+    float3 v = pow(max(c,0.0),float3(2.2));
+    float l = pow(dot(v,float3(.4122,.5363,.0514)),.3333); float m = pow(dot(v,float3(.2119,.6807,.1074)),.3333); float s = pow(dot(v,float3(.0883,.2817,.6299)),.3333);
+    float3 L = float3(.2105*l+.7936*m-.0041*s,1.978*l-2.4286*m+.4506*s,.0259*l+.7828*m-.8087*s);
+    float w = smoothstep(.10,.86,L.x);
+    float3 p = toRgb(float3(mix(.968,.968-day,w),L.yz*mix(.55,.92,w)));
+    return mix(paper,p,smoothstep(.02,.34,L.x));
+}
 half4 main(float2 xy) {
     float2 local = xy-org;
     float r = local.y < ext.y*.5 ? radius.x : radius.y;
@@ -199,6 +210,12 @@ half4 main(float2 xy) {
         c = expo(c,.125,1.0-smoothstep(0.0,64.0*density,length(max(e,0.0))));
     }
     c = expo(c,cap,1.0);
+    if (day > 0.0) {
+        c = onPaper(c);
+        float2 at = floor(xy*2.0/density);
+        c += ((h2(at)+h2(at+57.0)-1.0)*.5+(vn(xy*2.0/density/2.6+3.0)-.5)*.5)*grain*.16*(1.0-smoothstep(.80,.985,dot(c,float3(.3333))));
+        return half4(half3(clamp(c,0.0,1.0)*mask),mask);
+    }
     float l = dot(c,float3(.2126,.7152,.0722));
     float lift = smoothstep(.010,.12,l)*(1.0-.45*smoothstep(.35,.8,l));
     float2 cell = floor(xy*2.0/density);
@@ -219,6 +236,7 @@ uniform float tint;
 uniform float press;
 uniform float clear;
 uniform float contrast;
+uniform float day;
 
 float sdr(float2 p) { float2 b = abs(p-size*.5)-size*.5+radius; return length(max(b,0.0))+min(max(b.x,b.y),0.0)-radius; }
 float h1(float2 p) { return fract(52.9829189*fract(dot(p,float2(.06711056,.00583715)))); }
@@ -245,6 +263,19 @@ half4 main(float2 xy) {
         s += float3(content.eval(at+ca).r,content.eval(at).g,content.eval(at-ca).b);
     }
     s /= 9.0;
+    if (day > 0.5) {
+        // Frosted by day: brighter than what lies behind it, with a white rim above and a warm one below.
+        float mean = dot(s,float3(.3333));
+        float3 f0 = mix(float3(mean),s,1.35);
+        f0 = mix(f0,float3(1.0,.985,.97),mix(.62,.34,clear)-.16*tint);
+        f0 = mix(f0,f0*float3(.985,.90,.87),tint*.55);
+        float side = dot(n,normalize(float2(-.55,-.84)));
+        float h = (d/density+.9)/.75; float line = exp(-h*h);
+        f0 += float3(1.0)*line*max(side,0.0)*.55;
+        f0 = mix(f0,float3(.36,.22,.22),line*(.13+.22*max(-side,0.0)+.35*contrast));
+        f0 = mix(f0,float3(.36,.22,.22),.05*pow(t,3.0)*max(-side,0.0)+.05*press);
+        return half4(half3(clamp(f0,0.0,1.0)*mask),mask);
+    }
     float lum = dot(s,float3(.2126,.7152,.0722));
     s = mix(float3(lum),s,1.28);
     float3 smoke = s*mix(.52,1.10,tint)*mix(.86,1.32,clear)+float3(.030,.020,.026)*(1.0-tint)+float3(.20,.105,.120)*tint*(1.0-smoothstep(.02,.35,lum));
@@ -265,6 +296,8 @@ half4 main(float2 xy) {
 """
 
 private fun capOf(b: Beam)=if(b.contrast) .30f else 4f
+/** How far the colour leaves the paper: a stage stays pale enough for text, a small window may be deeper. */
+private fun dayOf(b: Beam)=if(!tone.bright) 0f else mix(.17f,.25f,b.crop)*(if(b.contrast) .75f else 1f)
 
 @RequiresApi(33)
 internal class BeamPainter {
@@ -288,6 +321,8 @@ internal class BeamPainter {
         s.setFloatUniform("crop",b.crop)
         s.setFloatUniform("center",b.center)
         s.setFloatUniform("cap",capOf(b))
+        s.setFloatUniform("day",dayOf(b))
+        s.setFloatUniform("paper",Ground.red,Ground.green,Ground.blue)
         s.setFloatUniform("bed",floatArrayOf(b.bed.left,b.bed.top,b.bed.width,b.bed.height))
         if(seed!=b.seed) s.setFloatUniform("seed",b.seed)
         if(seed!=b.seed || time!=b.time) { s.setFloatUniform("pts",points(b.seed,b.time)); seed=b.seed; time=b.time }
@@ -301,8 +336,7 @@ internal class BeamPainter {
 internal object SoftLight {
     private fun fract(x: Float)=x-floor(x)
     private fun smooth(a: Float,b: Float,x: Float): Float { val t=((x-a)/(b-a)).coerceIn(0f,1f); return t*t*(3-2*t) }
-    private fun mix(a: Float,b: Float,t: Float)=a+(b-a)*t
-    private fun hash(x: Float,y: Float): Float {
+        private fun hash(x: Float,y: Float): Float {
         var a=fract(x*.1031f); var b=fract(y*.1031f); var c=fract(x*.1031f)
         val d=a*(b+33.33f)+b*(c+33.33f)+c*(a+33.33f)
         a+=d; b+=d; c+=d
@@ -354,7 +388,20 @@ internal object SoftLight {
         for(i in 0..2) c[i]*=keep
         if(b.center>0f) limit(c,.104f,b.center*(1-smooth(.20f,.52f,hypot(x-.5f,(y-.5f)*.95f))))
         limit(c,capOf(b),1f)
+        val day=dayOf(b)
+        if(day>0f) return onPaper(c,day)
         return c
+    }
+    private fun onPaper(c: FloatArray,day: Float): FloatArray {
+        val r=c[0].coerceAtLeast(0f).pow(2.2f); val g=c[1].coerceAtLeast(0f).pow(2.2f); val b=c[2].coerceAtLeast(0f).pow(2.2f)
+        val l=(.4122f*r+.5363f*g+.0514f*b).pow(1/3f); val m=(.2119f*r+.6807f*g+.1074f*b).pow(1/3f); val s=(.0883f*r+.2817f*g+.6299f*b).pow(1/3f)
+        val light=.2105f*l+.7936f*m-.0041f*s; val w=smooth(.10f,.86f,light); val k=mix(.55f,.92f,w)
+        val aa=(1.978f*l-2.4286f*m+.4506f*s)*k; val bb=(.0259f*l+.7828f*m-.8087f*s)*k; val ll=mix(.968f,.968f-day,w)
+        val x=(ll+.3963f*aa+.2158f*bb).pow(3); val y=(ll-.1056f*aa-.0639f*bb).pow(3); val z=(ll-.0895f*aa-1.2915f*bb).pow(3)
+        val p=floatArrayOf(4.0767f*x-3.3077f*y+.2310f*z,-1.2684f*x+2.6098f*y-.3413f*z,-.0042f*x-.7034f*y+1.7076f*z)
+        val on=smooth(.02f,.34f,light); val paper=floatArrayOf(Ground.red,Ground.green,Ground.blue)
+        for(i in 0..2) p[i]=mix(paper[i],p[i].coerceIn(0f,1f).pow(1/2.2f),on)
+        return p
     }
     fun bitmap(w: Int,h: Int,aspect: Float,b: Beam): Bitmap {
         val pts=points(b.seed,b.time); val lab=pointLabs(b.labs); val out=IntArray(w*h)
@@ -377,23 +424,23 @@ internal object SoftLight {
         // Eight small pictures a second, stretched and smoothed, are enough to see it drift.
         val still=b.copy(time=floor(b.time*8)/8,top=0f,bottom=0f,bed=Rect.Zero,grain=0f)
         val aspect=rect.width/rect.height
-        if(cache[0]!=still || cache[1]!=(aspect*20).roundToInt()) {
+        if(cache[0]!=still || cache[1]!=(aspect*20).roundToInt() || cache[3]!=tone.bright) {
             val small=max(rect.width,rect.height)<220*density
             val w=if(small) 22 else if(b.time>0f) 34 else 46
             cache[2]=bitmap(w,(w/aspect).roundToInt().coerceIn(12,110),aspect,still)
-            cache[0]=still; cache[1]=(aspect*20).roundToInt()
+            cache[0]=still; cache[1]=(aspect*20).roundToInt(); cache[3]=tone.bright
         }
         val path=Path().apply { addRoundRect(RoundRect(rect,CornerRadius(b.top),CornerRadius(b.top),CornerRadius(b.bottom),CornerRadius(b.bottom))) }
         clipPath(path) {
             val canvas=drawContext.canvas.nativeCanvas
             val target=android.graphics.RectF(rect.left,rect.top,rect.right,rect.bottom)
             canvas.drawBitmap(cache[2] as Bitmap,null,target,Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG))
-            if(b.grain>0f && b.sink<=0f) canvas.drawRect(target,Paint().apply {
+            if(b.grain>0f && b.sink<=0f && !tone.bright) canvas.drawRect(target,Paint().apply {
                 shader=android.graphics.BitmapShader(noiseTile,android.graphics.Shader.TileMode.REPEAT,android.graphics.Shader.TileMode.REPEAT)
                 alpha=(b.grain/.4f*255).toInt().coerceIn(0,255)
             })
             if(b.bed.width>0f) canvas.drawRect(b.bed.left,b.bed.top,b.bed.right,b.bed.bottom,Paint().apply {
-                color=android.graphics.Color.argb(150,0,0,0); maskFilter=android.graphics.BlurMaskFilter(30*density,android.graphics.BlurMaskFilter.Blur.NORMAL)
+                color=if(tone.bright) android.graphics.Color.argb(120,251,246,241) else android.graphics.Color.argb(150,0,0,0); maskFilter=android.graphics.BlurMaskFilter(30*density,android.graphics.BlurMaskFilter.Blur.NORMAL)
             })
         }
     }
@@ -404,7 +451,7 @@ private val painter: Any? by lazy {
     if(Build.VERSION.SDK_INT>=33) runCatching { BeamPainter() }.onFailure { android.util.Log.w("StillOptics","AGSL light unavailable",it) }.getOrNull() else null
 }
 @Composable internal fun rememberLight(): DrawScope.(Rect,Beam)->Unit {
-    val cache=remember { arrayOfNulls<Any>(3) }
+    val cache=remember { arrayOfNulls<Any>(4) }
     return remember { { rect: Rect,beam: Beam ->
         if(beam.level>.004f && rect.width>1f && rect.height>1f) {
             val p=painter
@@ -441,7 +488,7 @@ internal val LocalAmbient=staticCompositionLocalOf<Ambient?> { null }
     val light=rememberLight(); val look=LocalLook.current
     Spacer(modifier.fillMaxWidth().height(height).drawBehind {
         light(size.toRect(),Beam(ambient.light,.62f,.62f,quiet=.5f,time=ambient.time,grain=look.grain,crop=1f,contrast=look.contrast))
-        drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha=.15f+from),.45f to Color.Black.copy(alpha=.5f+from*.5f),1f to Color.Black))
+        drawRect(Brush.verticalGradient(0f to Ground.copy(alpha=.15f+from),.45f to Ground.copy(alpha=.5f+from*.5f),1f to Ground))
     })
 }
 internal fun Modifier.backdrop(target: Backdrop,paint: DrawScope.()->Unit)=
@@ -451,18 +498,8 @@ internal fun Modifier.backdrop(target: Backdrop,paint: DrawScope.()->Unit)=
         drawLayer(target.layer)
     }
 
-/** The edge of a stage of light on black. A breath of its own colour keeps all four corners readable, also where the light is dark. */
-internal fun DrawScope.stageEdge(r: Rect,radius: Float,labs: Labs,alpha: Float) {
-    if(alpha<=.01f || radius<=0f) return
-    val tone=lerp(Color.Black,labs.glow(),.5f)
-    val corner=CornerRadius(radius)
-    drawRoundRect(Brush.verticalGradient(0f to tone.copy(alpha=.42f*alpha),.5f to tone.copy(alpha=.10f*alpha),1f to Color.Transparent,startY=r.top,endY=r.bottom),r.topLeft,r.size,corner,blendMode=BlendMode.Screen)
-    val w=1.dp.toPx()
-    drawRoundRect(Brush.verticalGradient(listOf(Ink.copy(alpha=.20f*alpha),Ink.copy(alpha=.05f*alpha)),r.top,r.bottom),r.topLeft+Offset(w/2,w/2),Size(r.width-w,r.height-w),corner,style=Stroke(w))
-}
-
 /** One patch of light in a day, a mood or a slider. */
-@Composable internal fun LightPatch(labs: Labs,seed: Float,modifier: Modifier=Modifier,radius: Dp=14.dp,crop: Boolean=true,center: Boolean=true,level: Float=1f,bottom: Dp=radius,quiet: Float=0f,bed: Rect=Rect.Zero,into: Backdrop?=null,edge: Boolean=false,time: ()->Float={ 0f }) {
+@Composable internal fun LightPatch(labs: Labs,seed: Float,modifier: Modifier=Modifier,radius: Dp=14.dp,crop: Boolean=true,center: Boolean=true,level: Float=1f,bottom: Dp=radius,quiet: Float=0f,bed: Rect=Rect.Zero,into: Backdrop?=null,time: ()->Float={ 0f }) {
     val light=rememberLight()
     val look=LocalLook.current
     val fade=animateLabs(labs,look.calm)
@@ -471,7 +508,6 @@ internal fun DrawScope.stageEdge(r: Rect,radius: Float,labs: Labs,alpha: Float) 
         val k=if(small) 1f-((max(size.width,size.height)/density-72f)/98f).coerceIn(0f,1f) else 0f
         light(size.toRect(),Beam(fade.value,seed,level,quiet=quiet,grain=look.grain,crop=if(crop) 1f else 0f,center=k,
             top=min(radius.toPx(),size.minDimension/2),bottom=min(bottom.toPx(),size.minDimension/2),bed=bed,contrast=look.contrast,time=time()))
-        if(edge) stageEdge(size.toRect(),min(radius.toPx(),size.minDimension/2),fade.value,1f)
     }
     if(into==null) Spacer(modifier.drawBehind(paint)) else Spacer(modifier.backdrop(into,paint))
 }
@@ -496,9 +532,10 @@ private class Lens {
     var path=Path()
 }
 private val brighter=androidx.compose.ui.graphics.Paint().apply { blendMode=BlendMode.Lighten }
+private val darker=androidx.compose.ui.graphics.Paint().apply { blendMode=BlendMode.Multiply }
 /** Light that a small lens has caught by itself. On a dark place it still reads as glass. */
 private inline fun DrawScope.inner(over: Boolean,paint: DrawScope.()->Unit) {
-    if(over) { drawContext.canvas.saveLayer(size.toRect(),brighter); paint(); drawContext.canvas.restore() } else paint()
+    if(over) { drawContext.canvas.saveLayer(size.toRect(),if(tone.bright) darker else brighter); paint(); drawContext.canvas.restore() } else paint()
 }
 /** Smoked optical glass. Content and clicks stay with the caller. */
 internal fun Modifier.glass(source: Backdrop?,radius: Dp,tint: Float,lit: Float=0f,press: ()->Float={0f}): Modifier = composed {
@@ -519,11 +556,11 @@ internal fun Modifier.glass(source: Backdrop?,radius: Dp,tint: Float,lit: Float=
             val pad=12.dp.toPx()
             val p=press()
             layer.record(Density(density,fontScale),layoutDirection,IntSize(ceil(size.width+pad*2).toInt(),ceil(size.height+pad*2).toInt())) {
-                drawRect(Color.Black)
+                drawRect(Ground)
                 if(source!=null) translate(pad+apart.x,pad+apart.y) { drawLayer(source.layer) }
                 if(ambient!=null) inner(source!=null) { glow(size.toRect(),Beam(ambient.light,.36f,if(source==null) .34f+tint*.75f else lit,quiet=0f,time=ambient.time,grain=0f,crop=1f)) }
             }
-            val key=listOf(size,r,tint,p,look.glass,look.contrast)
+            val key=listOf(size,r,tint,p,look.glass,look.contrast,tone.bright)
             if(key!=lens.key) {
                 shader.setFloatUniform("size",size.width,size.height)
                 shader.setFloatUniform("pad",pad)
@@ -533,6 +570,7 @@ internal fun Modifier.glass(source: Backdrop?,radius: Dp,tint: Float,lit: Float=
                 shader.setFloatUniform("press",p)
                 shader.setFloatUniform("clear",look.glass)
                 shader.setFloatUniform("contrast",if(look.contrast) 1f else 0f)
+                shader.setFloatUniform("day",if(tone.bright) 1f else 0f)
                 lens.effect=android.graphics.RenderEffect.createRuntimeShaderEffect(shader,"content").asComposeRenderEffect()
                 lens.key=key
             }
@@ -546,9 +584,9 @@ internal fun Modifier.glass(source: Backdrop?,radius: Dp,tint: Float,lit: Float=
                 if(ambient!=null) inner(source!=null) { glow(size.toRect(),Beam(ambient.light,.36f,if(source==null) .34f+tint*.75f else lit,quiet=0f,grain=0f,crop=1f)) }
                 drawRect(Smoke.copy(alpha=(.66f-tint*.42f-look.glass*.14f+(if(look.contrast) .2f else 0f)).coerceIn(.2f,.9f)))
                 drawRect(Rosewood.copy(alpha=tint*.38f))
-                drawRect(Brush.verticalGradient(listOf(Ink.copy(alpha=.07f+press()*.05f),Color.Transparent)))
+                drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha=(if(tone.bright) .4f else .07f)+press()*.05f),Color.Transparent)))
             }
-            drawRoundRect(Brush.linearGradient(listOf(Ink.copy(alpha=.46f),Ink.copy(alpha=.10f),Ink.copy(alpha=.24f)),Offset.Zero,Offset(size.width,size.height)),
+            drawRoundRect(Brush.linearGradient(if(tone.bright) listOf(Ink.copy(alpha=.10f),Ink.copy(alpha=.08f),Ink.copy(alpha=.26f)) else listOf(Ink.copy(alpha=.46f),Ink.copy(alpha=.10f),Ink.copy(alpha=.24f)),Offset.Zero,Offset(size.width,size.height)),
                 topLeft=Offset(.6f,.6f)*density,size=Size(size.width-1.2f*density,size.height-1.2f*density),cornerRadius=corner,style=Stroke(1.dp.toPx()))
         }
     }

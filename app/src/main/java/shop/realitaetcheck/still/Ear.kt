@@ -2,13 +2,17 @@ package shop.realitaetcheck.still
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.content.res.AssetManager
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.Build
 import com.k2fsa.sherpa.onnx.*
+import androidx.compose.runtime.*
+import java.io.File
+import java.net.URL
+import java.security.MessageDigest
 import java.util.concurrent.LinkedBlockingQueue
+import kotlinx.coroutines.*
 import kotlin.concurrent.thread
 import kotlin.math.log10
 import kotlin.math.sqrt
@@ -33,8 +37,8 @@ internal interface Mic {
 }
 
 /** A streaming German model by Kroko, run by sherpa-onnx. It sets commas, full stops and capitals itself. */
-internal class GermanEar(assets: AssetManager) : Ear {
-    private val engine=OnlineRecognizer(assets,config("voice/"))
+internal class GermanEar(folder: String) : Ear {
+    private val engine=OnlineRecognizer(null,config("$folder/"))
     private var stream: OnlineStream?=null
     private val settled=StringBuilder()
     override fun begin() { stream?.release(); stream=engine.createStream(""); settled.clear() }
@@ -70,10 +74,63 @@ internal class GermanEar(assets: AssetManager) : Ear {
 internal object Voice {
     private var ear: GermanEar?=null
     /** The runtime is packed for 64-bit ARM, which is every phone and tablet of the last years. */
-    fun supported(context: Context)="arm64-v8a" in Build.SUPPORTED_64_BIT_ABIS && runCatching { context.assets.list("voice")?.contains("encoder.onnx") }.getOrNull()==true
-    @Synchronized fun get(context: Context): GermanEar=ear ?: GermanEar(context.assets).also { ear=it }
+    fun supported()="arm64-v8a" in Build.SUPPORTED_64_BIT_ABIS
+    @Synchronized fun get(context: Context): GermanEar=ear ?: GermanEar(VoiceModel.folder(context).path).also { ear=it }
     fun warm(context: Context) { thread(name="still-ear-warm") { runCatching { get(context) } } }
     fun release() { thread(name="still-ear-release") { val old=synchronized(this) { ear.also { ear=null } } ?: return@thread; synchronized(old) { old.release() } } }
+}
+
+/**
+ * The ear itself is large, so it is not part of the app. Whoever wants to speak loads it once. Every byte is
+ * checked against the sums below before it is used, and afterwards nothing goes over the network any more.
+ */
+internal object VoiceModel {
+    private const val FROM="https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-de-kroko-2025-08-06/resolve/887db3d083240198c2d2b99fb66cfcfe6948ced8/"
+    internal class Part(val name: String,val size: Long,val sum: String)
+    internal val parts=listOf(
+        Part("tokens.txt",5_606,"86e8370994ff2c01149ba8c4f8709aa93cdc18914b27a717e291e96faf39a6eb"),
+        Part("decoder.onnx",617_489,"94a29592b403c53fa2231b478637da1ab4abcef7f5e46e432098416a4a3ed562"),
+        Part("joiner.onnx",336_817,"28356bff070aea51ab1d725a3278e81d19f9300f860d3248a7014292264df15a"),
+        Part("encoder.onnx",70_091_557,"6e83993d6967ec7a3498b055b7e85ace85b5d64d1b1e8773cb29a43a11f5edb5"))
+    val megabytes=(parts.sumOf { it.size }/1_000_000).toInt()
+    /** 0 to 1 while it loads, null otherwise. */
+    var progress by mutableStateOf<Float?>(null)
+        private set
+    var ready by mutableStateOf(false)
+        private set
+    private var job: Job?=null
+    fun folder(context: Context)=File(context.noBackupFilesDir,"voice")
+    fun look(context: Context) { ready=parts.all { File(folder(context),it.name).length()==it.size } }
+    fun load(context: Context,scope: CoroutineScope,done: (Boolean)->Unit) {
+        if(ready || job?.isActive==true) return
+        progress=0f
+        job=scope.launch {
+            val good=try { withContext(Dispatchers.IO) { fetch(folder(context)) { from -> URL(FROM+from).openStream() } }; true }
+                catch(e: CancellationException) { progress=null; throw e } catch(_: Exception) { false }
+            progress=null; look(context); done(good && ready)
+        }
+    }
+    fun stop() { job?.cancel(); job=null; progress=null }
+    fun remove(context: Context) { stop(); Voice.release(); folder(context).deleteRecursively(); look(context) }
+    /** Keeps what is already complete, so a broken connection only costs the last part. */
+    internal suspend fun fetch(folder: File,wanted: List<Part> = parts,open: (String)->java.io.InputStream) {
+        folder.mkdirs(); val whole=wanted.sumOf { it.size }.toFloat(); var before=0L
+        for(part in wanted) {
+            val file=File(folder,part.name); val half=File(folder,part.name+".part")
+            if(file.length()!=part.size) {
+                val digest=MessageDigest.getInstance("SHA-256"); var got=0L
+                open(part.name).use { from -> half.outputStream().use { to ->
+                    val bytes=ByteArray(1 shl 16)
+                    while(true) { currentCoroutineContext().ensureActive(); val n=from.read(bytes); if(n<0) break
+                        got+=n; check(got<=part.size) { "too long" }; digest.update(bytes,0,n); to.write(bytes,0,n); progress=((before+got)/whole).coerceIn(0f,1f) }
+                } }
+                val sum=digest.digest().joinToString("") { "%02x".format(java.util.Locale.ROOT,it) }
+                if(sum!=part.sum) { half.delete(); error("wrong sum") }
+                check(half.renameTo(file)) { "not moved" }
+            }
+            before+=part.size
+        }
+    }
 }
 
 internal class PhoneMic : Mic {

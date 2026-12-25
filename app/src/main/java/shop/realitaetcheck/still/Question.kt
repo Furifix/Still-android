@@ -61,7 +61,7 @@ internal fun Density.leading(size: Float): Float {
     val density=LocalDensity.current
     Layout(content={},modifier=modifier.onGloballyPositioned { slot.at=it.positionInRoot() }.semantics { heading(); this.text=AnnotatedString(text) }) { _,constraints ->
         val width=constraints.maxWidth.toFloat()
-        fun fit(size: Int)=headline(words,width,size.sp.toPx()*(if(size==most) 4.6f else 6.2f),size.sp.toPx(),15.sp.toPx(),{ with(density) { leading(it) } })
+        fun fit(size: Int)=headline(words,width,size.sp.toPx()*6.2f,size.sp.toPx(),15.sp.toPx(),{ with(density) { leading(it) } })
         val big=fit(most); val small=fit(least)
         slot.text=text; slot.words=words; slot.pose=big; slot.small=small
         layout(constraints.maxWidth,mix(big.height,small.height,shrink(scene)).roundToInt()) {}

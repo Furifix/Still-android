@@ -42,7 +42,7 @@ import java.time.LocalTime
 import kotlin.math.*
 
 private data class Destination(val id: String,val label: String)
-private val destinations = listOf(Destination("today","Heute"),Destination("journal","Einträge"),Destination("reflections","Rückblick"))
+private val destinations = listOf(Destination("today","Heute"),Destination("journal","Einträge"),Destination("letters","Briefe"))
 
 /** Sizes that every page shares. */
 @Immutable internal data class Frame(val width: Dp,val height: Dp,val top: Dp,val bottom: Dp,val left: Dp,val right: Dp,val wide: Boolean,val large: Boolean,val scale: Float) {
@@ -55,6 +55,13 @@ private val destinations = listOf(Destination("today","Heute"),Destination("jour
     val inset get()=if(roomy && !low) 32.dp else 20.dp
     /** Black around the light on wide screens. */
     val rim get()=if(!wide) 0.dp else if(low) 6.dp else 14.dp
+    /** On wide screens the light keeps clear of the bars of the system, above and below. */
+    val lintel get()=max(rim.value,top.value).dp
+    val sill get()=max(rim.value,bottom.value).dp
+    /** The same air on every side between the two actions and the edge of the light. */
+    val hug get()=if(low) 10.dp else 14.dp
+    /** So the corner of the light and the round end of an action share one centre. */
+    val round get()=action/2+hug
     val bar get()=if(wide) 0.dp else 68.dp+bottom.coerceAtLeast(16.dp)
     val stack get()=scale>=1.5f && !wide
     val action get()=if(stack) 72.dp else if(low) 56.dp else 68.dp
@@ -62,8 +69,8 @@ private val destinations = listOf(Destination("today","Heute"),Destination("jour
     val aside get()=400.dp+right
     val stageEnd get()=if(wide && large) width-aside else if(wide) width-right-rim else width
     /** From the lower edge of a wide screen to the two actions. */
-    val lower get()=if(low) max(bottom.value+4f,rim.value+12f).dp else rim+inset
-    val dockHome get()=(if(stack) action*2+10.dp else action)+24.dp
+    val lower get()=sill+hug
+    val dockHome get()=(if(stack) action*2+10.dp else action)+hug+8.dp
     val editorAction get()=if(scale>=1.5f) 88.dp else if(low) 52.dp else 64.dp
 }
 
@@ -99,6 +106,9 @@ internal fun StillApp(vm: JournalModel,reminder: Int,shortcuts: Shortcuts,unlock
     val notes by vm.entries.collectAsStateWithLifecycle()
     val clock by produceState(Clock.now()) { while(true) { delay(20_000); value=Clock.now() } }
     val systemCalm=remember { Settings.Global.getFloat(context.contentResolver,Settings.Global.ANIMATOR_DURATION_SCALE,1f)==0f }
+    val bright=options.theme==1 || options.theme==0 && !(Theme.held ?: isSystemInDarkTheme())
+    if(options.loaded) { val want=if(bright) Bright else Dark; if(tone!==want) tone=want; Tongue.use(context,options.language) }
+    LaunchedEffect(tone.bright) { (context as? android.app.Activity)?.window?.let { w -> androidx.core.view.WindowCompat.getInsetsController(w,w.decorView).run { isAppearanceLightStatusBars=tone.bright; isAppearanceLightNavigationBars=tone.bright } } }
     val look=Look(options.reduced || systemCalm,!options.still && !options.reduced && !systemCalm,options.contrast,options.grain*.4f,options.glass,bodySizes[options.body])
     val origin=remember { Origin() }
     val sheets=remember { Sheets(origin) }
@@ -106,6 +116,8 @@ internal fun StillApp(vm: JournalModel,reminder: Int,shortcuts: Shortcuts,unlock
         Box(Modifier.fillMaxSize().background(Ground)) {
             if(options.loaded) {
                 if(options.lock && !vm.unlocked) Locked(clock.toLocalTime(),options,unlock)
+                else if(!options.welcomed && vm.entriesReady && vm.storageReady && notes.isEmpty() && vm.draft==null || vm.welcoming) Welcome(vm,options,clock.toLocalTime())
+                else if(!options.welcomed && !vm.entriesReady) Unit
                 else Unlocked(vm,options,notes,clock.toLocalDate(),clock.toLocalTime(),reminder,shortcuts,sheets)
             }
         }
@@ -118,8 +130,8 @@ internal fun StillApp(vm: JournalModel,reminder: Int,shortcuts: Shortcuts,unlock
     Box(Modifier.fillMaxSize()) {
         LightPatch(light,.81f,Modifier.fillMaxSize(),radius=0.dp,crop=false,center=false,quiet=1f,into=back)
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(20.dp),verticalArrangement=Arrangement.SpaceBetween) {
-            Title("Dein Journal ist gesperrt.",Modifier.padding(top=64.dp).widthIn(max=420.dp))
-            GlassAction("Entsperren",Modifier.widthIn(max=420.dp).fillMaxWidth(),"lock",back,.5f,onClick=unlock)
+            Title(tr("Dein Journal ist gesperrt."),Modifier.padding(top=64.dp).widthIn(max=420.dp))
+            GlassAction(tr("Entsperren"),Modifier.widthIn(max=420.dp).fillMaxWidth(),"lock",back,.5f,onClick=unlock)
         }
     }
 }
@@ -152,6 +164,7 @@ private fun Unlocked(vm: JournalModel,options: Options,notes: List<Note>,date: L
     var query by rememberSaveable { mutableStateOf("") }
     var dayFilter by rememberSaveable { mutableStateOf<String?>(null) }
     var monthOpen by rememberSaveable { mutableStateOf(false) }
+    val letters by vm.letters.collectAsStateWithLifecycle()
     var mode by rememberSaveable { mutableStateOf(Mode.GUIDED) }
     var turned by rememberSaveable { mutableIntStateOf(0) }
     var focusMode by rememberSaveable { mutableStateOf(false) }
@@ -161,7 +174,7 @@ private fun Unlocked(vm: JournalModel,options: Options,notes: List<Note>,date: L
     var other by rememberSaveable { mutableStateOf(if(base=="today") "journal" else base) }
     if(base!="today" && other!=base) other=base
 
-    val reading=notes.firstOrNull { it.id==readingId }
+    val reading=notes.firstOrNull { it.id==readingId } ?: letters.firstOrNull { it.id==readingId && !it.sealed(date) }
     var lastRead by remember { mutableStateOf<Note?>(null) }
     if(reading!=null) lastRead=reading
     var lastDraft by remember { mutableStateOf<Note?>(null) }
@@ -172,8 +185,8 @@ private fun Unlocked(vm: JournalModel,options: Options,notes: List<Note>,date: L
     val ambientPalette=if(options.automatic) (if(daylight.mix>.5f) daylight.to else daylight.from) else options.palette
     val today=notes.filter { it.day==date.toString() }
     val pool=personal.questions()
-    val daily=pool[Math.floorMod(date.toEpochDay().toInt()-20811+turned,pool.size)]
-    val question=when(mode) { Mode.FREE -> "Schreib, was da ist."; Mode.QUICK -> "Wie geht es dir gerade?"; else -> daily }
+    val daily=tr(questionOf(pool,date,turned))
+    val question=when(mode) { Mode.FREE -> tr("Schreib, was da ist."); Mode.QUICK -> tr("Wie geht es dir gerade?"); else -> daily }
 
     // Motion follows the page, never the other way round.
     LaunchedEffect(writing) { scene.open.animateTo(if(writing) 1f else 0f,look.of(if(writing) Springs.action else Springs.action)) }
@@ -212,15 +225,16 @@ private fun Unlocked(vm: JournalModel,options: Options,notes: List<Note>,date: L
     LaunchedEffect(readingId!=null) { scene.day.animateTo(if(readingId!=null) 1f else 0f,look.of(Springs.day)) }
 
     val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        vm.message=if(granted) "Mikrofon ist bereit. Tippe oder halte Sprechen." else "Mikrofonzugriff wurde verweigert. Du kannst weiterschreiben."
+        vm.message=if(granted) tr("Mikrofon ist bereit. Tippe oder halte Sprechen.") else tr("Mikrofonzugriff wurde verweigert. Du kannst weiterschreiben.")
     }
     SideEffect {
         scribe.requestPermission={ permission.launch(Manifest.permission.RECORD_AUDIO) }
         scribe.hush={ keyboard?.hide() }
-        scribe.disclose={ sheets.show("Diktat über deinen Sprachdienst") { close ->
-            Body("Für Deutsch steht hier kein lokaler Sprachdienst bereit. Der Android-Sprachdienst kann deine Stimme zur Erkennung an seinen Anbieter übertragen. Still legt keine Audiodatei an.",style=Type.text())
+        scribe.offer={ sheets.show(tr("Still versteht dich selbst")) { close -> VoiceOffer(vm,{ close(); scribe.voice() },{ close(); scribe.voice() }) } }
+        scribe.disclose={ sheets.show(tr("Diktat über deinen Sprachdienst")) { close ->
+            Body(tr("Für deine Sprache steht hier kein lokaler Sprachdienst bereit. Der Android-Sprachdienst kann deine Stimme zur Erkennung an seinen Anbieter übertragen. Still legt keine Audiodatei an."),style=Type.text())
             Spacer(Modifier.height(20.dp))
-            GlassAction("Diktat starten",Modifier.fillMaxWidth(),"mic") { close(); scribe.agree() }
+            GlassAction(tr("Diktat starten"),Modifier.fillMaxWidth(),"mic") { close(); scribe.agree() }
         } }
     }
     val owner=LocalLifecycleOwner.current
@@ -239,22 +253,25 @@ private fun Unlocked(vm: JournalModel,options: Options,notes: List<Note>,date: L
         val draft=vm.draft
         if(writing && draft!=null && personal.recognise && (draft.mood.isBlank() || draft.moodRead)) {
             delay(600)
-            val found=readMood(draft.body).orEmpty()
+            val found=readMood(draft.own).orEmpty()
             if(found!=draft.mood) vm.edit { it.copy(mood=found,moodRead=found.isNotEmpty()) }
         }
     }
 
     var focusSoon by remember { mutableStateOf(false) }
+    var pane0 by remember { mutableStateOf(false) }
     LaunchedEffect(writing) { if(writing) scribe.warm() }
     fun settings(from: String,chapter: String="") { scene.settingsFrom=origins.take(); settingsBack=from; settingsPage=chapter; if(chapter.isNotEmpty()) scope.launch { scene.sub.snapTo(1f) }; vm.navigate("settings") }
-    fun begin(kind: Mode,voice: Boolean=false,soon: Boolean=false) {
+    fun begin(kind: Mode,voice: Boolean=false,soon: Boolean=false,day: LocalDate=date) {
         if(!vm.storageReady || vm.busy) return
         focusSoon=soon && !voice && kind!=Mode.QUICK
         scribe.speakSoon=voice
         focusMode=false
-        val open=if(kind==Mode.GUIDED) today.firstOrNull { !it.completed } else null
-        vm.start(open?.mode ?: kind,ambientPalette,if(kind==Mode.QUICK) "" else question,open)
+        val open=if(kind==Mode.GUIDED) notes.firstOrNull { it.day==day.toString() && !it.completed } else null
+        vm.start(open?.mode ?: kind,ambientPalette,when { kind==Mode.QUICK -> ""; kind==Mode.LETTER -> tr(letterStarts.random()); day!=date -> tr(PAST_QUESTION); else -> question },open,day)
     }
+    fun offerPro(reason: String) { sheets.show(tr("Still Pro")) { close -> ProSheet(vm,reason,close) } }
+    fun letter() { if(!options.pro && letters.count { it.sealed(date) }>=FREE_LETTERS) offerPro(tr("Drei Briefe können gleichzeitig verschlossen sein. Mit Still Pro sind es beliebig viele.")) else begin(Mode.LETTER,soon=true) }
     fun leave() {
         if(scribe.recording) scribe.keep()
         scribe.speakSoon=false
@@ -266,14 +283,26 @@ private fun Unlocked(vm: JournalModel,options: Options,notes: List<Note>,date: L
         if(vm.busy || !writing) return
         if(scribe.recording) scribe.keep()
         if(vm.draft?.hasContent!=true) return
-        val read=vm.draft!!.let { d -> if(personal.recognise && (d.mood.isBlank() || d.moodRead)) readMood(d.body).orEmpty() else d.mood }
+        val read=vm.draft!!.let { d -> if(personal.recognise && (d.mood.isBlank() || d.moodRead)) readMood(d.own).orEmpty() else d.mood }
         val automatic=note.mood.isBlank() || note.moodRead
         vm.edit { d -> d.copy(mood=read,moodRead=automatic && read.isNotEmpty(),palette=if(d.ownColor) d.palette else personal.colorOf(read) ?: d.palette) }
         focus.clearFocus(); keyboard?.hide()
+        if(note.letter && note.opens.isBlank()) { sheets.show(tr("Wann soll er sich öffnen?")) { close -> SealSheet(scene,date) { day ->
+            close(); feel.performHapticFeedback(HapticFeedbackType.Confirm)
+            vm.edit { it.copy(opens=day.toString()) }; vm.save(true)
+        } }; return }
         feel.performHapticFeedback(HapticFeedbackType.Confirm)
         vm.save(true)
     }
     fun open(note: Note,from: String) { origin=from; readingId=note.id; if(from=="") scene.windows.remove("/${note.day}") }
+    fun openLetter(note: Note) {
+        when {
+            note.opens.isBlank() -> { focusSoon=false; focusMode=false; vm.start(Mode.LETTER,note.palette,note.question,note,LocalDate.parse(note.day)) }
+            note.sealed(date) -> sheets.show(tr("Noch verschlossen")) { close -> SealedSheet(note,date,{ close(); vm.openLetter(note); open(note,"") },{ close(); vm.delete(note) },close) }
+            else -> { vm.openLetter(note); open(note,"letters") }
+        }
+    }
+    fun letterMenu(note: Note) { sheets.show(if(note.opens.isBlank()) tr("Entwurf") else LocalDate.parse(note.opens).formatDe("d. MMMM yyyy")) { close -> LetterMenu(note,date,{ close(); openLetter(note) },{ close(); if(readingId==note.id) readingId=null; vm.delete(note) },close) } }
     fun edit(note: Note) { focusSoon=false; scribe.speakSoon=false; focusMode=false; vm.start(note.mode,note.palette,note.question,note) }
     fun tab(target: String) {
         if(target!="journal") { readingId=null; dayFilter=null; searching=false; query="" }
@@ -281,16 +310,27 @@ private fun Unlocked(vm: JournalModel,options: Options,notes: List<Note>,date: L
     }
     fun openDay(day: String,from: String) {
         val found=notes.filter { it.day==day }
+        val then=LocalDate.parse(day)
         when {
             found.size==1 -> open(found.first(),from)
             found.size>1 -> { dayFilter=day; tab("journal") }
-            day==date.toString() -> begin(Mode.GUIDED,soon=true)
+            !then.isAfter(date) -> begin(Mode.GUIDED,soon=true,day=then)
+        }
+    }
+    fun holdDay(day: String) {
+        val found=notes.filter { it.day==day }; val then=LocalDate.parse(day)
+        if(then.isAfter(date)) return
+        feel.performHapticFeedback(HapticFeedbackType.LongPress)
+        if(found.size==1) sheets.entry(found.first(),::edit,{ vm.updateEntry(it.copy(favorite=!it.favorite,updated=System.currentTimeMillis())) },{ if(readingId==it.id) readingId=null; vm.delete(it) })
+        else sheets.show(then.formatDe("EEEE, d. MMMM")) { close ->
+            found.forEachIndexed { i,note -> RowLink(note.headline,line=i>0,leading={ MoodDot(personal.colorOf(note),seedOf(note.day),32.dp) }) { close(); if(pane0) tab("journal"); open(note,"") } }
+            RowLink(if(found.isEmpty()) tr("Eintrag für diesen Tag schreiben") else tr("Noch einen Eintrag schreiben"),line=found.isNotEmpty(),leading={ Glyph("pen",color=Accent) },arrow=null) { close(); focusSoon=true; vm.start(Mode.GUIDED,ambientPalette,if(then==date) question else tr(PAST_QUESTION),null,then) }
         }
     }
 
     var handledReminder by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(reminder,vm.storageReady) {
-        if(reminder!=handledReminder && vm.storageReady) { handledReminder=reminder; if(vm.page!="write") begin(Mode.GUIDED) }
+        if(reminder!=handledReminder && vm.storageReady) { handledReminder=reminder; if(vm.page!="write") { if(shortcuts.letters) { shortcuts.letters=false; tab("letters") } else begin(Mode.GUIDED) } }
     }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -299,6 +339,7 @@ private fun Unlocked(vm: JournalModel,options: Options,notes: List<Note>,date: L
         val frame=Frame(maxWidth,maxHeight,bars.calculateTopPadding(),bars.calculateBottomPadding(),bars.calculateLeftPadding(LayoutDirection.Ltr),
             bars.calculateRightPadding(LayoutDirection.Ltr),wide,maxWidth>=1000.dp && maxHeight>=560.dp,density.fontScale)
         val pane=frame.wide && frame.width>=840.dp
+        SideEffect { pane0=pane }
         val ime=WindowInsets.ime
         val stage=rememberBackdrop()
         val light=rememberLight()
@@ -321,42 +362,42 @@ private fun Unlocked(vm: JournalModel,options: Options,notes: List<Note>,date: L
                 if(scene.settings.value>=.999f) return@backdrop
                 val c=scene.open.value; val cc=c.coerceIn(0f,1f); val h=scene.home.value; val r=scene.record.value.coerceIn(0f,1f); val m=scene.dusk.value.coerceIn(0f,1f)
                 val floor=size.height-ime.getBottom(this)
-                val bottom=mix(size.height-(if(frame.wide) frame.rim else frame.bar).toPx(),floor,cc)
+                val bottom=mix(size.height-(if(frame.wide) frame.sill else frame.bar).toPx(),floor,cc)
                 val right=mix(frame.stageEnd.toPx(),size.width,cc)
-                val radius=(if(frame.low) 28.dp else 40.dp).toPx()*(1f-cc)
+                val radius=frame.round.toPx()*(1f-cc)
                 val rise=scene.dawn.value
                 val target=mix(.42f,.34f,r)
                 val strength=mix(h*(1f-.1f*m)*(beneath(scene.day.value))*mix(.35f,1f,rise),.95f,cc)
                 // The opened calendar pushes the light down, so the question below it keeps a dark ground.
                 val sink=mix(if(base=="today" || cc<=.001f) max(.3f*m,.55f*(1f-rise)) else .92f,target,cc)
                 val left=mix(frame.rail.toPx(),0f,cc)
-                val above=if(frame.wide) mix(frame.rim.toPx(),0f,cc) else -44.dp.toPx()
+                val above=if(frame.wide) mix(frame.lintel.toPx(),0f,cc) else -44.dp.toPx()
                 val chip=if(cc>.9f && r<.1f) scene.chip else Rect.Zero
-                // Einträge and Rückblick keep a last glow of the same light at their head.
+                // Einträge and Briefe keep a last glow of the same light at their head.
                 val rest=(1f-h)*(1f-cc)*scene.swap.value*beneath(scene.day.value)
                 if(rest>.01f) glowAtHead(light,labs.value,scene.time,rest,look)
                 light(Rect(left,above,right,bottom),Beam(labs.value,seed,strength,sink,voice=voice.value*r,time=scene.time,grain=look.grain,top=if(frame.wide) radius else 0f,bottom=radius,bed=chip,contrast=look.contrast))
                 // Whatever way the light takes, the question keeps a calm ground.
                 val calm=h*(1f-cc)*(1f-m)
-                if(calm>.01f) drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha=.30f*calm),.6f to Color.Black.copy(alpha=.30f*calm),1f to Color.Transparent,startY=0f,endY=size.height*.56f),Offset(max(left,0f),max(above,0f)),Size(right-max(left,0f),size.height*.56f))
-                if(frame.wide) stageEdge(Rect(left,above,right,bottom),radius,labs.value,(1f-cc)*h*beneath(scene.day.value)*rise)
+                if(calm>.01f) drawRect(Brush.verticalGradient(0f to Ground.copy(alpha=.30f*calm),.6f to Ground.copy(alpha=.30f*calm),1f to Color.Transparent,startY=0f,endY=size.height*.56f),Offset(max(left,0f),max(above,0f)),Size(right-max(left,0f),size.height*.56f))
             })
 
             // Pages below the editor
-            val covered: ()->Float={ leaving(scene.open.value)*(if(pane) 1f else beneath(scene.day.value)) }
-            if(whileVisible(covered)) Box(Modifier.fillMaxSize().seen(covered).then(if(writing || reading!=null && !pane) Modifier.clearAndSetSemantics {} else Modifier)) {
+            val covered: ()->Float={ leaving(scene.open.value)*(if(pane && lastRead?.letter!=true) 1f else beneath(scene.day.value)) }
+            if(whileVisible(covered)) Box(Modifier.fillMaxSize().seen(covered).then(if(writing || reading!=null && (!pane || reading.letter)) Modifier.clearAndSetSemantics {} else Modifier)) {
                 if(whileVisible { scene.home.value }) Box(Modifier.fillMaxSize().graphicsLayer { alpha=coming(scene.home.value); if(!look.calm) translationY=-18.dp.toPx()*scene.open.value }) {
-                    Today(scene,frame,stage,date,question,mode,{ mode=it },notes,personal,active=base=="today" && !writing,monthOpen,{ monthOpen=it },
+                    Today(scene,frame,stage,date,now,question,mode,{ mode=it },notes,personal,active=base=="today" && !writing,monthOpen,{ monthOpen=it },holdDay=::holdDay,
+                        arrived=letters.firstOrNull { it.opens.isNotBlank() && !it.sealed(date) && !it.opened },openLetter={ tab("letters"); openLetter(it) },
                         turn={ turned+=it; mode=Mode.GUIDED },write={ begin(mode,soon=true) },openDay={ openDay(it,"today"); if(pane && readingId!=null) tab("journal") },open={ open(it,""); if(pane) tab("journal") },
                         settings={ chapter -> settings("today",chapter) })
                 }
                 if(whileVisible { 1f-scene.home.value }) Box(Modifier.fillMaxSize().seen { parting(scene.home.value)*scene.swap.value }) {
                     key(beside) {
                         if(beside=="journal") Archive(scene,frame,stage,notes,personal,date,searching,{ searching=it; if(!it) query="" },query,{ query=it },dayFilter,{ dayFilter=it },
-                            if(pane) reading else null,pane,openDay={ day -> openDay(day,"journal") },open={ open(it,if(searching) "" else "journal") },edit=::edit,
+                            if(pane) reading else null,pane,vm=vm,holdDay=::holdDay,openDay={ day -> openDay(day,"journal") },open={ open(it,if(searching) "" else "journal") },edit=::edit,
                             favorite={ vm.updateEntry(it.copy(favorite=!it.favorite,updated=System.currentTimeMillis())) },
                             delete={ readingId=null; vm.delete(it) },write={ begin(Mode.GUIDED,soon=true) },settings={ settings("journal",it) })
-                        else Retrospective(scene,frame,stage,notes,vm,date,{ open(it,""); if(pane) tab("journal") },{ tag -> query=tag; searching=true; dayFilter=null; tab("journal") },{ settings("reflections",it) },write={ begin(Mode.GUIDED,soon=true) })
+                        else Letters(scene,frame,stage,letters,personal,date,options.pro,write=::letter,open=::openLetter,hold={ feel.performHapticFeedback(HapticFeedbackType.LongPress); letterMenu(it) },settings={ settings("letters",it) })
                     }
                 }
                 Navigation(frame,base,Modifier.graphicsLayer { if(!look.calm) translationY=20.dp.toPx()*scene.open.value },::tab)
@@ -364,13 +405,13 @@ private fun Unlocked(vm: JournalModel,options: Options,notes: List<Note>,date: L
 
             // One entry, grown out of its day
             val shown=reading ?: lastRead
-            if(shown!=null && !pane && whileVisible { scene.day.value }) Reader(scene,frame,shown,personal,notes,origin,Modifier.seen { leaving(scene.open.value) },active=reading!=null && !writing,
+            if(shown!=null && (!pane || shown.letter) && whileVisible { scene.day.value }) Reader(scene,frame,shown,personal,if(shown.letter) emptyList() else notes,origin,Modifier.seen { leaving(scene.open.value) },active=reading!=null && !writing,
                 close={ readingId=null },edit={ edit(shown) },favorite={ vm.updateEntry(shown.copy(favorite=!shown.favorite,updated=System.currentTimeMillis())) },
                 delete={ readingId=null; vm.delete(shown) },turn={ readingId=it.id })
 
-            if(draft!=null && whileVisible { scene.open.value }) Editor(scene,frame,stage,draft,vm,scribe,writing,focusMode,{ focusMode=!focusMode },focusSoon,{ focusSoon=false },::leave)
+            if(draft!=null && whileVisible { scene.open.value }) Editor(scene,frame,stage,draft,vm,scribe,writing,focusMode,{ focusMode=!focusMode },focusSoon,{ focusSoon=false },options,::offerPro,::leave)
             QuestionMorph(scene,frame,base=="today",writing)
-            Dock(scene,frame,stage,base,writing,reading!=null,draft,scribe,vm.storageReady && !vm.busy,vm.draft?.hasContent==true || mode==Mode.GUIDED && today.any { !it.completed },ime,
+            Dock(scene,frame,stage,base,writing,reading!=null,draft,date,personal.speaks,scribe,vm.storageReady && !vm.busy,vm.draft?.hasContent==true || mode==Mode.GUIDED && today.any { !it.completed },ime,
                 write={ feel.performHapticFeedback(HapticFeedbackType.ContextClick); begin(mode,soon=true) },finish=::finish,speak={ begin(mode,voice=true) })
         }
 
@@ -384,7 +425,7 @@ private fun Unlocked(vm: JournalModel,options: Options,notes: List<Note>,date: L
         val free=sheets.current==null
         val top=page!="write" && page!="settings" && free
         val journalBusy=base=="journal" && (searching || dayFilter!=null)
-        val inReader=readingId!=null && !pane
+        val inReader=readingId!=null && (!pane || reading?.letter==true)
         BackGesture(top && base!="today" && !inReader && !journalBusy,{ p,_ -> scene.home.snapTo(p*.8f) },{ scene.home.animateTo(0f,tween(180)) }) { tab("today") }
         BackGesture(top && !inReader && journalBusy,{ _,_ -> },{}) { if(searching) { searching=false; query="" } else dayFilter=null }
         BackGesture(top && base=="today" && !inReader && monthOpen,{ p,_ -> scene.month.snapTo(1f-.8f*p) },{ scene.month.animateTo(1f,look.of(Springs.day)) }) { monthOpen=false }
@@ -411,7 +452,7 @@ private fun Unlocked(vm: JournalModel,options: Options,notes: List<Note>,date: L
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.glowAtHead(light: androidx.compose.ui.graphics.drawscope.DrawScope.(Rect,Beam)->Unit,labs: Labs,time: Float,level: Float,look: Look) {
     val h=260.dp.toPx()
     light(Rect(0f,-60.dp.toPx(),size.width,h),Beam(labs,.31f,.60f*level,sink=0f,quiet=.7f,time=time,grain=look.grain,contrast=look.contrast))
-    drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha=.30f),.35f to Color.Black.copy(alpha=.58f),1f to Color.Black,startY=0f,endY=h),size=Size(size.width,h+1f))
+    drawRect(Brush.verticalGradient(0f to Ground.copy(alpha=.30f),.35f to Ground.copy(alpha=.58f),1f to Ground,startY=0f,endY=h),size=Size(size.width,h+1f))
 }
 
 /** Earlier entries lie to the left, as in a calendar. */
@@ -441,33 +482,33 @@ internal fun neighbour(notes: List<Note>,note: Note,step: Int): Note? {
     }
 }
 @Composable private fun Destination(d: Destination,on: Boolean) {
-    val shade by animateColorAsState(if(on) Ink else if(LocalLook.current.contrast) Muted else Color(0xFFA39492),tween(200),label="destination")
+    val shade by animateColorAsState(if(on) Ink else if(LocalLook.current.contrast) Muted else tone.destination,tween(200),label="destination")
     Glyph(d.id,color=shade,size=25.dp)
     // Navigation labels stop growing at 1.3, the bar keeps its place.
     val d2=LocalDensity.current
-    CompositionLocalProvider(LocalDensity provides Density(d2.density,min(d2.fontScale,1.3f))) { Text(d.label,color=shade,style=Type.small(if(on) 620 else 550),maxLines=1) }
+    CompositionLocalProvider(LocalDensity provides Density(d2.density,min(d2.fontScale,1.3f))) { Text(tr(d.label),color=shade,style=Type.small(if(on) 620 else 550),maxLines=1) }
 }
 
 /** Two glass actions that change their work, never their place in the hand. */
 @Composable private fun Dock(
-    scene: Scene,frame: Frame,stage: Backdrop,base: String,writing: Boolean,reading: Boolean,draft: Note?,scribe: Scribe,ready: Boolean,unfinished: Boolean,ime: WindowInsets,
+    scene: Scene,frame: Frame,stage: Backdrop,base: String,writing: Boolean,reading: Boolean,draft: Note?,date: LocalDate,speaks: Boolean,scribe: Scribe,ready: Boolean,unfinished: Boolean,ime: WindowInsets,
     write: ()->Unit,finish: ()->Unit,speak: ()->Unit
 ) {
     val density=LocalDensity.current
     val height=with(density) { frame.height.toPx() }; val width=with(density) { frame.width.toPx() }
-    val homeWidth=with(density) { min(if(frame.wide) (if(frame.large) 540.dp else 400.dp).toPx() else 560.dp.toPx(),
-        (frame.stageEnd-(if(frame.wide) frame.inset else frame.margin)-(if(frame.wide) frame.rail+frame.inset else frame.margin)).toPx()) }
+    val homeWidth=with(density) { (frame.stageEnd-frame.rail-frame.hug*2).toPx() }
     val editorWidth=with(density) { min(frame.width.toPx()-2*frame.margin.toPx(),if(frame.roomy) 576.dp.toPx() else 560.dp.toPx()) }
-    val first=if(unfinished) "Weiterschreiben" else "Schreiben"
-    val homeWords=wordsOf(first,"Sprechen",homeWidth-with(density) { 10.dp.toPx() },frame.stack)
-    val voiceWords=wordsOf("Verwerfen","Stopp",editorWidth-with(density) { 12.dp.toPx() },false)
-    val doneWords=wordsOf("Für heute fertig","",editorWidth-with(density) { 12.dp.toPx()+frame.editorAction.toPx() },true)
+    val first=if(unfinished) tr("Weiterschreiben") else tr("Schreiben")
+    val homeWords=wordsOf(first,tr("Sprechen"),homeWidth-with(density) { 10.dp.toPx() },frame.stack)
+    val voiceWords=wordsOf(tr("Verwerfen"),tr("Übernehmen"),editorWidth-with(density) { 12.dp.toPx() },false)
+    val done=if(draft?.letter==true) tr("Versiegeln") else if(draft!=null && draft.day!=date.toString()) tr("Tag festhalten") else tr("Für heute fertig")
+    val doneWords=wordsOf(done,"",editorWidth-with(density) { 12.dp.toPx()+frame.editorAction.toPx() },true)
     fun rects(): Pair<Rect,Rect> = with(density) {
         val c=scene.open.value; val r=scene.record.value
-        val x0=if(frame.wide) (frame.rail+frame.inset).toPx() else (width-homeWidth)/2
+        val x0=(frame.rail+frame.hug).toPx()
         val w0=homeWidth
         val h0=frame.action.toPx(); val gap0=10.dp.toPx()
-        val y0=height-frame.bar.toPx()-(if(frame.wide) frame.lower else 24.dp).toPx()-h0
+        val y0=height-frame.bar.toPx()-(if(frame.wide) frame.lower else frame.hug).toPx()-h0
         val a0: Rect; val b0: Rect
         if(frame.stack) { a0=Rect(Offset(x0,y0-h0-gap0),Size(w0,h0)); b0=Rect(Offset(x0,y0),Size(w0,h0)) }
         else { val first=homeWords.first; a0=Rect(Offset(x0,y0),Size(first,h0)); b0=Rect(Offset(x0+first+gap0,y0),Size(w0-first-gap0,h0)) }
@@ -488,22 +529,22 @@ internal fun neighbour(notes: List<Note>,note: Note,step: Int): Note? {
     val canWrite=ready && (if(writing) draft?.hasContent==true || recording else !reading)
     val gone=if(!writing && (base!="today" || reading)) Modifier.clearAndSetSemantics {} else Modifier
     Box(Modifier.fillMaxSize().seen { max(scene.open.value,coming(scene.home.value)*beneath(scene.day.value)) }.then(gone)) {
-        Action({ rects().first },stage,tint={ mix(.5f,mix(.45f,.1f,scene.record.value),scene.open.value) },
-            label=if(recording) "Verwerfen" else if(writing) "Für heute fertig" else if(unfinished) "Weiterschreiben" else "Schreiben",enabled=canWrite,
+        Action({ rects().first },stage,tint={ mix(if(speaks) .1f else .5f,mix(.45f,.1f,scene.record.value),scene.open.value) },
+            label=if(recording) tr("Verwerfen") else if(writing) done else if(unfinished) tr("Weiterschreiben") else tr("Schreiben"),enabled=canWrite,
             tap={ if(recording) scribe.drop() else if(writing) finish() else write() }) {
             Face("pen",first,home,homeWords.size,ready)
-            Face(null,"Für heute fertig",editor,doneWords.size,draft?.hasContent==true)
-            Face("close","Verwerfen",record,voiceWords.size,true)
+            Face(null,done,editor,doneWords.size,draft?.hasContent==true)
+            Face("close",tr("Verwerfen"),record,voiceWords.size,true)
         }
         var held by remember { mutableStateOf(false) }
-        Action({ rects().second },stage,tint={ mix(.1f,mix(.1f,.5f,scene.record.value),scene.open.value) },
-            label=if(recording) "Stopp" else if(writing) "Diktieren" else "Sprechen",enabled=ready && (writing || !reading) && !scribe.speech.finishing,
+        Action({ rects().second },stage,tint={ mix(if(speaks) .5f else .1f,mix(.1f,.5f,scene.record.value),scene.open.value) },
+            label=if(recording) tr("Übernehmen") else if(writing) tr("Diktieren") else tr("Sprechen"),enabled=ready && (writing || !reading) && !scribe.speech.finishing,
             tap={ if(writing) scribe.voice() else speak() },
             hold={ held=true; if(writing) { if(!scribe.recording) scribe.voice() } else speak() },
             release={ if(held) { held=false; scribe.speakSoon=false; if(scribe.speech.active) scribe.speech.stop() } }) {
-            Face("mic","Sprechen",home,homeWords.size,ready)
+            Face("mic",tr("Sprechen"),home,homeWords.size,ready)
             Face("mic","",editor,17f,true)
-            Face("stop","Stopp",record,voiceWords.size,true)
+            Face("check",tr("Übernehmen"),record,voiceWords.size,true)
         }
     }
 }

@@ -235,9 +235,9 @@ internal fun Modifier.grown(value: ()->Float,from: ()->Rect?,radius: Dp,lift: ()
             Outline.Rounded(RoundRect(Rect(0f,0f,size.width,min(size.height,r.height/s)),CornerRadius(corner))) }
     }.drawWithContent {
         val v=value()
-        drawRect(Color.Black)
+        drawRect(Raised)
         drawContent()
-        if(!calm && v<.7f) drawRect(Color.Black.copy(alpha=1f-smooth(.12f,.7f,v)))
+        if(!calm && v<.7f) drawRect(Raised.copy(alpha=1f-smooth(.12f,.7f,v)))
         val edge=if(radius>0.dp) 1f else 1f-smooth(.9f,1f,v)
         if(edge>0f) { val (r,s)=now(size); rim(size.width,min(size.height,r.height/s),mix(min(r.width,r.height)/2,radius.toPx(),v.coerceIn(0f,1f))/s,s,edge) }
     }
@@ -271,13 +271,13 @@ internal class SheetSpec(val title: String,val dirty: ()->Boolean,val from: Rect
     fun gone(spec: SheetSpec) { if(current===spec) { current=null; asking=false } }
     fun drop() { current=null; asking=false }
 }
-internal val LocalSheets = staticCompositionLocalOf<Sheets> { error("No sheets") }
+internal val LocalSheets = staticCompositionLocalOf<Sheets> { error(tr("No sheets")) }
 
 @Composable internal fun Unsaved(stay: ()->Unit,leave: ()->Unit) {
-    Body("Deine Eingabe ist noch nicht gesichert.",Modifier.padding(top=6.dp).semantics { liveRegion=LiveRegionMode.Assertive },color=Ink)
+    Body(tr("Deine Eingabe ist noch nicht gesichert."),Modifier.padding(top=6.dp).semantics { liveRegion=LiveRegionMode.Assertive },color=Ink)
     Row(horizontalArrangement=Arrangement.spacedBy(24.dp)) {
-        TextAction("Weiter bearbeiten",color=Accent,onClick=stay)
-        TextAction("Verwerfen",color=Fault,onClick=leave)
+        TextAction(tr("Weiter bearbeiten"),color=Accent,onClick=stay)
+        TextAction(tr("Verwerfen"),color=Fault,onClick=leave)
     }
 }
 
@@ -300,8 +300,8 @@ internal val LocalSheets = staticCompositionLocalOf<Sheets> { error("No sheets")
         BackGesture(!leaving,{ p,_ -> shown.snapTo(1f-p*.22f) },{ shown.animateTo(1f,look.of(Springs.grow)) },{ leave() })
         var root by remember { mutableStateOf(Offset.Zero) }
         Box(Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black.copy(alpha=.66f*(if(spec.follows && !leaving) 1f else shown.value.coerceIn(0f,1f)))) }
-                .pointerInput(Unit) { detectTapGestures { leave() } }.semantics { contentDescription="Schließen"; onClick { leave(); true } })
+            Box(Modifier.fillMaxSize().drawBehind { drawRect(tone.scrim.copy(alpha=tone.scrim.alpha*(if(spec.follows && !leaving) 1f else shown.value.coerceIn(0f,1f)))) }
+                .pointerInput(Unit) { detectTapGestures { leave() } }.semantics { contentDescription=tr("Schließen"); onClick { leave(); true } })
             val scroll=rememberScrollState()
             fun pull(d: Float) { scope.launch { drag.snapTo((drag.value+d).coerceAtLeast(0f)) } }
             val far=with(LocalDensity.current) { 96.dp.toPx() }
@@ -327,7 +327,7 @@ internal val LocalSheets = staticCompositionLocalOf<Sheets> { error("No sheets")
                     .pointerInput(Unit) { detectTapGestures {} }.semantics { paneTitle=spec.title; isTraversalGroup=true }.nestedScroll(nested)) {
                     Row(Modifier.fillMaxWidth().draggable(rememberDraggableState { d -> pull(d) },Orientation.Vertical,onDragStopped={ v -> let(v) }).padding(start=24.dp,end=12.dp,top=14.dp),verticalAlignment=Alignment.CenterVertically) {
                         androidx.compose.material3.Text(spec.title,Modifier.weight(1f).semantics { heading() },color=Ink,style=Type.head())
-                        RoundButton("close","Schließen",null) { leave() }
+                        RoundButton("close",tr("Schließen"),null) { leave() }
                     }
                     Column(Modifier.weight(1f,false).verticalScroll(scroll).padding(start=24.dp,end=24.dp,top=6.dp,bottom=24.dp)) {
                         if(asking) Unsaved({ asking=false },::close)

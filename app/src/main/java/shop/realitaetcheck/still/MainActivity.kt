@@ -24,6 +24,8 @@ import androidx.fragment.app.FragmentActivity
     var search: ()->Unit={}
     var finish: (()->Unit)?=null
     var neighbour: ((Int)->Unit)?=null
+    /** Opened from the notice that a letter has arrived. */
+    var letters=false
 }
 
 class MainActivity : FragmentActivity() {
@@ -41,14 +43,18 @@ class MainActivity : FragmentActivity() {
         )
         window.isNavigationBarContrastEnforced=false
         if (BuildConfig.PRIVATE_WINDOW) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        if(intent.action == "shop.realitaetcheck.still.REFLECT") reminder++
-        setContent { MaterialTheme(colorScheme=inkScheme,typography=stillTypography) { StillApp(vm,reminder,shortcuts,::unlock) } }
+        if(savedInstanceState==null) called(intent)
+        setContent { MaterialTheme(colorScheme=schemeOf(tone),typography=stillTypography) { StillApp(vm,reminder,shortcuts,::unlock) } }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if(intent.action == "shop.realitaetcheck.still.REFLECT") reminder++
+        called(intent)
+    }
+    private fun called(intent: Intent) {
+        shortcuts.letters=intent.action==LETTERS
+        if(intent.action==REFLECT || intent.action==LETTERS) reminder++
     }
 
     override fun onStart() {
@@ -90,13 +96,13 @@ class MainActivity : FragmentActivity() {
     private fun unlock() {
         val authenticators=BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL
         if(BiometricManager.from(this).canAuthenticate(authenticators)!=BiometricManager.BIOMETRIC_SUCCESS) {
-            vm.message="Richte zuerst eine Geräte-PIN oder Biometrie ein."
+            vm.message=tr("Richte zuerst eine Geräte-PIN oder Biometrie ein.")
             return
         }
         val prompt=BiometricPrompt(this,ContextCompat.getMainExecutor(this),object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) { vm.unlocked=true }
         })
-        prompt.authenticate(BiometricPrompt.PromptInfo.Builder().setTitle("Still entsperren")
+        prompt.authenticate(BiometricPrompt.PromptInfo.Builder().setTitle(tr("Still entsperren"))
             .setAllowedAuthenticators(authenticators).build())
     }
 }

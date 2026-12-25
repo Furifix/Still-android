@@ -27,9 +27,9 @@ import java.time.LocalDate
 import kotlin.math.*
 
 internal fun headerOf(note: Note)=when {
-    note.mode==Mode.QUICK -> "Wie geht es dir gerade?"
+    note.mode==Mode.QUICK -> tr("Wie geht es dir gerade?")
     note.question.isNotBlank() -> note.question
-    else -> "Schreib, was da ist."
+    else -> tr("Schreib, was da ist.")
 }
 /** Content dissolves at the edges of its window and is never cut. */
 internal fun Modifier.faded(top: Dp,bottom: Dp)=graphicsLayer { compositingStrategy=CompositingStrategy.Offscreen }.drawWithContent {
@@ -41,7 +41,7 @@ internal fun Modifier.faded(top: Dp,bottom: Dp)=graphicsLayer { compositingStrat
 @OptIn(ExperimentalLayoutApi::class)
 @Composable internal fun Editor(
     scene: Scene,frame: Frame,stage: Backdrop,note: Note,vm: JournalModel,scribe: Scribe,writing: Boolean,
-    focus: Boolean,toggleFocus: ()->Unit,auto: Boolean,consumeAuto: ()->Unit,leave: ()->Unit
+    focus: Boolean,toggleFocus: ()->Unit,auto: Boolean,consumeAuto: ()->Unit,options: Options,offerPro: (String)->Unit,leave: ()->Unit
 ) {
     val look=LocalLook.current
     val sheets=LocalSheets.current
@@ -62,6 +62,14 @@ internal fun Modifier.faded(top: Dp,bottom: Dp)=graphicsLayer { compositingStrat
         if(recording) { spoke=true; scroll.animateScrollTo(0) }
         else if(spoke) { spoke=false; if(scribe.input.selection.end==scribe.input.text.length) scroll.animateScrollTo(scroll.maxValue) }
     }
+    // Whoever stops for a while may be done. One more question then stands ready, and never insists.
+    var nudge by remember(note.id) { mutableStateOf<String?>(null) }
+    var further by remember(note.id) { mutableIntStateOf(0) }
+    var quiet by remember(note.id) { mutableIntStateOf(0) }
+    LaunchedEffect(note.body,recording,writing,options.nudge) {
+        nudge=null
+        if(options.nudge && writing && !recording && !quick && note.own.length>=40 && note.body.length>quiet+30) { delay(PAUSE); nudge=vm.nextFollowUp(note,further); delay(60); scroll.animateScrollTo(scroll.maxValue) }
+    }
     val inn: ()->Float={ arriving(scene.open.value) }
     val column=if(frame.roomy) 576.dp else 560.dp
     val foot=max(frame.bottom.value,12f).dp+12.dp+frame.editorAction
@@ -70,29 +78,29 @@ internal fun Modifier.faded(top: Dp,bottom: Dp)=graphicsLayer { compositingStrat
     }) {
         // Head: always the same three things
         Row(Modifier.align(Alignment.TopCenter).padding(top=frame.top+(if(frame.low) 2.dp else 8.dp)).widthIn(max=if(frame.roomy) 760.dp else Dp.Unspecified).fillMaxWidth().padding(horizontal=frame.margin-2.dp),verticalAlignment=Alignment.CenterVertically) {
-            RoundButton("back","Sichern und zurück",stage,onClick=leave)
+            RoundButton("back",tr("Sichern und zurück"),stage,onClick=leave)
             if(frame.roomy) Spacer(Modifier.width(48.dp))
             Column(Modifier.weight(1f).padding(horizontal=8.dp).semantics(mergeDescendants=true) { liveRegion=LiveRegionMode.Polite },horizontalAlignment=Alignment.CenterHorizontally) {
                 Capped(1.4f) {
                     if(!focus || recording) Text(LocalDate.parse(note.day).formatDe("EEEE, d. MMMM"),color=Ink,style=Type.note(550),textAlign=TextAlign.Center,maxLines=1)
                     val state=when {
-                        speech.finishing -> "Schreibt zu Ende"
-                        speech.active -> if(scribe.remote) "Hört zu, über deinen Sprachdienst" else "Hört zu, nur auf dem Gerät"
-                        vm.busy -> "Sichert"
-                        note.hasContent -> "Gesichert"
-                        vm.ai.enabled -> note.mode.label
-                        else -> "Bleibt auf diesem Gerät"
+                        speech.finishing -> tr("Schreibt zu Ende")
+                        speech.active -> if(scribe.remote) tr("Hört zu, über deinen Sprachdienst") else tr("Hört zu, nur auf dem Gerät")
+                        vm.busy -> tr("Sichert")
+                        note.hasContent -> tr("Gesichert")
+                        note.letter -> tr("Nur für dich")
+                        else -> tr("Bleibt auf diesem Gerät")
                     }
                     if(!focus || recording) Text(state,color=Muted,style=Type.small(),textAlign=TextAlign.Center,maxLines=1)
                 }
             }
-            if(frame.roomy) RoundButton("focus",if(focus) "Fokusmodus beenden" else "Fokusmodus",stage,selected=focus,onClick=toggleFocus)
-            RoundButton("more","Eintragsdetails",stage) { keyboard?.hide(); sheets.show("Dieser Eintrag") { close -> EntryDetails(vm,close) } }
+            if(frame.roomy) RoundButton("focus",if(focus) tr("Fokusmodus beenden") else tr("Fokusmodus"),stage,selected=focus,onClick=toggleFocus)
+            RoundButton("more",tr("Eintragsdetails"),stage) { keyboard?.hide(); sheets.show(tr("Dieser Eintrag")) { close -> EntryDetails(vm,scene,options,offerPro,close) } }
         }
-        val chip=!quick && !typing && !recording && !focus && !frame.low && note.hasContent
+        val chip=!quick && !note.letter && !typing && !recording && !focus && !frame.low && note.hasContent
         val top=frame.top+(if(frame.low) 54.dp else 60.dp)
-        val most=if(frame.low) 22 else if(frame.roomy) 30 else 26
-        val least=22
+        // One size from the first moment on. The keyboard only moves it, it never shrinks it again.
+        val most=22; val least=22
         val lead=if(frame.large || frame.roomy) 40.dp else if(frame.low) 2.dp else 16.dp
         Box(Modifier.fillMaxSize().imePadding().padding(top=top,bottom=(if(typing) 28.dp+frame.editorAction else foot+12.dp)+(if(chip) 56.dp else 0.dp)),contentAlignment=Alignment.TopCenter) {
             Column(Modifier.faded(0.dp,22.dp).fillMaxSize().verticalScroll(scroll,enabled=!recording),horizontalAlignment=Alignment.CenterHorizontally) {
@@ -101,26 +109,27 @@ internal fun Modifier.faded(top: Dp,bottom: Dp)=graphicsLayer { compositingStrat
                     else SideEffect { scene.editorQuestion.text="" }
                     Column(Modifier.seen { 1f-scene.record.value/.34f }) {
                         if(!focus) {
-                            if(note.mode==Mode.GUIDED && note.body.isBlank()) TextAction("Andere Frage",Modifier.padding(top=6.dp),!vm.waiting,"turn") { vm.reflect("next") }
+                            if(note.mode==Mode.GUIDED && note.body.isBlank()) TextAction(tr("Andere Frage"),Modifier.padding(top=6.dp),!vm.waiting,"turn") { vm.reflect("next") }
                             else Spacer(Modifier.height(if(quick) 26.dp else 22.dp))
                             if(quick) MoodChoice(note.mood,personal,frame) { mood -> vm.edit { it.copy(mood=if(it.mood==mood) "" else mood,moodRead=false) } }
                         }
                         if(vm.waiting) Waiting { vm.stopAi() }
                         if(note.title.isNotBlank()) Text(note.title,Modifier.padding(bottom=8.dp),color=OnLight,style=Type.text(620))
                         BasicTextField(scribe.input,scribe::type,Modifier.fillMaxWidth().heightIn(min=if(quick) 48.dp else 190.dp).focusRequester(requester)
-                            .semantics { contentDescription=if(quick) "Ein Satz dazu" else "Eintrag schreiben" },readOnly=vm.busy || recording,
+                            .semantics { contentDescription=if(quick) tr("Ein Satz dazu") else tr("Eintrag schreiben") },readOnly=vm.busy || recording,
                             textStyle=textStyle(look.body,(look.body*1.6f).roundToInt()).copy(color=Ink),cursorBrush=SolidColor(Accent),
-                            keyboardOptions=KeyboardOptions(capitalization=KeyboardCapitalization.Sentences),decorationBox={ inner ->
+                            keyboardOptions=KeyboardOptions(capitalization=KeyboardCapitalization.Sentences),visualTransformation=askedLook,decorationBox={ inner ->
                                 Box(Modifier.padding(top=if(quick) 10.dp else 0.dp)) {
-                                    if(scribe.input.text.isEmpty() && !quick) Text("Hier ist Platz für deine Gedanken.",Modifier.clearAndSetSemantics {},color=Muted,style=textStyle(look.body,(look.body*1.6f).roundToInt()))
+                                    if(scribe.input.text.isEmpty()) Text(if(quick) tr("Hier tippen, ein Satz genügt …") else if(typing) tr("Schreib einfach los …") else tr("Hier tippen oder unten diktieren …"),Modifier.clearAndSetSemantics {},color=Muted,style=textStyle(look.body,(look.body*1.6f).roundToInt()))
                                     inner()
                                 }
                             })
-                        if(quick) { FineLine(Modifier.padding(top=6.dp)); Body("Ein Satz genügt.",Modifier.padding(top=10.dp)) }
-                        if(note.mode==Mode.GUIDED && vm.ai.enabled && note.body.isNotBlank() && !focus && !typing)
-                            TextAction("Weiter fragen lassen",enabled=!vm.waiting,icon="turn",color=OnLight) { sheets.consent(vm.ai) { vm.reflect("deeper") } }
+                        if(quick) FineLine(Modifier.padding(top=6.dp))
+                        val asking=nudge
+                        if(asking!=null && !focus) Nudge(asking,{ requester.requestFocus(); keyboard?.show(); vm.ask(asking); nudge=null },{ further++; nudge=vm.nextFollowUp(note,further) }) { nudge=null; quiet=note.body.length }
+                        else if(!quick && note.own.isNotBlank() && !focus && !typing) FollowUps(vm,options,note,offerPro)
                         if(note.reflection.isNotBlank()) {
-                            Text("Zusammenfassung",Modifier.padding(top=22.dp,bottom=6.dp).semantics { heading() },color=Muted,style=Type.note(620))
+                            Text(tr("Zusammenfassung"),Modifier.padding(top=22.dp,bottom=6.dp).semantics { heading() },color=Muted,style=Type.note(620))
                             Text(note.reflection,color=Ink,style=Type.text())
                         }
                     }
@@ -134,10 +143,10 @@ internal fun Modifier.faded(top: Dp,bottom: Dp)=graphicsLayer { compositingStrat
             val place=rememberPlace()
             Row(Modifier.align(Alignment.BottomCenter).padding(bottom=foot+14.dp).widthIn(max=column).fillMaxWidth().padding(horizontal=if(frame.roomy) 0.dp else frame.margin).seen { ((scene.open.value-.8f)/.2f).coerceIn(0f,1f)*(1f-scene.record.value*2f) }) {
                 Row(Modifier.place(place).onGloballyPositioned { scene.chip=it.boundsInRoot().inflateBy(-6f) }.heightIn(min=48.dp).pressable(touch,pressure(touch),24.dp)
-                    .clickable(touch,null,role=Role.Button) { place.mark(); keyboard?.hide(); sheets.show("Stimmung") { close -> MoodSheet(vm,close) } }.padding(horizontal=6.dp),
+                    .clickable(touch,null,role=Role.Button) { place.mark(); keyboard?.hide(); sheets.show(tr("Stimmung")) { close -> MoodSheet(vm,close) } }.padding(horizontal=6.dp),
                     verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(11.dp)) {
                     if(mood.isNotBlank()) MoodDot(personal.colorOf(mood) ?: 6,.64f,28.dp)
-                    Text(if(mood.isBlank()) "Stimmung wählen" else if(note.moodRead) "Klingt ${personal.nameOf(mood).lowercase(German)}" else personal.nameOf(mood),color=Ink,style=Type.note(550))
+                    Text(if(mood.isBlank()) tr("Stimmung wählen") else if(note.moodRead) tr("Klingt %s",personal.nameOf(mood).lowercase(Tongue.locale)) else personal.nameOf(mood),color=Ink,style=Type.note(550))
                     Glyph("chevron",color=OnLight,size=16.dp)
                 }
             }
@@ -157,7 +166,8 @@ private fun Rect.inflateBy(d: Float)=Rect(left-d,top-d,right+d,bottom+d)
     val density=LocalDensity.current
     val paint=rememberFlowPaint(false)
     val input=scribe.input
-    val spoken=scribe.speech.partial
+    val said=scribe.speech.partial
+    val spoken=remember(said) { scribe.tidied(said) }
     val from=input.selection.min; val to=input.selection.max
     val before=remember(input.text,from,paint) { prepare(input.text.take(from),paint) }
     val after=remember(input.text,to,paint) { prepare(input.text.drop(to),paint) }
@@ -171,7 +181,7 @@ private fun Rect.inflateBy(d: Float)=Rect(left-d,top-d,right+d,bottom+d)
     }
     val size=with(density) { look.body.sp.toPx() }
     val top: ()->Float={ (scene.editorQuestion.small?.height ?: 0f)+with(density) { 22.dp.toPx() } }
-    Canvas(modifier.graphicsLayer { compositingStrategy=CompositingStrategy.Offscreen }.semantics { contentDescription=(input.text.take(from)+scribe.glue(spoken)).ifBlank { "Still hört zu" } }) {
+    Canvas(modifier.graphicsLayer { compositingStrategy=CompositingStrategy.Offscreen }.semantics { contentDescription=(input.text.take(from)+scribe.glue(spoken)).ifBlank { tr("Still hört zu") } }) {
         tick
         val y0=mix(scene.editorQuestion.pose?.height ?: 0f,top(),scene.record.value.coerceIn(0f,1f))
         val room=this.size.height-y0
@@ -190,7 +200,7 @@ private fun Rect.inflateBy(d: Float)=Rect(left-d,top-d,right+d,bottom+d)
         }
         if(words.pieces.all(String::isEmpty)) {
             paint.color=Muted.toArgb()
-            canvas.drawText("Sprich einfach los.",0f,y0+base,paint)
+            canvas.drawText(tr("Sprich einfach los."),0f,y0+base,paint)
         }
     }
 }
@@ -244,25 +254,60 @@ internal class Moving {
     val phase=if(calm) null else turn.animateFloat(0f,1f,infiniteRepeatable(tween(1700),RepeatMode.Reverse),label="breath")
     Row(Modifier.fillMaxWidth().semantics { liveRegion=LiveRegionMode.Polite },verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
         Canvas(Modifier.size(14.dp)) { drawCircle(Accent.copy(alpha=.45f+(phase?.value ?: .5f)*.55f),size.minDimension*(.32f+(phase?.value ?: .5f)*.18f)) }
-        Body("Antwort wird vorbereitet",Modifier.weight(1f))
-        TextAction("Abbrechen",color=Accent,onClick=cancel)
+        Body(tr("Antwort wird vorbereitet"),Modifier.weight(1f))
+        TextAction(tr("Abbrechen"),color=Accent,onClick=cancel)
+    }
+}
+
+/** How long somebody may think before Still offers one more question. */
+internal const val PAUSE = 14_000L
+private val askedLook = androidx.compose.ui.text.input.VisualTransformation { androidx.compose.ui.text.input.TransformedText(asked(it.text,false),androidx.compose.ui.text.input.OffsetMapping.Identity) }
+
+/** One more question, offered and never pressed on anybody. */
+@Composable private fun Nudge(question: String,take: ()->Unit,other: ()->Unit,enough: ()->Unit) {
+    Column(Modifier.fillMaxWidth().padding(top=10.dp).background(Recess,androidx.compose.foundation.shape.RoundedCornerShape(24.dp)).padding(start=18.dp,end=18.dp,top=16.dp,bottom=6.dp).semantics { liveRegion=LiveRegionMode.Polite }) {
+        Text(tr("Magst du noch weitergehen?"),color=Muted,style=Type.small(620))
+        Text(question,Modifier.padding(top=5.dp),color=Ink,style=Type.text(620))
+        Row(horizontalArrangement=Arrangement.spacedBy(20.dp)) {
+            TextAction(tr("Antworten"),color=Accent,icon="pen",onClick=take)
+            TextAction(tr("Andere"),icon="turn",onClick=other)
+            TextAction(tr("Reicht so"),color=Muted,onClick=enough)
+        }
+    }
+}
+/** Free asks from Still's own box, at random. Pro may also ask an AI that has read this text. */
+@Composable private fun FollowUps(vm: JournalModel,options: Options,note: Note,offerPro: (String)->Unit) {
+    val sheets=LocalSheets.current
+    Column(Modifier.padding(top=4.dp)) {
+        TextAction(tr("Frag mich etwas dazu"),enabled=!vm.waiting,icon="question",color=OnLight) { vm.reflect("next") }
+        if(vm.ai.enabled || !options.pro) TextAction(tr("Persönliche Nachfrage der KI"),enabled=!vm.waiting,icon=if(options.pro) "turn" else "lock",color=OnLight) {
+            if(options.pro) sheets.consent(vm.ai,note.own.length) { vm.reflect("deeper") } else offerPro(tr("Persönliche Nachfragen liest eine KI aus deinem Text. Sie gehören zu Still Pro."))
+        }
     }
 }
 
 /** Asked before every single time a text leaves the device. */
-internal fun Sheets.consent(settings: ProviderSettings,send: ()->Unit) {
+internal fun Sheets.consent(settings: ProviderSettings,length: Int,send: ()->Unit) {
+    show(tr("Diesen Text an die KI senden?")) { close -> Consent(settings,length,{ close(); send() },close) }
+}
+@Composable internal fun ColumnScope.Consent(settings: ProviderSettings,length: Int,send: ()->Unit,stay: ()->Unit) {
     val host=runCatching { java.net.URI.create(settings.url).host }.getOrNull().orEmpty()
-    show("Journaltext senden?") { close ->
-        Body(if(settings.history) "Der gewählte Text und je nach Aufgabe bis zu vier frühere Einträge werden übertragen." else "Der gewählte Journaltext wird übertragen.",style=Type.text())
-        Text("${settings.provider.label}, $host",Modifier.padding(top=12.dp,bottom=20.dp),color=Ink,style=Type.note(550))
-        GlassAction("Senden",Modifier.fillMaxWidth()) { close(); send() }
-        TextAction("Nicht senden",Modifier.align(Alignment.CenterHorizontally).padding(top=6.dp),onClick=close)
+    var more by remember { mutableStateOf(false) }
+    Body(if(settings.history) tr("Der Text und je nach Aufgabe bis zu vier frühere Einträge verlassen dafür dein Gerät.") else tr("Nur dieser Text verlässt dafür dein Gerät, %s Zeichen.",length.coerceAtMost(5500)),style=Type.text())
+    Text(tr("Er geht an %s.",listOf(settings.provider.label,host).filter(String::isNotBlank).joinToString(", ")),Modifier.padding(top=10.dp),color=Ink,style=Type.note(550))
+    TextAction(tr("Was heißt das für meine Daten?"),icon="shield",color=Accent,trailing=if(more) null else "down") { more=!more }
+    if(more) Column(Modifier.padding(bottom=6.dp),verticalArrangement=Arrangement.spacedBy(9.dp)) {
+        Body(tr("Übertragen wird verschlüsselt über HTTPS. Der Anbieter selbst kann den Text aber lesen, sonst könnte er nicht antworten."))
+        Body(tr("Mitgeschickt werden nur Text und Datum. Dein Name, deine Stimmung, Schlagwörter und Briefe bleiben hier."))
+        Body(tr("Ob der Anbieter Texte speichert oder auswertet, steht in seinen Bedingungen. Still kann das nicht prüfen."))
     }
+    GlassAction(tr("Einmal senden"),Modifier.fillMaxWidth().padding(top=10.dp),onClick=send)
+    TextAction(tr("Lieber nicht"),Modifier.align(Alignment.CenterHorizontally).padding(top=6.dp),onClick=stay)
 }
 
 @Composable internal fun ColumnScope.MoodSheet(vm: JournalModel,close: ()->Unit) {
     val note=vm.draft ?: return
-    if(note.moodRead) Body("Aus deinen Worten gelesen, nur auf diesem Gerät. Deine Wahl gilt immer.",Modifier.padding(bottom=6.dp))
+    if(note.moodRead) Body(tr("Aus deinen Worten gelesen, nur auf diesem Gerät. Deine Wahl gilt immer."),Modifier.padding(bottom=6.dp))
     moods.forEachIndexed { i,mood ->
         RowLink(vm.personal.nameOf(mood),line=i>0,leading={ MoodDot(vm.personal.colorOf(mood) ?: 6,.3f+.09f*i,36.dp) },chosen=note.mood==mood) { vm.edit { it.copy(mood=mood,moodRead=false) }; close() }
     }
@@ -276,7 +321,7 @@ internal fun Sheets.consent(settings: ProviderSettings,send: ()->Unit) {
         palettes.forEachIndexed { i,palette ->
             val touch=remember { MutableInteractionSource() }
             Box(Modifier.size(56.dp).pressable(touch,pressure(touch),28.dp).clickable(touch,null,role=Role.RadioButton) { feel.performHapticFeedback(HapticFeedbackType.SegmentTick); choose(i) }
-                .semantics { contentDescription=palette.name; selected=i==chosen },contentAlignment=Alignment.Center) {
+                .semantics { contentDescription=tr(palette.name); selected=i==chosen },contentAlignment=Alignment.Center) {
                 if(i==chosen) Canvas(Modifier.size(52.dp)) { drawCircle(Ink,size.minDimension/2-1.dp.toPx(),style=Stroke(1.5.dp.toPx())) }
                 MoodDot(i,.22f+.05f*i,42.dp)
             }
@@ -284,23 +329,32 @@ internal fun Sheets.consent(settings: ProviderSettings,send: ()->Unit) {
     }
 }
 
-@Composable private fun ColumnScope.EntryDetails(vm: JournalModel,close: ()->Unit) {
+@Composable private fun ColumnScope.EntryDetails(vm: JournalModel,scene: Scene,options: Options,offerPro: (String)->Unit,close: ()->Unit) {
     val note=vm.draft ?: return
     val sheets=LocalSheets.current
-    Field(note.title,{ value -> vm.edit { it.copy(title=value) } },"Titel")
-    Field(note.tags,{ value -> vm.edit { it.copy(tags=value) } },"Schlagwörter",help="Mit Kommas trennen")
-    SwitchRow("Lesezeichen",note.favorite,Modifier.padding(top=8.dp)) { on -> vm.edit { it.copy(favorite=on) } }
+    Field(note.title,{ value -> vm.edit { it.copy(title=value) } },tr("Titel"))
+    Field(note.tags,{ value -> vm.edit { it.copy(tags=value) } },tr("Schlagwörter"),help=tr("Mit Kommas trennen"))
+    val day=LocalDate.parse(note.day)
+    if(!note.letter) RowLink(tr("Tag"),day.formatDe("EEEE, d. MMMM yyyy"),leading={ Glyph("day") }) { sheets.show(tr("Zu welchem Tag gehört er?")) { shut ->
+        var shown by remember { mutableStateOf(java.time.YearMonth.from(day)) }
+        val today=Clock.date()
+        Calendar(shown,today,today,emptyMap(),vm.personal,scene,"details",{ 1f },row=50.dp,change={ step -> shown.plusMonths(step.toLong()).let { if(it<=java.time.YearMonth.from(today)) shown=it } }) { to -> vm.edit { it.copy(day=to) }; shut() }
+    } }
+    if(!note.letter) SwitchRow(tr("Lesezeichen"),note.favorite) { on -> vm.edit { it.copy(favorite=on) } }
+    if(!note.letter) {
     FineLine()
     val mood=note.mood
-    RowLink("Stimmung",if(mood.isBlank()) "Noch keine" else vm.personal.nameOf(mood)+(if(note.moodRead) ", aus dem Text gelesen" else ""),
-        leading=if(mood.isBlank()) null else ({ MoodDot(vm.personal.colorOf(mood) ?: 6,.64f,32.dp) })) { sheets.show("Stimmung") { shut -> MoodSheet(vm,shut) } }
+    RowLink(tr("Stimmung"),if(mood.isBlank()) tr("Noch keine") else vm.personal.nameOf(mood)+(if(note.moodRead) tr(", aus dem Text gelesen") else ""),
+        leading=if(mood.isBlank()) null else ({ MoodDot(vm.personal.colorOf(mood) ?: 6,.64f,32.dp) })) { sheets.show(tr("Stimmung")) { shut -> MoodSheet(vm,shut) } }
     FineLine()
-    SwitchRow("Eigene Farbe",note.ownColor,sub=if(note.ownColor) palettes[note.palette].name else "Sonst folgt das Licht der Stimmung") { on -> vm.edit { it.copy(ownColor=on) } }
+    }
+    SwitchRow(tr("Eigene Farbe"),note.ownColor,sub=if(note.ownColor) tr(palettes[note.palette].name) else tr("Sonst folgt das Licht der Stimmung")) { on -> vm.edit { it.copy(ownColor=on) } }
     if(note.ownColor) PaletteChoice(note.palette,Modifier.padding(bottom=10.dp)) { i -> vm.edit { it.copy(palette=i,ownColor=true) } }
     if(vm.ai.enabled && note.body.isNotBlank()) {
         FineLine()
-        RowLink("Titel vorschlagen",enabled=!vm.waiting) { sheets.consent(vm.ai) { vm.reflect("title") } }
-        RowLink("Zusammenfassung erstellen",line=true,enabled=!vm.waiting) { sheets.consent(vm.ai) { vm.reflect("summary") } }
+        fun send(what: String) { if(options.pro) sheets.consent(vm.ai,note.own.length) { vm.reflect(what) } else offerPro(tr("Titel und Zusammenfassungen schreibt die KI in Still Pro.")) }
+        RowLink(tr("Titel vorschlagen lassen"),enabled=!vm.waiting) { send("title") }
+        RowLink(tr("Zusammenfassen lassen"),line=true,enabled=!vm.waiting) { send("summary") }
     }
-    GlassAction("Fertig",Modifier.fillMaxWidth().padding(top=16.dp),height=56.dp,tint=.2f,onClick=close)
+    GlassAction(tr("Fertig"),Modifier.fillMaxWidth().padding(top=16.dp),height=56.dp,tint=.2f,onClick=close)
 }
