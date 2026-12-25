@@ -82,7 +82,7 @@ internal fun Modifier.faded(top: Dp,bottom: Dp)=graphicsLayer { compositingStrat
             if(frame.roomy) Spacer(Modifier.width(48.dp))
             Column(Modifier.weight(1f).padding(horizontal=8.dp).semantics(mergeDescendants=true) { liveRegion=LiveRegionMode.Polite },horizontalAlignment=Alignment.CenterHorizontally) {
                 Capped(1.4f) {
-                    if(!focus || recording) Text(if(note.dream) nightOf(note) else LocalDate.parse(note.day).formatDe("EEEE, d. MMMM"),color=Ink,style=Type.note(550),textAlign=TextAlign.Center,maxLines=1)
+                    if(!focus || recording) Text(if(note.dream) nightOf(note) else LocalDate.parse(note.day).titleDe("EEEE, d. MMMM"),color=Ink,style=Type.note(550),textAlign=TextAlign.Center,maxLines=1)
                     val state=when {
                         speech.finishing -> tr("Schreibt zu Ende")
                         speech.active -> if(scribe.remote) tr("Hört zu, über deinen Sprachdienst") else tr("Hört zu, nur auf dem Gerät")
@@ -335,7 +335,7 @@ internal fun Sheets.consent(settings: ProviderSettings,length: Int,send: ()->Uni
     Field(note.title,{ value -> vm.edit { it.copy(title=value) } },tr("Titel"))
     Field(note.tags,{ value -> vm.edit { it.copy(tags=value) } },tr("Schlagwörter"),help=tr("Mit Kommas trennen"))
     val day=LocalDate.parse(note.day)
-    RowLink(tr("Tag"),day.formatDe("EEEE, d. MMMM yyyy"),leading={ Glyph("day") }) { sheets.show(tr("Zu welchem Tag gehört er?")) { shut ->
+    RowLink(tr("Tag"),day.titleDe("EEEE, d. MMMM yyyy"),leading={ Glyph("day") }) { sheets.show(tr("Zu welchem Tag gehört er?")) { shut ->
         var shown by remember { mutableStateOf(java.time.YearMonth.from(day)) }
         val today=Clock.date()
         Calendar(shown,today,today,emptyMap(),vm.personal,scene,"details",{ 1f },row=50.dp,change={ step -> shown.plusMonths(step.toLong()).let { if(it<=java.time.YearMonth.from(today)) shown=it } }) { to -> vm.edit { it.copy(day=to) }; shut() }

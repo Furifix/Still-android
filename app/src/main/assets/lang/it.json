@@ -710,9 +710,9 @@
 "@filler": "ehm|uhm|eh|mmm|hmm|ah",
 "@small": "erano|avevo|aveva|nella|nello|dalla|dello|della|delle|degli|alla|allo|sulla|sullo|dopo|prima|perché|quando|dove|come|tutto|tutti|niente|qualcosa|qualcuno|molto|più|sogno|notte|mattina|cosa|cose|volta|gente|uomo|donna|momento|sopra|sotto|dentro|fuori|altra|altro|stesso|volevo|potevo|essere|ogni|mentre|ancora|questo|questa|quello|quella|c'era|loro|ero|stavo",
 "@Ruhig": "calm|tranquill|pace|silenzio|ripos|lentamente|passegg|respir|seren",
-"@Leicht": "felic|gioia|risata|ridere|riso |canta|sole |grat|divert|abbracc|content",
+"@Leicht": "felic|gioia|risata|risate|ridere|riso |cantat|cantare|sole |gratit|grato |grata |divert|abbracc|content",
 "@Wach": "idea|energia|curios|riuscit|orgoglio|voglia|iniziat|motiv",
-"@Schwer": "trist|stanc|solitudine|pianto|piang|litig|manca |pesant|perso",
+"@Schwer": "trist|stanc|solitudine|pianto|piang|litig|manca |mancano|pesant|perso |persa ",
 "@Unruhig": "stress|paura|nervos|ansia|preoccup|arrabbi|fretta|troppo|panico",
 "@Gemischt": "sentimenti contrastanti|agrodolce"
 }

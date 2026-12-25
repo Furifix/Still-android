@@ -79,7 +79,7 @@ internal fun nightOf(note: Note,year: Boolean=false): String = LocalDate.parse(n
         } }
         shown.groupBy { it.day.take(7) }.forEach { (month,all) ->
             val first=LocalDate.parse("$month-01")
-            item(key=month) { Text(first.formatDe(if(first.year==date.year) "LLLL" else "LLLL yyyy"),Modifier.padding(top=14.dp,bottom=2.dp).semantics { heading() },color=Muted,style=Type.note(620)) }
+            item(key=month) { Text(first.titleDe(if(first.year==date.year) "LLLL" else "LLLL yyyy"),Modifier.padding(top=14.dp,bottom=2.dp).semantics { heading() },color=Muted,style=Type.note(620)) }
             itemsIndexed(all,{ _,it -> it.id }) { i,note -> NoteRow(note,personal,i>0,window=true,hold={ hold(note) }) { open(note) } }
         }
     }
@@ -131,7 +131,9 @@ internal fun nightOf(note: Note,year: Boolean=false): String = LocalDate.parse(n
         LightPatch(labsOf(last?.let { personal.colorOf(it) } ?: 2),last?.let { seedOf(it.day) } ?: .62f,Modifier.matchParentSize(),if(frame.wide) frame.round else 0.dp,crop=false,center=false,bottom=frame.round,quiet=1f,bed=bed,into=back) { ambient?.time ?: 0f }
         Column(Modifier.fillMaxWidth().then(if(frame.wide) Modifier.fillMaxHeight() else Modifier).padding(top=if(frame.wide) (if(frame.low) 6.dp else 16.dp) else frame.top+8.dp)) {
             Row(Modifier.fillMaxWidth().padding(horizontal=inset),verticalAlignment=Alignment.CenterVertically) {
-                Text(tr("Nacht auf %s",date.formatDe(if(frame.wide && !frame.large) "EE, d. MMMM" else "EEEE, d. MMMM")),Modifier.weight(1f),color=OnLight,style=Type.text(550))
+                // Where the full weekday would break the line, its short form does.
+                val night=tr("Nacht auf %s",date.formatDe("EEEE, d. MMMM"))
+                Text(if(frame.wide && !frame.large || night.length>34) tr("Nacht auf %s",date.formatDe("EE, d. MMMM")) else night,Modifier.weight(1f),color=OnLight,style=Type.text(550))
                 RoundButton("settings",tr("Einstellungen"),back) { settings("") }
             }
             if(frame.large) Spacer(Modifier.height(frame.height*.16f))

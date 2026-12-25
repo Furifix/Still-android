@@ -45,3 +45,5 @@ internal fun LocalDate.formatDe(pattern: String): String {
         else DateFormat.getBestDateTimePattern(locale,pattern.filter(Char::isLetter))
     return format(DateTimeFormatter.ofPattern(own,locale))
 }
+/** The same date at the start of a line or as a title: many languages write months and days small, a title never. */
+internal fun LocalDate.titleDe(pattern: String)=formatDe(pattern).replaceFirstChar { it.titlecase(Tongue.locale) }

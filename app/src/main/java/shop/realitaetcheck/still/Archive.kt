@@ -122,7 +122,7 @@ import kotlin.math.*
                 place.mark()
                 sheets.show(tr("Monat wählen")) { close -> Months(notes,month,date,personal) { monthKey=it.toString(); setDayFilter(null); close() } }
             }),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                Capped(1.3f) { Text(if(marked) tr("Gemerkt") else month.atDay(1).formatDe("MMMM"),Modifier.weight(1f,false).semantics { heading() },color=Ink,style=titleStyle(30,38),maxLines=1) }
+                Capped(1.3f) { Text(if(marked) tr("Gemerkt") else month.atDay(1).titleDe("MMMM"),Modifier.weight(1f,false).semantics { heading() },color=Ink,style=titleStyle(30,38),maxLines=1) }
                 if(!marked) { if(month.year!=date.year) Body(month.year.toString()); Glyph("down",color=Muted,size=20.dp) }
             }
             RoundButton("search",tr("Einträge durchsuchen"),stage) { setSearching(true) }
@@ -133,7 +133,7 @@ import kotlin.math.*
             if(!whole && !frame.low) Calendar(month,focusDay,date,days,personal,scene,"journal",{ fold.value },Modifier.sideways(side) { turn(it) }.semantics {
                 customActions=listOf(CustomAccessibilityAction(tr("Voriger Monat")) { turn(-1); true },CustomAccessibilityAction(tr("Nächster Monat")) { turn(1); true })
             },row,tile=if(first) row-10.dp else null,hold=holdDay,openDay=openDay)
-            if(dayFilter!=null && !whole) TextAction(LocalDate.parse(dayFilter).formatDe("EEEE, d. MMMM"),Modifier.padding(top=8.dp),icon="close",color=Accent) { setDayFilter(null) }
+            if(dayFilter!=null && !whole) TextAction(LocalDate.parse(dayFilter).titleDe("EEEE, d. MMMM"),Modifier.padding(top=8.dp),icon="close",color=Accent) { setDayFilter(null) }
             if(shown.isEmpty()) Column(Modifier.padding(top=26.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
                 val fresh=notes.isEmpty() && !searching && !marked
                 if(!(fresh && first && pane)) Text(when {
@@ -153,7 +153,7 @@ import kotlin.math.*
             LazyColumn(Modifier.fillMaxSize().onSizeChanged { if(fold.value>=1f && !whole) room=it.height }.faded(if(whole) 0.dp else 10.dp,18.dp),list,contentPadding=PaddingValues(bottom=28.dp)) {
                 itemsIndexed(shown,key={ _,n -> n.id }) { i,note ->
                     val fresh=whole && (i==0 || shown[i-1].day.take(7)!=note.day.take(7))
-                    if(fresh) Text(LocalDate.parse(note.day).formatDe("MMMM yyyy"),Modifier.padding(top=if(i==0) 6.dp else 24.dp,bottom=2.dp).semantics { heading() },color=Muted,style=Type.note(620))
+                    if(fresh) Text(LocalDate.parse(note.day).titleDe("MMMM yyyy"),Modifier.padding(top=if(i==0) 6.dp else 24.dp,bottom=2.dp).semantics { heading() },color=Muted,style=Type.note(620))
                     NoteRow(note,personal,i>0 && !fresh,Modifier.animateItem(),note.id==selected?.id && pane,tall=tall,hold={ actions(note) }) { open(note) }
                 }
                 // What the month was like, in one sentence, with the way to more.
@@ -213,13 +213,13 @@ private val beginnings=356.dp
         val found=counts[m].orEmpty()
         val turn=i>0 && all[i-1].year!=m.year
         if(turn) Text(m.year.toString(),Modifier.padding(top=22.dp,bottom=2.dp).semantics { heading() },color=Muted,style=Type.note(620))
-        RowLink(m.atDay(1).formatDe("MMMM"),if(found.isEmpty()) tr("Noch leer") else if(found.size==1) tr("Ein Eintrag") else tr("%s Einträge",found.size),if(m==current) Modifier.bringIntoViewRequester(here) else Modifier,line=i>0 && !turn,chosen=m==current,color=if(found.isEmpty() && m!=current) Muted else Ink,
+        RowLink(m.atDay(1).titleDe("MMMM"),if(found.isEmpty()) tr("Noch leer") else if(found.size==1) tr("Ein Eintrag") else tr("%s Einträge",found.size),if(m==current) Modifier.bringIntoViewRequester(here) else Modifier,line=i>0 && !turn,chosen=m==current,color=if(found.isEmpty() && m!=current) Muted else Ink,
             trailing={ Row(horizontalArrangement=Arrangement.spacedBy((-6).dp)) { found.map(personal::colorOf).distinct().take(3).forEachIndexed { k,p -> MoodDot(p,.3f+.2f*k,22.dp) } } }) { choose(m) }
     }
 }
 
 internal fun Sheets.entry(note: Note,edit: (Note)->Unit,favorite: (Note)->Unit,delete: (Note)->Unit) {
-    show(LocalDate.parse(note.day).formatDe("EEEE, d. MMMM")) { close ->
+    show(LocalDate.parse(note.day).titleDe("EEEE, d. MMMM")) { close ->
         RowLink(tr("Bearbeiten"),leading={ Glyph("pen") },arrow=null) { close(); edit(note) }
         RowLink(if(note.favorite) tr("Lesezeichen entfernen") else tr("Lesezeichen setzen"),line=true,leading={ Glyph("bookmark",filled=note.favorite) },arrow=null) { close(); favorite(note) }
         Spacer(Modifier.height(18.dp))
@@ -305,7 +305,7 @@ internal fun Sheets.entry(note: Note,edit: (Note)->Unit,favorite: (Note)->Unit,d
         Column(Modifier.fillMaxSize().then(if(side!=null) Modifier.shifted(side) else Modifier).seen(text).faded(if(pane) 0.dp else edge+66.dp,if(pane) 24.dp else 0.dp).verticalScroll(scroll),horizontalAlignment=Alignment.CenterHorizontally) {
             val inside=Modifier.widthIn(max=if(pane) 780.dp else 640.dp).fillMaxWidth().padding(horizontal=if(pane) frame.inset else frame.margin+4.dp)
             Column(Modifier.fillMaxWidth().onSizeChanged { head=it.height }.padding(top=edge+(if(pane) 96.dp else if(frame.low) 58.dp else 112.dp),bottom=30.dp).heightIn(min=if(pane) frame.height*.26f else if(frame.low) 90.dp else 150.dp),verticalArrangement=Arrangement.Bottom,horizontalAlignment=Alignment.CenterHorizontally) {
-                Text((if(note.dream) nightOf(note) else day.formatDe(if(day.year==Clock.date().year) "EEEE, d. MMMM" else "EEEE, d. MMMM yyyy"))+(if(note.mood.isBlank()) "" else ", "+personal.nameOf(note.mood).lowercase(Tongue.locale)),inside,color=Ink,style=Type.note(550))
+                Text((if(note.dream) nightOf(note) else day.titleDe(if(day.year==Clock.date().year) "EEEE, d. MMMM" else "EEEE, d. MMMM yyyy"))+(if(note.mood.isBlank()) "" else ", "+personal.nameOf(note.mood).lowercase(Tongue.locale)),inside,color=Ink,style=Type.note(550))
                 Text(title,inside.padding(top=6.dp).semantics { heading() }.onGloballyPositioned { p -> val at=p.positionInRoot()-back.origin+Offset(0f,scroll.value.toFloat()); bed=Rect(-4000f,at.y-with(density) { 26.dp.toPx() },8000f,at.y+p.size.height+with(density) { 30.dp.toPx() }) },color=Ink,style=titleStyle(if(title.length>44) 26 else if(pane) 38 else 30))
             }
             Column(inside.padding(top=30.dp,bottom=40.dp+frame.bottom)) {

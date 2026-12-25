@@ -711,8 +711,8 @@
 "@small": "waren|werd|heeft|hebben|maar|toen|daarna|want|waar|naar|voor|door|over|onder|alles|iets|iemand|niets|heel|meer|droom|nacht|ochtend|avond|dingen|keer|mensen|vrouw|moment|weer|andere|zelfde|wilde|moest|zijn|elke|terwijl|deze|onze|mijn|haar|jouw|daar|hier|opeens|plotseling|steeds|altijd|omdat|zoals",
 "@Ruhig": "rustig|kalm|vrede|stilte|uitgerust|langzaam|wandel|ademde|sereen",
 "@Leicht": "blij|gelukkig|lachen|gelachen|gezongen|zonnig|dankbaar|grappig|knuffel|fijn",
-"@Wach": "idee|energie|nieuwsgierig|gelukt|trots|begonnen|zin in|gemotiveerd",
-"@Schwer": "verdriet|moe |alleen gelaten|eenzaam|gehuild|huilen|ruzie|missen|zwaar|verloren",
+"@Wach": "idee |ideeën|energie|nieuwsgierig|gelukt|trots|begonnen|zin in |gemotiveerd",
+"@Schwer": "verdriet|moe |alleen gelaten|eenzaam|gehuild|huilen|ruzie|gemist|missen|zwaar|verloren",
 "@Unruhig": "stress|bang |angst|nerveus|zenuwachtig|zorgen|boos|haast|te veel|paniek",
 "@Gemischt": "gemengde gevoelens|bitterzoet"
 }

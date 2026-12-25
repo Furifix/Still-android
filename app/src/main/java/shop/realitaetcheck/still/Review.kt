@@ -47,13 +47,13 @@ internal fun moodSentence(notes: List<Note>,period: String,personal: Personal): 
     val tags=remember(included) { included.flatMap { note -> note.tags.split(',').map(String::trim).filter(String::isNotBlank).distinctBy { it.lowercase(Tongue.locale) } }
         .groupBy { it.lowercase(Tongue.locale) }.values.filter { it.size>1 }.sortedByDescending { it.size }.take(6).map { it.first() to it.size } }
     DisposableEffect(Unit) { onDispose { vm.stopAi() } }
-    Words(listOf(month.atDay(1).formatDe("MMMM"),if(last==date) tr("Letzte sieben Tage") else tr("Letzte Woche davon")),if(period==MONTH) 0 else 1,tr("Zeitraum"),Modifier.padding(bottom=8.dp)) { vm.stopAi(); period=if(it==0) MONTH else WEEK }
+    Words(listOf(month.atDay(1).titleDe("MMMM"),if(last==date) tr("Letzte sieben Tage") else tr("Letzte Woche davon")),if(period==MONTH) 0 else 1,tr("Zeitraum"),Modifier.padding(bottom=8.dp)) { vm.stopAi(); period=if(it==0) MONTH else WEEK }
     if(included.isEmpty()) Text(tr("Aus dieser Zeit ist noch nichts abgeschlossen."),color=Ink,style=Type.text())
     quoteOf(written)?.let { (quote,note) ->
         val touch=remember { MutableInteractionSource() }
         Column(Modifier.fillMaxWidth().pressable(touch,pressure(touch),16.dp).clickable(touch,null,role=Role.Button,onClickLabel=tr("Eintrag lesen")) { open(note) }) {
             Text(tr("„%s“",quote),color=Ink,style=Type.quote())
-            Body(LocalDate.parse(note.day).formatDe("EEEE, d. MMMM"),Modifier.padding(top=7.dp))
+            Body(LocalDate.parse(note.day).titleDe("EEEE, d. MMMM"),Modifier.padding(top=7.dp))
         }
     }
     moodSentence(included,period,personal).takeIf(String::isNotBlank)?.let { Text(it,Modifier.padding(top=18.dp,bottom=10.dp),color=Ink,style=Type.text()) }

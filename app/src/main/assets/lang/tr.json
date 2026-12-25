@@ -64,7 +64,7 @@
 "Zurück": "Geri",
 " und ": " ve ",
 "Hier tippen": "Buraya yaz",
-"Nacht auf %s": "%s gününe bağlanan gece",
+"Nacht auf %s": "%s öncesi gece",
 "Alle": "Tümü",
 "Was wiederkehrt": "Tekrar edenler",
 "Ein paar Worte direkt nach dem Aufwachen genügen. Was in mehreren Träumen vorkommt, zeigt dir Still dann hier.": "Uyanır uyanmaz birkaç kelime yeter. Birden çok rüyada geçenleri Still sana burada gösterir.",
@@ -709,10 +709,10 @@
 "@not": "değil|hiç|asla|yok",
 "@filler": "ıı|ııı|eee|ee|hmm|ımm|şey|yani",
 "@small": "vardı|oldu|olan|sonra|önce|çünkü|zaman|nerede|gibi|için|ama|her|herkes|hiçbir|bazı|biri|birisi|çok|daha|rüya|rüyada|gece|sabah|şeyler|kere|insan|insanlar|adam|kadın|içinde|üstünde|altında|arasında|başka|aynı|istedim|sanki|ile|bana|beni|benim|onun|orada|burada|birden|birdenbire|tekrar|hâlâ|kadar|doğru",
-"@Ruhig": "sakin|huzur|sessiz|dinlen|yavaş|yürüyüş|nefes|dingin",
+"@Ruhig": "sakin|huzur |huzurl|sessiz|dinlend|dinlenm|yavaş|yürüyüş|nefes|dingin",
 "@Leicht": "mutlu|sevin|güldü|gülüm|kahkaha|şarkı|güneş|minnettar|eğlen|sarıl",
 "@Wach": "fikir|enerji|merak|başard|gurur|heves|başladı|canlı",
 "@Schwer": "üzgün|üzül|yorgun|yalnız|ağla|kavga|özle|ağır|kaybet",
-"@Unruhig": "stres|kork|gergin|kaygı|endişe|kızgın|sinir|acele|çok fazla|panik",
+"@Unruhig": "stres|kork|gergin|huzursuz|kaygı|endişe|kızgın|sinir|acele|çok fazla|panik",
 "@Gemischt": "karışık duygular|buruk"
 }

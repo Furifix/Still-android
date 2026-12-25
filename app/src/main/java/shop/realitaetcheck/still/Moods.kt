@@ -29,10 +29,13 @@ internal fun readMood(text: String): String? {
         val stems=if(german) own else Tongue.word("@$mood").split('|').filter { it.length>2 && !it.startsWith("@") }
         var n=0
         for(stem in stems) {
-            var i=s.indexOf(stem)
+            // A sign from another language starts a word, so "funeral" is no fun. One with a space at its end is a whole word.
+            val whole=!german && stem.endsWith(' '); val sign=if(whole) stem.trimEnd() else stem
+            var i=s.indexOf(sign)
             while(i>=0) {
-                if(not?.containsMatchIn(s.substring((i-24).coerceAtLeast(0),i))!=true) n++
-                i=s.indexOf(stem,i+1)
+                val stands=german || (i==0 || !s[i-1].isLetter()) && (!whole || s.getOrNull(i+sign.length)?.isLetter()!=true)
+                if(stands && not?.containsMatchIn(s.substring((i-24).coerceAtLeast(0),i))!=true) n++
+                i=s.indexOf(sign,i+1)
             }
         }
         if(n>top) { top=n; best=mood; tie=false } else if(n>0 && n==top) tie=true

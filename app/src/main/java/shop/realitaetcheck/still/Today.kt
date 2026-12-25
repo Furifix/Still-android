@@ -53,7 +53,7 @@ internal fun earlierOf(notes: List<Note>,date: LocalDate,personal: Personal): Pa
     val head=if(change!=null) 48.dp else 0.dp
     Layout(modifier=modifier.fillMaxWidth().semantics { isTraversalGroup=true },contents=listOf(
         { if(whole && change!=null) Row(Modifier.height(48.dp).seen { smooth(.78f,1f,progress()) },verticalAlignment=Alignment.CenterVertically) {
-            Text(month.atDay(1).formatDe(if(month.year==date.year) "MMMM" else "MMMM yyyy"),Modifier.weight(1f).semantics { heading() },color=Ink,style=Type.text(620))
+            Text(month.atDay(1).titleDe(if(month.year==date.year) "MMMM" else "MMMM yyyy"),Modifier.weight(1f).semantics { heading() },color=Ink,style=Type.text(620))
             Flat("previous",tr("Voriger Monat")) { change(-1) }
             Flat("chevron",tr("Nächster Monat"),Modifier.offset(x=13.dp)) { change(1) }
         } },
@@ -173,7 +173,7 @@ internal fun earlierOf(notes: List<Note>,date: LocalDate,personal: Personal): Pa
             Row(Modifier.seen { 1f-scene.open.value*4f }.padding(top=if(calendar) (if(frame.height<780.dp || personal.called.isNotBlank()) 0.dp else 14.dp) else 0.dp).heightIn(min=if(calendar) 48.dp else 32.dp).padding(bottom=if(frame.stack) 8.dp else if(frame.roomy && !frame.low) 6.dp else 0.dp)
                 .then(if(calendar) Modifier.pressable(touch,pressure(touch),14.dp).clickable(touch,null,role=Role.Button,onClickLabel=if(monthOpen) tr("Kalender schließen") else tr("Kalender öffnen")) { setMonth(!monthOpen) } else Modifier),
                 verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)) {
-                Text(date.formatDe("EEEE, d. MMMM"),color=OnLight,style=Type.text(550))
+                Text(date.titleDe("EEEE, d. MMMM"),color=OnLight,style=Type.text(550))
                 if(calendar) Glyph("down",Modifier.graphicsLayer { rotationZ=180f*scene.month.value.coerceIn(0f,1f) },OnLight,17.dp)
             }
             val most=if(frame.roomy && !frame.low) 44 else 30
@@ -220,7 +220,7 @@ internal fun earlierOf(notes: List<Note>,date: LocalDate,personal: Personal): Pa
                         LightPatch(labsOf(personal.colorOf(note)),seedOf(note.day),Modifier.size(52.dp),16.dp,center=false)
                         Column(Modifier.weight(1f)) {
                             Text(note.headline,color=Ink,style=Type.text(620),maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                            Body(LocalDate.parse(note.day).formatDe("EEEE")+(if(note.mood.isBlank()) "" else ", "+personal.nameOf(note.mood).lowercase(Tongue.locale)),lines=1)
+                            Body(LocalDate.parse(note.day).titleDe("EEEE")+(if(note.mood.isBlank()) "" else ", "+personal.nameOf(note.mood).lowercase(Tongue.locale)),lines=1)
                         }
                     }
                 } } }

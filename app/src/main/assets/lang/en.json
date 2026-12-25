@@ -709,10 +709,10 @@
 "@not": "not|n't|no|never|without|hardly",
 "@filler": "um|uh|uhm|umm|er|erm|hmm|mhm|ah",
 "@small": "there|with|were|when|then|than|that|this|into|from|very|just|much|more|kind|sort|back|away|down|woke|night|morning|went|came|have|been|what|room|place|didn|couldn|wasn|knew|felt|like|only|over|here|same|different|looked|wanted",
-"@Ruhig": "calm|quiet|peace|slow|rested|relax|walk|breath|gentle|cozy|cosy",
-"@Leicht": "happy|laugh|joy|sang|sunny|grateful|thankful|funny|hug|lovely|glad|fun",
-"@Wach": "idea|energy|energi|curious|proud|finished|managed|excited|inspired|started|ran",
-"@Schwer": "sad|tired|alone|lonely|cried|crying|argu|miss|hurt|heavy|lost|exhaust",
-"@Unruhig": "stress|afraid|anxi|nervous|worr|angry|panic|rush|hectic|too much|scared",
-"@Gemischt": "mixed feelings|torn|bittersweet"
+"@Ruhig": "calm|quiet|peace|slow|rested|relax|walk|breath|gentle|cozy|cosy|soft ",
+"@Leicht": "happy|laugh|joy|sang |sunny|grateful|thankful|funny|fun |hug |hugged|lovely|glad ",
+"@Wach": "idea |ideas |energy|energi|curious|proud|finished|managed|excited|inspired|started|ran ",
+"@Schwer": "sad |sadness|tired|alone|lonely|cried|crying|argued|arguing|argument|miss |missed|missing|hurt|heavy|lost |exhaust",
+"@Unruhig": "stress|afraid|anxi|nervous|worr|angry|panic|rushed|hectic|too much|scared",
+"@Gemischt": "mixed feelings|torn |bittersweet"
 }

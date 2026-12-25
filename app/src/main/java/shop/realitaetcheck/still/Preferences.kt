@@ -77,7 +77,7 @@ internal fun momentLine(plan: ReminderPlan): String {
         Title(tr("Einstellungen"),Modifier.padding(top=8.dp,bottom=14.dp))
         groups.forEachIndexed { g,(group,inside) -> Section(tr(group),if(g==0) Modifier.offset(y=(-14).dp) else Modifier); inside.forEachIndexed { i,(id,name) ->
             RowLink(tr(name),subs.getValue(id),line=i!=0,color=if(pane && id==last) Accent else Ink,trailing=if(id!="moods") null else ({
-                Row(Modifier.clearAndSetSemantics {},horizontalArrangement=Arrangement.spacedBy(6.dp)) { listOf(tr("Ruhig"),tr("Leicht"),tr("Wach")).forEachIndexed { k,m -> MoodDot(personal.colorOf(m) ?: 2,.3f+.09f*k,22.dp) } }
+                Row(Modifier.clearAndSetSemantics {},horizontalArrangement=Arrangement.spacedBy(6.dp)) { moods.take(3).forEachIndexed { k,m -> MoodDot(personal.colorOf(m) ?: 2,.3f+.09f*k,22.dp) } }
             })) { setPage(id) }
         } }
         Spacer(Modifier.height(22.dp))
@@ -284,12 +284,13 @@ private val LocalBeside=staticCompositionLocalOf { false }
 @Composable private fun Weekdays(mask: Int,change: (Int)->Unit) {
     val feel=LocalHapticFeedback.current
     val names=listOf(tr("Montag"),tr("Dienstag"),tr("Mittwoch"),tr("Donnerstag"),tr("Freitag"),tr("Samstag"),tr("Sonntag"))
+    val short=listOf(tr("Mo"),tr("Di"),tr("Mi"),tr("Do"),tr("Fr"),tr("Sa"),tr("So"))
     Row(Modifier.widthIn(max=430.dp).fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) { names.forEachIndexed { i,name ->
         val on=mask and (1 shl i)!=0
         val touch=remember { MutableInteractionSource() }
         Box(Modifier.size(44.dp,54.dp).pressable(touch,pressure(touch),14.dp).background(if(on) Chosen else Recess,RoundedCornerShape(14.dp))
-            .toggleable(on,touch,null,role=Role.Checkbox) { feel.performHapticFeedback(if(it) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff); change(mask xor (1 shl i)) }.semantics { contentDescription=tr(name) },contentAlignment=Alignment.Center) {
-            Capped(1.3f) { Text(tr(name).take(2),Modifier.clearAndSetSemantics {},color=if(on) Ink else Dimmed,style=Type.note(if(on) 620 else 550)) }
+            .toggleable(on,touch,null,role=Role.Checkbox) { feel.performHapticFeedback(if(it) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff); change(mask xor (1 shl i)) }.semantics { contentDescription=name },contentAlignment=Alignment.Center) {
+            Capped(1.3f) { Text(short[i],Modifier.clearAndSetSemantics {},color=if(on) Ink else Dimmed,style=Type.note(if(on) 620 else 550)) }
         }
     } }
 }

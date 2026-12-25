@@ -33,11 +33,11 @@ class LanguageTest {
         }
     }
     @Test fun moodIsReadInEveryLanguage() {
-        mapOf("en" to listOf("We laughed so much, it was fun" to "Leicht","So much stress and I was worried" to "Unruhig","I was not sad" to null),
-            "es" to listOf("Un paseo tranquilo" to "Ruhig","Tengo miedo y mucho estrés" to "Unruhig"),"fr" to listOf("Une promenade tranquille" to "Ruhig","Trop de stress et de colère" to "Unruhig"),
-            "it" to listOf("Una passeggiata tranquilla" to "Ruhig","Ho paura, che stress" to "Unruhig"),"pt" to listOf("Um passeio tranquilo" to "Ruhig","Muito estresse e medo" to "Unruhig"),
+        mapOf("en" to listOf("We laughed so much, it was fun" to "Leicht","So much stress and I was worried" to "Unruhig","I was not sad" to null,"The funeral" to null,"A strange orange" to null),
+            "es" to listOf("Un paseo tranquilo" to "Ruhig","Un día calmado" to "Ruhig","Tengo miedo y mucho estrés" to "Unruhig"),"fr" to listOf("Une promenade tranquille" to "Ruhig","Trop de stress et de colère" to "Unruhig"),
+            "it" to listOf("Una passeggiata tranquilla" to "Ruhig","Una persona al bar" to null,"Ho paura, che stress" to "Unruhig"),"pt" to listOf("Um passeio tranquilo" to "Ruhig","Um dia calmo" to "Ruhig","Muito estresse e medo" to "Unruhig"),
             "nl" to listOf("Een rustige wandeling" to "Ruhig","Veel stress en zorgen" to "Unruhig"),"pl" to listOf("Spokojny spacer" to "Ruhig","Stres i strach" to "Unruhig"),
-            "tr" to listOf("Sakin bir yürüyüş" to "Ruhig","Çok stres ve korku" to "Unruhig")).forEach { (code,lines) ->
+            "tr" to listOf("Sakin bir yürüyüş" to "Ruhig","Huzursuz bir gece" to "Unruhig","Çok stres ve korku" to "Unruhig")).forEach { (code,lines) ->
             Tongue.use(context,code)
             lines.forEach { (text,mood) -> assertEquals("$code: $text",mood,readMood(text)) }
         }

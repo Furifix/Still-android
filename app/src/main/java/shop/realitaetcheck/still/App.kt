@@ -314,7 +314,7 @@ private fun Unlocked(vm: JournalModel,options: Options,notes: List<Note>,date: L
         if(then.isAfter(date)) return
         feel.performHapticFeedback(HapticFeedbackType.LongPress)
         if(found.size==1) sheets.entry(found.first(),::edit,{ vm.updateEntry(it.copy(favorite=!it.favorite,updated=System.currentTimeMillis())) },{ if(readingId==it.id) readingId=null; vm.delete(it) })
-        else sheets.show(then.formatDe("EEEE, d. MMMM")) { close ->
+        else sheets.show(then.titleDe("EEEE, d. MMMM")) { close ->
             found.forEachIndexed { i,note -> RowLink(note.headline,line=i>0,leading={ MoodDot(personal.colorOf(note),seedOf(note.day),32.dp) }) { close(); if(pane0) tab("journal"); open(note,"") } }
             RowLink(if(found.isEmpty()) tr("Eintrag für diesen Tag schreiben") else tr("Noch einen Eintrag schreiben"),line=found.isNotEmpty(),leading={ Glyph("pen",color=Accent) },arrow=null) { close(); focusSoon=true; vm.start(Mode.GUIDED,ambientPalette,if(then==date) question else tr(PAST_QUESTION),null,then) }
         }
