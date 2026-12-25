@@ -65,7 +65,7 @@ Offen ohne Gerät: Bildrate und Akku, Mikrofon und Spracherkennung auf echter Ha
 
 ## Update 2.1.1
 
-- Der Wischweg einer Frage ist begrenzt. Sie bleibt innerhalb ihres Lichts, auch wenn der Finger weiter geht.
+- Eine Frage, die zur Seite gewischt wird, endet am Rand ihres Lichts und läuft nicht mehr auf das Schwarz daneben.
 - Einträge und Rückblick zeigen auf dem Tablet ohne Einträge große Kalender und Wochenfenster statt einer Schreibkarte.
 - In den Einstellungen öffnet jede Zeile eine Seite von rechts. Auf dem Tablet rückt der Rest um eine Spalte nach links. Ungesicherte Eingaben werden vor dem Verlassen erfragt.
 - Neues App-Icon: zwei Anführungszeichen im Licht zweier Stimmungen auf Schwarz. Benachrichtigungen zeigen dieselbe Form einfarbig.

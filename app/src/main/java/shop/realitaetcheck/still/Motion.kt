@@ -108,21 +108,16 @@ internal fun Modifier.at(rect: ()->Rect)=layout { measurable,constraints ->
     layout(constraints.maxWidth,constraints.maxHeight) { placed.place(r.left.roundToInt(),r.top.roundToInt()) }
 }
 
-/** How far a page follows sideways. What is drawn moves by 70 percent of it, so it stays inside every margin of 20 dp. */
-internal const val swing=28f
-/** Gives way under the finger, less and less, and never beyond [swing]. */
-internal fun stretched(dx: Float,density: Float): Float { val most=swing*density; return sign(dx)*most*(1f-1f/(abs(dx)*.55f/most+1f)) }
-
 /** Turning to a neighbour: the old one leaves in the direction of the finger, then the next one comes in from the other side. */
 @Stable internal class Sideways {
     val x=Animatable(0f)
     val fade=Animatable(1f)
     suspend fun turn(direction: Int,density: Float,look: Look,change: ()->Unit) = coroutineScope {
         val out=tween<Float>(if(look.calm) 120 else 240,easing=FastOutSlowInEasing)
-        if(!look.calm) launch { x.animateTo(-direction*swing*density,out) }
+        if(!look.calm) launch { x.animateTo(x.value-direction*40*density,out) }
         fade.animateTo(0f,out)
         change()
-        x.snapTo(if(look.calm) 0f else direction*swing*density)
+        x.snapTo(if(look.calm) 0f else direction*40*density)
         // The next one is composed and measured before it shows, otherwise the first half of its way is lost.
         repeat(2) { withFrameNanos {} }
         launch { fade.animateTo(1f,tween(if(look.calm) 160 else 460,easing=LinearOutSlowInEasing)) }
@@ -131,7 +126,7 @@ internal fun stretched(dx: Float,density: Float): Float { val most=swing*density
 }
 internal fun Modifier.shifted(side: Sideways)=graphicsLayer {
     translationX=side.x.value*.7f
-    alpha=(1f-abs(side.x.value)/(64*density)).coerceIn(0f,1f)*side.fade.value
+    alpha=(1f-abs(side.x.value)/(220*density)).coerceIn(0f,1f)*side.fade.value
 }
 /** Sideways only, starting at least 32 dp from the edges: the edges belong to Android's back gesture. */
 internal fun Modifier.sideways(side: Sideways,enabled: Boolean=true,turn: (Int)->Unit): Modifier = composed {
@@ -153,7 +148,7 @@ internal fun Modifier.sideways(side: Sideways,enabled: Boolean=true,turn: (Int)-
                 dx+=it.positionChange().x; speed.addPosition(it.uptimeMillis,it.position); it.consume()
                 val past=abs(dx)>72.dp.toPx()
                 if(past!=told) { told=past; if(past) feel.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate) }
-                scope.launch { side.x.snapTo(stretched(dx,density)) }
+                scope.launch { side.x.snapTo(dx) }
             }
             val v=speed.calculateVelocity().x
             val far=abs(dx)>72.dp.toPx() || abs(dx)>24.dp.toPx() && abs(v)>500.dp.toPx() && sign(v)==sign(dx)

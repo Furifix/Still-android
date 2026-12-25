@@ -76,11 +76,15 @@ class MoreShots {
     /** However far the finger goes, the question stays inside its light. */
     @Test @Config(qualifiers="w1280dp-h800dp-land-mdpi") fun theQuestionStaysInside() {
         s.start(); val at=rule.onAllNodes(hasText("Freitag, 25. Dezember")).fetchSemanticsNodes().first().boundsInRoot
-        for((i,way) in listOf(-500f,500f).withIndex()) {
+        val image={ n: Int -> android.graphics.BitmapFactory.decodeFile("${System.getProperty("still.shots")}/swipe-$n.png") }
+        for((i,way) in listOf(-150f,150f).withIndex()) {
             rule.onAllNodes(isRoot()).onFirst().performTouchInput { down(androidx.compose.ui.geometry.Offset(640f,at.bottom+30f)); repeat(20) { moveBy(androidx.compose.ui.geometry.Offset(way/20,0f)) } }
-            s.run(100); s.shot("swipe-$i"); rule.onAllNodes(isRoot()).onFirst().performTouchInput { cancel() }; s.run(900)
+            s.run(100); s.shot("swipe-$i",clean=true)
+            // On the black between the destinations and the light nothing may show, at the height of the question.
+            val strip=(94..102).flatMap { x -> (at.bottom.toInt()..at.bottom.toInt()+90).map { y -> image(i).getPixel(x,y) } }.maxOf { android.graphics.Color.red(it) }
+            Assert.assertTrue("beside the light: $strip",strip<40)
+            rule.onAllNodes(isRoot()).onFirst().performTouchInput { cancel() }; s.run(900)
         }
-        listOf(1f,50f,500f,5000f).forEach { Assert.assertTrue(stretched(it,1f)<swing); Assert.assertEquals(-stretched(it,1f),stretched(-it,1f),0f) }
     }
     /** The gesture goes back in small steps, so the pictures show the way and not only its ends. */
     @Test fun wayBack() {

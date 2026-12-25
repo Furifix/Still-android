@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.layout.*
 import androidx.compose.ui.platform.LocalDensity
@@ -110,14 +111,18 @@ private val easeRise=CubicBezierEasing(.25f,.3f,.25f,1f)
         val h=coming(scene.home.value)*beneath(scene.day.value)
         val from=a.pose?.let { Placed(it,a.at.x+scene.side.x.value*.7f,a.at.y) }
         val big=b.pose?.let { Placed(it,b.at.x,b.at.y) }; val small=b.small?.let { Placed(it,b.at.x,b.at.y) }
-        val swipe=(1f-abs(scene.side.x.value)/64.dp.toPx()).coerceIn(0f,1f)
+        val swipe=(1f-abs(scene.side.x.value)/220.dp.toPx()).coerceIn(0f,1f)
         val together=from!=null && first!=null && big!=null && small!=null && a.text==b.text && home && !look.calm && c>.001f
         if(together) drawPoses(first!!,paint,from!!,big!!,small!!,c,r,Ink,alpha={ y -> mix(1f,under(y),cc) })
         else {
             if(from!=null && first!=null) {
                 val seen=h*leaving(cc)*swipe*scene.side.fade.value
-                val risen=atHome.draw(this,paint,a.text,first,from,look.calm,seen) { 1f }
-                if(seen>.004f) drawPoses(first,paint,from,from,from,0f,0f,Ink.copy(alpha=seen),risen)
+                // The light is a window: a question that is swiped away passes behind its edge and never onto the black beside it.
+                val near=if(frame.wide) frame.rail.toPx() else 0f; val far=if(frame.wide) frame.stageEnd.toPx() else size.width
+                clipRect(near,0f,far,size.height) {
+                    val risen=atHome.draw(this,paint,a.text,first,from,look.calm,seen) { 1f }
+                    if(seen>.004f) drawPoses(first,paint,from,from,from,0f,0f,Ink.copy(alpha=seen),risen)
+                }
             }
             if(big!=null && small!=null && second!=null) {
                 val seen=arriving(c)
