@@ -49,6 +49,16 @@ Die Oberfläche ist neu. Paket-ID, Datenbank, Einstellungen, Schlüsselspeicher 
 
 Offen, weil hier kein Gerät und kein Emulator verfügbar war: Bildrate und Akku, das Gefühl der Zurück-Geste am Finger, Haptik, echte Spracherkennung, Biometrie, Zustellung von Erinnerungen, Dateiauswahl, TalkBack und das Update über eine installierte 1.1.0 mit echtem Signierschlüssel. Ein Release-Build wurde nicht erstellt.
 
+## Update 2.1.0
+
+- Das Diktat arbeitet auf Geräten mit arm64 vollständig auf dem Gerät: Kroko DE (Streaming-Zipformer) mit sherpa-onnx 2.0.4. Das Modell liegt in der APK, Ton verlässt das Gerät nicht. In einer Stichprobe aus 30 deutschen FLEURS-Aufnahmen (450 Sekunden, vorgelesene Sprache) lag die Wortfehlerrate bei 8,7 Prozent, gemessen auf einem Linux-Rechner und nicht auf einem Tablet. Auf anderen Geräten bleibt der Sprachdienst von Android zuständig.
+- Neu geordnet: Heute, Einträge und Rückblick auf dem Tablet, alle Ansichten ohne Einträge, Menüs aus dem berührten Symbol, Einstellungen von rechts, Wechsel zwischen den Bereichen mit kurzer Blende, bewegtes Licht.
+- Bewegungen wurden Bild für Bild aus der echten Compose-Oberfläche gespeichert. Der Kontrast wurde in allen 13 Lichtern gemessen, bei vier davon zusätzlich zu mehreren Zeitpunkten der Bewegung. Der niedrigste Wert ist 4,60:1.
+- 67 Tests bestanden, Android Lint meldet 0 Fehler und 6 Warnungen.
+- Der Testbuild `preview` nutzt die Paket-ID des Debug-Builds, ist mit dem Debug-Schlüssel signiert und nicht debugbar.
+
+Offen ohne Gerät: Bildrate und Akku, Mikrofon und Spracherkennung auf echter Hardware, Haptik, Biometrie, TalkBack und das Update über eine installierte 1.1.0.
+
 ![Handy](screenshots/handy.webp)
 
 ![Tablet](screenshots/tablet.webp)

@@ -4,18 +4,55 @@ plugins {
     id 'org.jetbrains.kotlin.plugin.compose'
     id 'org.jetbrains.kotlin.kapt'
 }
+// The German speech model and its runtime. Too large for Git, so the build fetches them once and checks every byte.
+def voiceDir = rootProject.file('.gradle/voice')
+def voiceModel = 'https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-de-kroko-2025-08-06/resolve/887db3d083240198c2d2b99fb66cfcfe6948ced8'
+def voiceFiles = [
+    'runtime/sherpa-onnx-2.0.4.aar': ['https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-2.0.4.aar', '1a0408dd0b315e20c2f7a340476c56e5581e923f44e0dc38e9f7750640905efc'],
+    'assets/voice/encoder.onnx': ["$voiceModel/encoder.onnx", '6e83993d6967ec7a3498b055b7e85ace85b5d64d1b1e8773cb29a43a11f5edb5'],
+    'assets/voice/decoder.onnx': ["$voiceModel/decoder.onnx", '94a29592b403c53fa2231b478637da1ab4abcef7f5e46e432098416a4a3ed562'],
+    'assets/voice/joiner.onnx': ["$voiceModel/joiner.onnx", '28356bff070aea51ab1d725a3278e81d19f9300f860d3248a7014292264df15a'],
+    'assets/voice/tokens.txt': ["$voiceModel/tokens.txt", '86e8370994ff2c01149ba8c4f8709aa93cdc18914b27a717e291e96faf39a6eb']
+]
+def sha256 = { File f ->
+    def digest = java.security.MessageDigest.getInstance('SHA-256')
+    f.eachByte(1 << 16) { bytes, n -> digest.update(bytes, 0, n) }
+    digest.digest().encodeHex().toString()
+}
+def fetchVoice = tasks.register('fetchVoice') {
+    inputs.property('files', voiceFiles.toString())
+    outputs.dir voiceDir
+    doLast {
+        voiceFiles.each { path, source ->
+            def file = new File(voiceDir, path)
+            if (file.exists() && sha256(file) == source[1]) return
+            file.parentFile.mkdirs()
+            def part = new File(file.path + '.part')
+            new URI(source[0]).toURL().withInputStream { from -> part.withOutputStream { it << from } }
+            if (sha256(part) != source[1]) { part.delete(); throw new GradleException("Prüfsumme von $path stimmt nicht") }
+            file.delete()
+            if (!part.renameTo(file)) throw new GradleException("$path konnte nicht abgelegt werden")
+        }
+    }
+}
 android {
     namespace 'shop.realitaetcheck.still'
     compileSdk 36
     buildToolsVersion "36.0.0"
     buildFeatures { buildConfig true; resValues true }
     sourceSets.main.assets.srcDir rootProject.file("licenses")
+    sourceSets.main.assets.srcDir new File(voiceDir, 'assets')
+    // The model is read in one go, unpacking it first would only cost time.
+    androidResources { noCompress 'onnx' }
+    packaging.jniLibs.excludes += ['lib/*/libsherpa-onnx-c-api.so', 'lib/*/libsherpa-onnx-cxx-api.so',
+        'lib/armeabi-v7a/libsherpa*', 'lib/x86/libsherpa*', 'lib/x86_64/libsherpa*',
+        'lib/armeabi-v7a/libonnx*', 'lib/x86/libonnx*', 'lib/x86_64/libonnx*']
     defaultConfig {
         applicationId 'shop.realitaetcheck.still'
         minSdk 29
         targetSdk 36
-        versionCode 4
-        versionName '2.0.0'
+        versionCode 5
+        versionName '2.1.0'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
@@ -43,11 +80,19 @@ android {
         }
     }
     buildTypes {
+        all { buildConfigField 'boolean', 'PRIVATE_WINDOW', name == 'release' ? 'true' : 'false' }
         debug {
             // Installs beside the published app and keeps its own data.
             applicationIdSuffix '.debug'
             versionNameSuffix '-test'
             resValue 'string', 'app_name', 'Still Test'
+        }
+        // The test app as somebody holds it: same name and data as debug, without the brakes of a debuggable build.
+        preview {
+            initWith debug
+            debuggable false
+            signingConfig signingConfigs.debug
+            matchingFallbacks = ['release']
         }
         release {
             resValue 'string', 'app_name', 'Still'
@@ -56,6 +101,7 @@ android {
     }
 }
 dependencies {
+    implementation files(new File(voiceDir, 'runtime/sherpa-onnx-2.0.4.aar')) { builtBy fetchVoice }
     implementation platform('androidx.compose:compose-bom:2026.01.01')
     implementation 'androidx.activity:activity-compose:1.12.2'
     implementation 'androidx.fragment:fragment-ktx:1.8.9'
@@ -78,3 +124,5 @@ dependencies {
     testImplementation 'androidx.test:core-ktx:1.7.0'
     debugImplementation 'androidx.compose.ui:ui-test-manifest'
 }
+
+tasks.configureEach { if (name != 'fetchVoice' && (name.startsWith('merge') && name.endsWith('Assets') || name.contains('Lint') || name.startsWith('lint') || name == 'preBuild')) dependsOn fetchVoice }

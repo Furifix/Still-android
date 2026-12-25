@@ -11,8 +11,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.*
 import androidx.compose.ui.input.pointer.*
@@ -22,6 +27,7 @@ import androidx.compose.ui.platform.*
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.*
 
@@ -58,11 +64,18 @@ private fun eased(p: Float)=1f-(1f-p.coerceIn(0f,1f)).let { it*it }
     val home=Animatable(1f)
     /** 0 the week, 1 the whole month on Heute. */
     val month=Animatable(0f)
+    /** Follows [month] slowly. The light sinks and rises by this one. */
+    val dusk=Animatable(0f)
+    /** Once per start the light comes up. */
+    val dawn=Animatable(0f)
+    /** Einträge and Rückblick share their place, this one brings the new page in. */
+    val swap=Animatable(1f)
+    /** The icon the settings opened from. */
+    var settingsFrom by mutableStateOf<Rect?>(null)
     /** 1 while listening. */
     val record=Animatable(0f)
     val settings=Animatable(0f)
     val sub=Animatable(0f)
-    var backFromRight by mutableStateOf(false)
     var time by mutableFloatStateOf(0f)
     /** Where the question stands on Heute and in the editor. One canvas draws both and the way between them. */
     val homeQuestion=QuestionSlot()
@@ -79,6 +92,9 @@ internal fun smooth(from: Float,to: Float,x: Float): Float { val t=((x-from)/(to
 /** Heute leaves before the editor arrives, so a held back gesture always shows one of them clearly. */
 internal fun leaving(open: Float)=(1f-open*1.7f).coerceIn(0f,1f)
 internal fun arriving(open: Float)=((open-.72f)/.28f).coerceIn(0f,1f)
+/** Between two tabs the old page is gone before the new one shows, so two texts never lie over each other. */
+internal fun coming(home: Float)=smooth(.45f,1f,home)
+internal fun parting(home: Float)=1f-smooth(0f,.55f,home)
 /** What lies below an entry comes back while the entry is dragged away. */
 internal fun beneath(day: Float)=1f-smooth(.2f,.92f,day)
 internal fun Modifier.seen(alpha: ()->Float)=graphicsLayer { this.alpha=alpha().coerceIn(0f,1f) }
@@ -92,17 +108,25 @@ internal fun Modifier.at(rect: ()->Rect)=layout { measurable,constraints ->
     layout(constraints.maxWidth,constraints.maxHeight) { placed.place(r.left.roundToInt(),r.top.roundToInt()) }
 }
 
-/** Turning to a neighbour: follows the finger at 0.7, the next one comes in from the other side. */
+/** Turning to a neighbour: the old one leaves in the direction of the finger, then the next one comes in from the other side. */
 @Stable internal class Sideways {
     val x=Animatable(0f)
-    suspend fun turn(direction: Int,density: Float,look: Look,change: ()->Unit) {
+    val fade=Animatable(1f)
+    suspend fun turn(direction: Int,density: Float,look: Look,change: ()->Unit) = coroutineScope {
+        val out=tween<Float>(if(look.calm) 120 else 240,easing=FastOutSlowInEasing)
+        if(!look.calm) launch { x.animateTo(x.value-direction*40*density,out) }
+        fade.animateTo(0f,out)
         change()
-        if(look.calm) x.snapTo(0f) else { x.snapTo(direction*48*density); x.animateTo(0f,Springs.sideways) }
+        x.snapTo(if(look.calm) 0f else direction*40*density)
+        // The next one is composed and measured before it shows, otherwise the first half of its way is lost.
+        repeat(2) { withFrameNanos {} }
+        launch { fade.animateTo(1f,tween(if(look.calm) 160 else 460,easing=LinearOutSlowInEasing)) }
+        x.animateTo(0f,look.of(Springs.sideways))
     }
 }
 internal fun Modifier.shifted(side: Sideways)=graphicsLayer {
     translationX=side.x.value*.7f
-    alpha=(1f-abs(side.x.value)/(220*density)).coerceIn(0f,1f)
+    alpha=(1f-abs(side.x.value)/(220*density)).coerceIn(0f,1f)*side.fade.value
 }
 /** Sideways only, starting at least 32 dp from the edges: the edges belong to Android's back gesture. */
 internal fun Modifier.sideways(side: Sideways,enabled: Boolean=true,turn: (Int)->Unit): Modifier = composed {
@@ -160,101 +184,157 @@ internal fun Modifier.pull(enabled: Boolean,distance: Dp,follow: suspend (Float)
     }
 }
 
-/** A page above another. While it is dragged back it turns into a sheet of its own and shows what lies below. */
-internal fun Modifier.above(value: ()->Float,fromRight: ()->Boolean): Modifier = composed {
+// ---- Out of an icon --------------------------------------------------------------------------
+
+/** The last thing somebody touched. Whatever opens next grows out of it and returns to it. */
+@Stable internal class Origin {
+    private var at=Rect.Zero
+    private var since=0L
+    fun set(r: Rect) { at=r; since=android.os.SystemClock.uptimeMillis() }
+    /** Only a touch from right now counts. A shortcut or a timer has no icon. */
+    fun take(): Rect? = at.takeIf { it.width>0f && android.os.SystemClock.uptimeMillis()-since<900 }.also { at=Rect.Zero }
+}
+internal val LocalOrigin=staticCompositionLocalOf { Origin() }
+internal class Place(private val origin: Origin) {
+    var where: LayoutCoordinates?=null
+    fun mark() { where?.takeIf { it.isAttached }?.let { origin.set(it.boundsInRoot()) } }
+}
+@Composable internal fun rememberPlace(): Place { val origin=LocalOrigin.current; return remember(origin) { Place(origin) } }
+internal fun Modifier.place(p: Place)=onGloballyPositioned { p.where=it }
+
+/** Pure black with a fine lit rim, so it stands clear of a black page. */
+private fun DrawScope.rim(width: Float,height: Float,radius: Float,scale: Float,alpha: Float) {
+    val w=1.dp.toPx()/scale
+    drawRoundRect(Brush.verticalGradient(listOf(Ink.copy(alpha=.34f*alpha),Ink.copy(alpha=.13f*alpha)),0f,height),Offset(w/2,w/2),Size(width-w,height-w),CornerRadius(radius),style=Stroke(w))
+}
+internal fun Modifier.floating(radius: Dp)=clip(RoundedCornerShape(radius)).background(Raised).drawWithContent { drawContent(); rim(size.width,size.height,radius.toPx(),1f,1f) }
+
+/**
+ * Lays the content over the way from [from] to its own place. At 0 it is as large as the icon it came from,
+ * at 1 it stands. The content keeps its layout and is only scaled, so nothing is measured on the way.
+ */
+internal fun Modifier.grown(value: ()->Float,from: ()->Rect?,radius: Dp,lift: ()->Float={ 0f }): Modifier = composed {
     val calm=LocalLook.current.calm
-    graphicsLayer {
+    var at by remember { mutableStateOf(Offset.Zero) }
+    fun Density.now(size: Size): Pair<Rect,Float> {
         val v=value().coerceIn(0f,1.02f)
-        alpha=if(calm) v else (v*2.2f).coerceAtMost(1f)
-        val away=if(calm) 0f else (1f-v).coerceAtLeast(0f)
-        scaleX=1f-.16f*away; scaleY=scaleX
-        translationX=(if(fromRight()) -1 else 1)*away*56.dp.toPx()
-        clip=away>.001f
-        shape=RoundedCornerShape((36*min(1f,away*5)).dp)
-    }.drawBehind {
-        val away=if(calm) 0f else (1f-value()).coerceIn(0f,1f)
-        drawRect(lerp(Ground,Raised,min(1f,away*5)))
+        val full=Rect(Offset.Zero,size)
+        val start=from()?.translate(-at.x,-at.y) ?: Rect(size.width*.08f,size.height*.10f+24.dp.toPx(),size.width*.92f,size.height*.94f+24.dp.toPx())
+        if(calm || v>=.9995f && v<=1.0005f) return full to 1f
+        return Rect(mix(start.left,full.left,v),mix(start.top,full.top,v),mix(start.right,full.right,v),mix(start.bottom,full.bottom,v)) to ((mix(start.width,full.width,v))/size.width.coerceAtLeast(1f)).coerceAtLeast(.01f)
+    }
+    // Sits outside the moving layer, so it always tells the resting place.
+    onGloballyPositioned { at=it.positionInRoot() }.graphicsLayer {
+        val (r,s)=now(size)
+        transformOrigin=TransformOrigin(0f,0f)
+        translationX=r.left; translationY=r.top+lift(); scaleX=s; scaleY=s
+        alpha=if(calm) value().coerceIn(0f,1f) else smooth(0f,.10f,value())
+        val corner=mix(min(r.width,r.height)/2,radius.toPx(),value().coerceIn(0f,1f))/s
+        clip=radius>0.dp || value()<.9995f
+        shape=object : Shape { override fun createOutline(size: Size,layoutDirection: LayoutDirection,density: Density)=
+            Outline.Rounded(RoundRect(Rect(0f,0f,size.width,min(size.height,r.height/s)),CornerRadius(corner))) }
+    }.drawWithContent {
+        val v=value()
+        drawRect(Color.Black)
+        drawContent()
+        if(!calm && v<.7f) drawRect(Color.Black.copy(alpha=1f-smooth(.12f,.7f,v)))
+        val edge=if(radius>0.dp) 1f else 1f-smooth(.9f,1f,v)
+        if(edge>0f) { val (r,s)=now(size); rim(size.width,min(size.height,r.height/s),mix(min(r.width,r.height)/2,radius.toPx(),v.coerceIn(0f,1f))/s,s,edge) }
     }
 }
+/** Lays itself over the page from the right, and nothing else. */
+internal fun Modifier.laid(value: ()->Float): Modifier = composed {
+    val calm=LocalLook.current.calm
+    graphicsLayer { val away=(1f-value()).coerceIn(0f,1f); if(calm) alpha=1f-away else translationX=away*size.width }.background(Ground)
+}
+internal val easeOut=CubicBezierEasing(.16f,.72f,.22f,1f)
+internal val slideIn=tween<Float>(300,easing=easeOut)
 
 // ---- Sheets --------------------------------------------------------------------------------
 
-internal class SheetSpec(val title: String,val dirty: ()->Boolean,val content: @Composable ColumnScope.(()->Unit)->Unit)
-@Stable internal class Sheets {
+/** [from] is where it starts, [home] the icon it goes back to. */
+internal class SheetSpec(val title: String,val dirty: ()->Boolean,val from: Rect?,val home: Rect?,val follows: Boolean,val content: @Composable ColumnScope.(()->Unit)->Unit)
+@Stable internal class Sheets(private val origin: Origin) {
     var current by mutableStateOf<SheetSpec?>(null)
         private set
-    fun show(title: String,dirty: ()->Boolean={ false },content: @Composable ColumnScope.(close: ()->Unit)->Unit) { current=SheetSpec(title,dirty,content) }
+    /** Where the open sheet stands right now. The next one starts from there. */
+    var standing=Rect.Zero
+    fun show(title: String,dirty: ()->Boolean={ false },content: @Composable ColumnScope.(close: ()->Unit)->Unit) {
+        val before=current; val touched=origin.take()
+        current=SheetSpec(title,dirty,if(before!=null && standing.width>0f) standing else touched,before?.home ?: touched,before!=null,content)
+    }
     fun gone(spec: SheetSpec) { if(current===spec) current=null }
 }
 internal val LocalSheets = staticCompositionLocalOf<Sheets> { error("No sheets") }
 
-/** Rises from below, on wide screens beside the content. Pull it down, tap outside or go back to close it. */
+/** A black sheet that opens out of the icon it belongs to and hangs from there. Pull it down, tap outside or go back to close it. */
 @Composable internal fun SheetHost(sheets: Sheets,wide: Boolean) {
     val spec=sheets.current ?: return
     key(spec) {
         val look=LocalLook.current
         val scope=rememberCoroutineScope()
-        val away=remember { Animatable(1f) }
-        var size by remember { mutableStateOf(IntSize(1,1)) }
+        val feel=LocalHapticFeedback.current
+        val shown=remember { Animatable(0f) }
+        val drag=remember { Animatable(0f) }
+        var leaving by remember { mutableStateOf(false) }
         var asking by remember { mutableStateOf(false) }
         val keyboard=LocalSoftwareKeyboardController.current
-        LaunchedEffect(Unit) { away.animateTo(0f,look.of(spring(.92f,280f))) }
-        fun close() { keyboard?.hide(); scope.launch { away.animateTo(1f,look.of(spring(1f,320f))); sheets.gone(spec) } }
-        fun leave() { if(spec.dirty() && !asking) { asking=true; scope.launch { away.animateTo(0f,look.of(Springs.action)) } } else close() }
-        BackGesture(true,{ p,_ -> away.snapTo(p*.28f) },{ away.animateTo(0f,look.of(Springs.action)) },{ leave() })
-        val length=if(wide) size.width else size.height
+        LaunchedEffect(Unit) { shown.animateTo(1f,look.of(Springs.grow)) }
+        fun close() { if(leaving) return; keyboard?.hide(); leaving=true; scope.launch { launch { drag.animateTo(0f,look.of(Springs.shrink)) }; shown.animateTo(0f,look.of(Springs.shrink)); sheets.gone(spec) } }
+        fun rest() { scope.launch { launch { drag.animateTo(0f,look.of(Springs.grow)) }; shown.animateTo(1f,look.of(Springs.grow)) } }
+        fun leave() { if(spec.dirty() && !asking) { asking=true; rest() } else close() }
+        BackGesture(!leaving,{ p,_ -> shown.snapTo(1f-p*.22f) },{ shown.animateTo(1f,look.of(Springs.grow)) },{ leave() })
+        var root by remember { mutableStateOf(Offset.Zero) }
         Box(Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black.copy(alpha=.62f*(1f-away.value.coerceIn(0f,1f)))) }
+            Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black.copy(alpha=.66f*(if(spec.follows && !leaving) 1f else shown.value.coerceIn(0f,1f)))) }
                 .pointerInput(Unit) { detectTapGestures { leave() } }.semantics { contentDescription="Schließen"; onClick { leave(); true } })
-            val shape=if(wide) RoundedCornerShape(36.dp) else RoundedCornerShape(topStart=36.dp,topEnd=36.dp)
-            val move: suspend (Float)->Unit={ d -> away.snapTo((away.value+d/length.coerceAtLeast(1)).coerceIn(0f,1f)) }
             val scroll=rememberScrollState()
+            fun pull(d: Float) { scope.launch { drag.snapTo((drag.value+d).coerceAtLeast(0f)) } }
+            val far=with(LocalDensity.current) { 96.dp.toPx() }
+            suspend fun let(speed: Float) {
+                if(drag.value>far || speed>1400) { feel.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate); leave() } else drag.animateTo(0f,look.of(Springs.grow))
+            }
             val nested=remember { object : NestedScrollConnection {
                 override fun onPreScroll(available: Offset,source: NestedScrollSource): Offset {
-                    if(wide || away.value<=0f || available.y>=0) return Offset.Zero
-                    scope.launch { move(available.y) }
-                    return Offset(0f,available.y)
+                    if(drag.value<=0f || available.y>=0) return Offset.Zero
+                    pull(available.y); return Offset(0f,available.y)
                 }
                 override fun onPostScroll(consumed: Offset,available: Offset,source: NestedScrollSource): Offset {
-                    if(wide || available.y<=0 || source!=NestedScrollSource.UserInput) return Offset.Zero
-                    scope.launch { move(available.y) }
-                    return Offset(0f,available.y)
+                    if(available.y<=0 || source!=NestedScrollSource.UserInput) return Offset.Zero
+                    pull(available.y); return Offset(0f,available.y)
                 }
-                override suspend fun onPreFling(available: Velocity): Velocity {
-                    if(away.value<=0f) return Velocity.Zero
-                    if(away.value>.28f || available.y>1400) leave() else away.animateTo(0f,look.of(Springs.action))
-                    return available
-                }
+                override suspend fun onPreFling(available: Velocity): Velocity { if(drag.value<=0f) return Velocity.Zero; let(available.y); return available }
             } }
-            Column(Modifier.align(if(wide) Alignment.CenterEnd else Alignment.BottomCenter)
-                .then(if(wide) Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(24.dp).width(420.dp).heightIn(min=320.dp) else Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(top=24.dp).widthIn(max=600.dp).fillMaxWidth())
-                .onSizeChanged { size=it }
-                .graphicsLayer {
-                    val a=away.value.coerceAtLeast(-.02f)
-                    if(look.calm) alpha=1f-a else if(wide) translationX=a*(size.width+24.dp.toPx()) else translationY=a*size.height
-                }
-                .clip(shape).background(Raised).pointerInput(Unit) { detectTapGestures {} }
-                .semantics { paneTitle=spec.title; isTraversalGroup=true }
-                .nestedScroll(nested)
-                .imePadding().then(if(wide) Modifier else Modifier.windowInsetsPadding(WindowInsets.navigationBars))) {
-                Box(Modifier.fillMaxWidth().height(28.dp).draggable(rememberDraggableState { d -> if(!wide) scope.launch { move(d) } },Orientation.Vertical,
-                    onDragStopped={ v -> if(away.value>.28f || v>1400) leave() else away.animateTo(0f,look.of(Springs.action)) }),contentAlignment=Alignment.Center) {
-                    if(!wide) Box(Modifier.size(36.dp,4.dp).background(Quiet,RoundedCornerShape(2.dp)))
-                }
-                Row(Modifier.fillMaxWidth().padding(start=24.dp,end=14.dp),verticalAlignment=Alignment.CenterVertically) {
-                    androidx.compose.material3.Text(spec.title,Modifier.weight(1f).semantics { heading() },color=Ink,style=Type.head())
-                    RoundButton("close","Schließen",null) { leave() }
-                }
-                Column(Modifier.weight(1f,false).verticalScroll(scroll).padding(start=24.dp,end=24.dp,top=6.dp,bottom=24.dp)) {
-                    if(asking) {
-                        Body("Deine Eingabe ist noch nicht gesichert.",Modifier.padding(top=6.dp).semantics { liveRegion=LiveRegionMode.Assertive },color=Ink)
-                        Row(horizontalArrangement=Arrangement.spacedBy(24.dp)) {
-                            TextAction("Weiter bearbeiten",color=Accent) { asking=false }
-                            TextAction("Verwerfen",color=Fault) { close() }
-                        }
+            val icon=spec.home ?: spec.from
+            // Hangs from its icon as far as the screen allows: a menu at the top opens downwards, one at the bottom upwards.
+            Layout(modifier=Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.union(WindowInsets(top=12.dp))).padding(horizontal=12.dp).padding(bottom=12.dp).onGloballyPositioned { root=it.positionInRoot() },content={
+                Column(Modifier.onGloballyPositioned { if(!leaving) sheets.standing=it.boundsInRoot() }
+                    .grown({ shown.value },{ if(leaving) spec.home else spec.from },32.dp) { drag.value }
+                    .pointerInput(Unit) { detectTapGestures {} }.semantics { paneTitle=spec.title; isTraversalGroup=true }.nestedScroll(nested)) {
+                    Row(Modifier.fillMaxWidth().draggable(rememberDraggableState { d -> pull(d) },Orientation.Vertical,onDragStopped={ v -> let(v) }).padding(start=24.dp,end=12.dp,top=14.dp),verticalAlignment=Alignment.CenterVertically) {
+                        androidx.compose.material3.Text(spec.title,Modifier.weight(1f).semantics { heading() },color=Ink,style=Type.head())
+                        RoundButton("close","Schließen",null) { leave() }
                     }
-                    val content=spec.content
-                    content(::close)
+                    Column(Modifier.weight(1f,false).verticalScroll(scroll).padding(start=24.dp,end=24.dp,top=6.dp,bottom=24.dp)) {
+                        if(asking) {
+                            Body("Deine Eingabe ist noch nicht gesichert.",Modifier.padding(top=6.dp).semantics { liveRegion=LiveRegionMode.Assertive },color=Ink)
+                            Row(horizontalArrangement=Arrangement.spacedBy(24.dp)) {
+                                TextAction("Weiter bearbeiten",color=Accent) { asking=false }
+                                TextAction("Verwerfen",color=Fault) { close() }
+                            }
+                        }
+                        val content=spec.content
+                        content(::close)
+                    }
+                }
+            }) { list,limits ->
+                val most=(if(wide) 420.dp else 480.dp).roundToPx().coerceAtMost(limits.maxWidth)
+                val panel=list[0].measure(Constraints(most,most,0,limits.maxHeight))
+                layout(limits.maxWidth,limits.maxHeight) {
+                    val r=icon?.translate(-root.x,-root.y)
+                    val x=if(r==null) (limits.maxWidth-most)/2f else if(r.center.x>limits.maxWidth/2) r.right+8.dp.toPx()-most else r.left-8.dp.toPx()
+                    val y=if(r==null) (limits.maxHeight-panel.height).toFloat() else if(r.center.y>limits.maxHeight/2) r.bottom+8.dp.toPx()-panel.height else r.top-8.dp.toPx()
+                    panel.place(x.roundToInt().coerceIn(0,limits.maxWidth-most),y.roundToInt().coerceIn(0,max(0,limits.maxHeight-panel.height)))
                 }
             }
         }

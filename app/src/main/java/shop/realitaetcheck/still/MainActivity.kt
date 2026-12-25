@@ -40,7 +40,7 @@ class MainActivity : FragmentActivity() {
             navigationBarStyle=SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         )
         window.isNavigationBarContrastEnforced=false
-        if (!BuildConfig.DEBUG) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        if (BuildConfig.PRIVATE_WINDOW) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         if(intent.action == "shop.realitaetcheck.still.REFLECT") reminder++
         setContent { MaterialTheme(colorScheme=inkScheme,typography=stillTypography) { StillApp(vm,reminder,shortcuts,::unlock) } }
     }
@@ -56,6 +56,12 @@ class MainActivity : FragmentActivity() {
         val options=vm.options.value
         if(leftAt>0 && options.lock && SystemClock.elapsedRealtime()-leftAt>=options.lockAfter*60_000L) vm.unlocked=false
         leftAt=0
+    }
+
+    /** The speech model is large. It leaves with the app and comes back with the next word. */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if(level>=TRIM_MEMORY_UI_HIDDEN) Voice.release()
     }
 
     override fun onStop() {

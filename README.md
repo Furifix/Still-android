@@ -4,11 +4,11 @@
 
 Still ist ein lokales, deutschsprachiges Journal für Android. Es öffnet direkt mit einer Tagesfrage. Die drei Einstiegspunkte sind geführter Eintrag, freies Schreiben und ein kurzer Check-in.
 
-In 2.0 folgt das Licht der Tageszeit und nach dem Schreiben der Stimmung des Eintrags. Die Woche auf Heute lässt sich zum Kalender aufziehen, die Frage wandert beim Schreiben und Sprechen nach oben, und jede Ebene unterstützt Androids vorausschauende Zurück-Geste. Bereits gewählte Lichter bleiben gespeichert.
+In 2.0 folgt das Licht der Tageszeit und nach dem Schreiben der Stimmung des Eintrags. Die Woche auf Heute lässt sich zum Kalender aufziehen, die Frage wandert beim Schreiben und Sprechen nach oben, und jede Ebene unterstützt Androids vorausschauende Zurück-Geste. Bereits gewählte Lichter bleiben gespeichert. Seit 2.1 erkennt das Diktat Deutsch auf dem Gerät. Der erste Build lädt dafür das Sprachmodell mit geprüfter Prüfsumme nach `.gradle/voice`.
 
 ## Installieren
 
-Still unterstützt Android 10 und neuer. Die optische AGSL-Oberfläche verwendet Android 13 oder neuer und beschleunigtes Rendering. Öffne die signierte APK auf dem Zielgerät oder installiere sie mit `adb install Still-2.0.0.apk`. Bei der Installation über eine Datei kann Android die Erlaubnis zur Installation aus dieser Quelle abfragen.
+Still unterstützt Android 10 und neuer. Die optische AGSL-Oberfläche verwendet Android 13 oder neuer und beschleunigtes Rendering. Öffne die signierte APK auf dem Zielgerät oder installiere sie mit `adb install Still-2.1.0.apk`. Bei der Installation über eine Datei kann Android die Erlaubnis zur Installation aus dieser Quelle abfragen.
 
 In **Einstellungen** liegen deine Fragen und Stimmungen, Erinnerungen, Darstellung, Gerätesperre, Datensicherung und Schreibbegleitung. Ein Entwurf wird während der Eingabe lokal gesichert. Er erscheint nach erneutem Öffnen hinter **Weiterschreiben**. Über **Einträge** findest du die Suche, den Kalender und Lesezeichen. Halte die verschlüsselte Sicherungsdatei und ihr Passwort getrennt.
 
@@ -31,7 +31,7 @@ Baue mit `./gradlew :app:assembleRelease`. Schlüssel und Passwörter gehören a
 
 ## Updates und Gerätewechsel
 
-Die Paket-ID ist `shop.realitaetcheck.still`. Für ein Update müssen Paket-ID und Signatur zum installierten Build passen. Verwende für jedes Release denselben privaten Signaturschlüssel, erhöhe den `versionCode` und installiere das Update über die vorhandene App. Ein Release von 2.0.0 braucht den Schlüssel der veröffentlichten Versionen 1.0.0 bis 1.1.0. Bei ADB verwende `adb install -r Still-2.0.0.apk`. Deinstallieren oder **Speicherinhalt löschen** entfernt das lokale Journal und seinen Geräteschlüssel.
+Die Paket-ID ist `shop.realitaetcheck.still`. Für ein Update müssen Paket-ID und Signatur zum installierten Build passen. Verwende für jedes Release denselben privaten Signaturschlüssel, erhöhe den `versionCode` und installiere das Update über die vorhandene App. Ein Release von 2.1.0 braucht den Schlüssel der veröffentlichten Versionen 1.0.0 bis 1.1.0. Bei ADB verwende `adb install -r Still-2.1.0.apk`. Deinstallieren oder **Speicherinhalt löschen** entfernt das lokale Journal und seinen Geräteschlüssel.
 
 Erstelle vor einem Gerätewechsel oder einem Wechsel des Signaturschlüssels eine verschlüsselte Sicherung. Installiere auf dem Zielgerät und wähle **Einstellungen → Privatsphäre und Sicherung → Sicherung wiederherstellen**. Wiederherstellung führt Einträge über ihre IDs zusammen und erhält neuere lokale Fassungen. Die Sicherung enthält Journaldaten. Die Gerätesperre, Erinnerungszeiten, Anbieterzugänge und Darstellung stellst du auf dem neuen Gerät separat ein. Die produktive Signatur des gelieferten Builds besitzt einen getrennten privaten Schlüssel. Wer Updates unabhängig signieren möchte, kann auf dem eigenen Gerät nach einer verschlüsselten Datensicherung einmalig zu einem selbst signierten Build wechseln.
 

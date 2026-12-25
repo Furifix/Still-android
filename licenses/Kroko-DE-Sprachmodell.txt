@@ -1,0 +1,8 @@
+German streaming speech model "Kroko", community model, 2025-08-06
+Copyright Banafo / Kroko AI, https://huggingface.co/Banafo/Kroko-ASR, https://kroko.ai
+Converted for sherpa-onnx by csukuangfj:
+https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-de-kroko-2025-08-06
+
+The authors publish their community models under the Creative Commons Attribution-ShareAlike license (CC BY-SA).
+License text: https://creativecommons.org/licenses/by-sa/4.0/
+The model files are included in this app without any change. The license applies to the model files, not to the app.

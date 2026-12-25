@@ -4,13 +4,19 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import androidx.compose.runtime.*
 
+/** Still's own ear where the device can run it, the recogniser of the system everywhere else. */
 internal class SpeechInput(private val context: Context) {
     private var recognizer: SpeechRecognizer? = null
+    private var hearing: Hearing? = null
+    private val main=Handler(Looper.getMainLooper())
+    val own=Voice.supported(context)
     var active by mutableStateOf(false)
         private set
     var finishing by mutableStateOf(false)
@@ -20,11 +26,12 @@ internal class SpeechInput(private val context: Context) {
     var levels by mutableStateOf(List(25) { 0f })
         private set
 
-    val onDevice get() = Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
+    val onDevice get() = own || Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
     val available get() = onDevice || SpeechRecognizer.isRecognitionAvailable(context)
 
     fun start(allowRemote: Boolean,commit: (String) -> Unit,report: (String) -> Unit) {
         if (active || finishing) return
+        if (own) { listen(commit,report); return }
         if (!available || !onDevice && !allowRemote) {
             report("Auf diesem Gerät ist kein lokaler Sprachdienst verfügbar."); return
         }
@@ -80,11 +87,27 @@ internal class SpeechInput(private val context: Context) {
             report("Das Mikrofon konnte nicht gestartet werden.")
         }
     }
+    private fun listen(commit: (String) -> Unit,report: (String) -> Unit) {
+        partial=""; levels=List(25) { 0f }; active=true
+        lateinit var now: Hearing
+        fun here(act: () -> Unit) { main.post { if(hearing===now) act() } }
+        now=Hearing({ Voice.get(context) },PhoneMic(),
+            level={ v -> here { if(active) levels=levels.drop(1)+v } },
+            words={ text -> here { partial=text } },
+            done={ text,fault -> here {
+                close()
+                if(text.isNotBlank()) commit(text)
+                else report(if(fault==null) "Es wurde keine Sprache erkannt." else if(fault is IllegalStateException) "Das Mikrofon ist gerade belegt." else "Die Spracherkennung konnte nicht starten.")
+            } })
+        hearing=now
+        now.start()
+    }
     private fun best(results: Bundle?) = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
 
     fun stop() {
         active=false
         finishing=true
+        hearing?.stop()
         recognizer?.stopListening()
     }
 
@@ -92,6 +115,8 @@ internal class SpeechInput(private val context: Context) {
         val text = partial
         val engine = recognizer
         recognizer=null
+        hearing?.drop()
+        hearing=null
         active=false
         finishing=false
         partial=""

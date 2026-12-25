@@ -110,7 +110,8 @@ internal class Stage(val rule: AndroidComposeTestRule<ActivityScenarioRule<Compo
         setup(vm); settle()
         rule.setContent { StillApp(vm,0,shortcuts,{}) }
         bars()
-        run(1400)
+        // Long enough for the light to come up and the question to rise.
+        run(2400)
         return this
     }
     private val px get()=rule.activity.resources.displayMetrics.density
@@ -166,6 +167,6 @@ internal class Stage(val rule: AndroidComposeTestRule<ActivityScenarioRule<Compo
     private fun event(progress: Float)=androidx.activity.BackEventCompat(8f,400f,progress,androidx.activity.BackEventCompat.EDGE_LEFT)
     fun backTo(progress: Float) { rule.activity.onBackPressedDispatcher.dispatchOnBackStarted(event(0f)); settle(); for(i in 1..5) { rule.activity.onBackPressedDispatcher.dispatchOnBackProgressed(event(progress*i/5)); settle(); rule.mainClock.advanceTimeByFrame() } }
     fun backCancel() { rule.activity.onBackPressedDispatcher.dispatchOnBackCancelled(); run(900) }
-    fun back() { rule.activity.onBackPressedDispatcher.onBackPressed(); run(1200) }
+    fun back(run: Long=1200) { rule.activity.onBackPressedDispatcher.onBackPressed(); run(run) }
     fun scrollEnd() { rule.onAllNodes(hasScrollAction()).fetchSemanticsNodes(); repeat(3) { rule.onAllNodes(isRoot()).onFirst().performTouchInput { swipeUp(bottom-height*.3f,top+height*.12f,120) }; run(500) } }
 }

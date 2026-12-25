@@ -30,6 +30,14 @@ class EdgeShots {
     @Before fun keys() { MemoryKeys.install(); Sample.plant() }
     private val s by lazy { Stage(rule) }
     @Test @Config(qualifiers="w390dp-h844dp-xhdpi") fun first() { Sample.plant(entries=emptyList()); s.start().shot("empty-today"); s.tap("Einträge"); s.shot("empty-journal"); s.tap("Rückblick"); s.shot("empty-week") }
+    @Test @Config(qualifiers="w1280dp-h800dp-land-mdpi") fun firstOnATablet() { Sample.plant(entries=emptyList()); s.start().shot("tabletempty-today"); s.tap("Einträge"); s.shot("tabletempty-journal"); s.tap("Rückblick"); s.shot("tabletempty-week") }
+    @Test @Config(qualifiers="w800dp-h1280dp-port-mdpi") fun firstOnATallTablet() { Sample.plant(entries=emptyList()); s.start().shot("tallempty-today"); s.tap("Einträge"); s.shot("tallempty-journal"); s.tap("Rückblick"); s.shot("tallempty-week") }
+    /** Nobody has to choose: the words set the mood, and the circle in the entry changes it. */
+    @Test @Config(qualifiers="w390dp-h844dp-xhdpi") fun theWordsSetTheMood() {
+        Sample.plant(entries=emptyList()); s.start(); Assert.assertFalse(s.says("Unruhig")); s.tap("Schreiben",1300)
+        s.write("Heute war ich entspannt und ganz ruhig, ein friedlicher Abend."); s.run(1500); s.shot("empty-write")
+        Assert.assertEquals("Ruhig",s.vm.draft?.mood); Assert.assertTrue(s.vm.draft!!.moodRead)
+    }
     @Test @Config(qualifiers="w390dp-h844dp-xhdpi") fun big() {
         s.start(2f).shot("big-today"); s.tap("Einträge"); s.shot("big-journal"); s.tap("Rückblick"); s.shot("big-week"); s.tap("Einstellungen",1200); s.shot("big-settings"); s.tap("Darstellung",1200); s.shot("big-look")
     }
@@ -73,11 +81,11 @@ class LightShots {
     @Before fun keys() { MemoryKeys.install(); Sample.plant() }
     private val s by lazy { Stage(rule) }
     private fun lum(c: Int): Double { fun f(v: Int): Double { val x=v/255.0; return if(x<=.03928) x/12.92 else Math.pow((x+.055)/1.055,2.4) }; return .2126*f(c shr 16 and 255)+.7152*f(c shr 8 and 255)+.0722*f(c and 255) }
-    private fun measure(range: IntRange) {
+    private fun measure(range: Iterable<Int>,wait: Long=1500) {
         s.start { it.option(Preference.automatic,false) }
         val ink=lum(0xFFFBF4EE.toInt()); val low=ArrayList<String>()
         for(p in range) {
-            s.vm.option(Preference.palette,p); s.run(1500); s.shot("light-$p")
+            s.vm.option(Preference.palette,p); s.run(wait); s.shot("light-$p")
             var image=android.graphics.BitmapFactory.decodeFile("${System.getProperty("still.shots")}/light-$p.png")
             fun place(label: String)=rule.onAllNodes(hasContentDescription(label,substring=true) or hasText(label,substring=true)).fetchSemanticsNodes().first().boundsInRoot
             fun judge(name: String,need: Double,found: List<Double>) {
@@ -116,6 +124,28 @@ class LightShots {
         }
         Assert.assertTrue("too little contrast: $low",low.isEmpty())
     }
+    /** The light wanders. The brightest ones are measured again and again on their way. */
+    @Test fun wanderingLight() = measure(listOf(8,3,1,9,8,3,1,9,8,3),2600)
     @Test fun firstLights() = measure(0..6)
     @Test fun laterLights() = measure(7..12)
+}
+
+/** The ways between the pages, picture by picture. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk=[35],qualifiers="w390dp-h844dp-mdpi")
+class WayShots {
+    @get:Rule val rule=createAndroidComposeRule<ComponentActivity>()
+    @Before fun keys() { MemoryKeys.install(); Sample.plant() }
+    private val s by lazy { Stage(rule) }
+    private fun film(name: String,vararg at: Int,act: ()->Unit) { act(); var now=0; at.forEachIndexed { i,t -> s.run((t-now).toLong()); now=t; s.shot("way-$name-$i") } }
+    @Test fun question() { s.start(); film("question",80,200,340,520,800,1200,1800) { s.tap("Andere Frage",0) } }
+    @Test fun calendar() { s.start(); film("calendar",80,200,400,700,1100,1800) { s.touch("Freitag, 25. Dezember",0) { click() } } }
+    @Test fun settings() { s.start(); film("settings",30,90,160,240,360,600) { s.touch("Einstellungen",0) { click() } }; film("chapter",30,80,140,220,320) { s.tap("Deine Fragen",0) } }
+    @Test fun menu() { s.start(); s.tap("24. Dezember, ruhig",1400); film("menu",30,90,160,240,360,600) { s.touch("Weitere Aktionen",0) { click() } }; film("menuback",40,110,200,320) { s.back(0) } }
+    @Test fun tabs() { s.start(); film("tabs",60,120,180,240,320,420) { s.tap("Einträge",0) }; film("tabs2",60,120,180,240,320,420) { s.tap("Rückblick",0) } }
+    @Test fun light() { s.start(); film("light",100,3000,6000,9000,12000) {} }
+    @Test @Config(qualifiers="w1280dp-h800dp-land-mdpi") fun tablet() {
+        s.start(); film("tabsettings",60,160,300,600) { s.touch("Einstellungen",0) { click() } }; film("tabchapter",30,100,180,320) { s.tap("Darstellung",0) }
+        s.tap("Zurück"); s.tap("Einträge"); film("tabmenu",60,160,300,600) { s.touch("Weitere Aktionen",0) { click() } }
+    }
 }

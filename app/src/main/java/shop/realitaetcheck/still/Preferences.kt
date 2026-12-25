@@ -7,6 +7,8 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
+import androidx.compose.animation.*
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -17,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -72,7 +75,8 @@ internal fun momentLine(plan: ReminderPlan): String {
         }
         TextAction("Still ${BuildConfig.VERSION_NAME}, Lizenzen",Modifier.padding(top=26.dp),color=Muted) { sheets.show("Lizenzen") { Licences() } }
     } }
-    val detail: @Composable (Modifier)->Unit={ m -> Scrolling(frame,m) { key(last) { when(last) {
+    val look=LocalLook.current
+    val detail: @Composable (String,Modifier)->Unit={ id,m -> Scrolling(frame,m) { key(id) { when(id) {
         "questions" -> Questions(vm)
         "moods" -> Moods(vm)
         "moment" -> Moment(vm,plan)
@@ -81,17 +85,29 @@ internal fun momentLine(plan: ReminderPlan): String {
         "privacy" -> Privacy(vm,options)
         else -> Companion(vm)
     } } } }
-    Box(modifier.fillMaxSize().above({ scene.settings.value },{ scene.backFromRight })) {
+    // Titles and rows pass under the button, and the glass shows them.
+    val under=rememberBackdrop(); val over=rememberBackdrop()
+    Box(modifier.fillMaxSize().grown({ scene.settings.value },{ scene.settingsFrom },0.dp)) {
         val head=Modifier.padding(top=frame.top+(if(frame.low) 2.dp else 8.dp),start=(if(frame.wide) frame.left else 0.dp)+frame.margin-2.dp)
         if(pane) {
-            Row(Modifier.fillMaxSize().padding(start=frame.left+12.dp,end=frame.right+12.dp)) {
-                index(Modifier.width(400.dp)); Spacer(Modifier.width(24.dp)); detail(Modifier.weight(1f).padding(end=24.dp))
+            Box(Modifier.fillMaxSize().seenThrough(under)) {
+                PageLight(230.dp)
+                Row(Modifier.fillMaxSize().padding(start=frame.left+12.dp,end=frame.right+12.dp)) {
+                    index(Modifier.width(400.dp)); Spacer(Modifier.width(24.dp))
+                    androidx.compose.animation.AnimatedContent(last,Modifier.weight(1f).fillMaxHeight().clipToBounds(),transitionSpec={
+                        (if(look.calm) fadeIn(tween(160)) else slideInHorizontally(tween(300,easing=easeOut)) { it }) togetherWith (if(look.calm) fadeOut(tween(160)) else slideOutHorizontally(tween(300,easing=easeOut)) { -it/5 }+fadeOut(tween(110)))
+                    },label="chapter") { id -> detail(id,Modifier.fillMaxSize().padding(end=24.dp)) }
+                }
             }
-            RoundButton("back","Zurück",null,head,onClick=close)
+            RoundButton("back","Zurück",under,head,onClick=close)
         } else {
-            Box(if(page.isEmpty()) Modifier else Modifier.clearAndSetSemantics {}) { index(Modifier.fillMaxSize()); RoundButton("back","Zurück",null,head,onClick=close) }
-            if(whileVisible { scene.sub.value }) Box(Modifier.fillMaxSize().above({ scene.sub.value },{ scene.backFromRight }).then(if(page.isEmpty()) Modifier.clearAndSetSemantics {} else Modifier)) {
-                detail(Modifier.fillMaxSize()); RoundButton("back","Zurück zu den Einstellungen",null,head) { setPage("") }
+            Box(if(page.isEmpty()) Modifier else Modifier.clearAndSetSemantics {}) {
+                Box(Modifier.fillMaxSize().seenThrough(under)) { PageLight(210.dp); index(Modifier.fillMaxSize()) }
+                RoundButton("back","Zurück",under,head,onClick=close)
+            }
+            if(whileVisible { scene.sub.value }) Box(Modifier.fillMaxSize().laid { scene.sub.value }.then(if(page.isEmpty()) Modifier.clearAndSetSemantics {} else Modifier)) {
+                Box(Modifier.fillMaxSize().seenThrough(over)) { PageLight(210.dp); detail(last,Modifier.fillMaxSize()) }
+                RoundButton("back","Zurück zu den Einstellungen",over,head) { setPage("") }
             }
         }
     }

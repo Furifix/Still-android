@@ -32,10 +32,11 @@ import kotlin.math.*
 @Composable internal fun NoteRow(note: Note,personal: Personal,line: Boolean,modifier: Modifier=Modifier,chosen: Boolean=false,month: Boolean=false,tall: Dp=85.dp,hold: (()->Unit)?=null,onClick: ()->Unit) {
     val day=LocalDate.parse(note.day)
     val touch=remember { MutableInteractionSource() }
+    val place=rememberPlace()
     val stacked=LocalDensity.current.fontScale>=1.5f
     Column(modifier.fillMaxWidth()) {
         if(line) FineLine()
-        Row(Modifier.fillMaxWidth().heightIn(min=tall).pressable(touch,pressure(touch),16.dp).combinedClickable(touch,null,role=Role.Button,onLongClickLabel=if(hold==null) null else "Weitere Aktionen",onLongClick=hold,onClick=onClick)
+        Row(Modifier.place(place).fillMaxWidth().heightIn(min=tall).pressable(touch,pressure(touch),16.dp).combinedClickable(touch,null,role=Role.Button,onLongClickLabel=if(hold==null) null else "Weitere Aktionen",onLongClick=hold?.let { act -> { place.mark(); act() } },onClick=onClick)
             .semantics { if(chosen) selected=true }.padding(vertical=14.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(16.dp)) {
             Capped(1.5f) { Column(Modifier.width(42.dp).semantics(mergeDescendants=true) { contentDescription=day.formatDe("EEEE, d. MMMM") },horizontalAlignment=Alignment.CenterHorizontally) {
                 Text(day.dayOfMonth.toString(),color=if(chosen) Accent else Ink,style=Type.head(),maxLines=1)
@@ -54,7 +55,7 @@ import kotlin.math.*
 
 @Composable internal fun Archive(
     scene: Scene,frame: Frame,stage: Backdrop,notes: List<Note>,personal: Personal,date: LocalDate,searching: Boolean,setSearching: (Boolean)->Unit,query: String,setQuery: (String)->Unit,
-    dayFilter: String?,setDayFilter: (String?)->Unit,selected: Note?,pane: Boolean,openDay: (String)->Unit,open: (Note)->Unit,edit: (Note)->Unit,favorite: (Note)->Unit,delete: (Note)->Unit,write: ()->Unit
+    dayFilter: String?,setDayFilter: (String?)->Unit,selected: Note?,pane: Boolean,openDay: (String)->Unit,open: (Note)->Unit,edit: (Note)->Unit,favorite: (Note)->Unit,delete: (Note)->Unit,write: ()->Unit,settings: (String)->Unit
 ) {
     val look=LocalLook.current
     val density=LocalDensity.current
@@ -104,17 +105,19 @@ import kotlin.math.*
     fun actions(note: Note) { feel.performHapticFeedback(HapticFeedbackType.LongPress); sheets.entry(note,edit,favorite,delete) }
 
     val page: @Composable (Modifier)->Unit={ modifier -> Column(modifier.padding(top=frame.top+(if(frame.large) 26.dp else if(frame.low) 2.dp else 8.dp))) {
-        if(searching) SearchField(query,setQuery) { setSearching(false) }
+        if(searching) SearchField(stage,query,setQuery) { setSearching(false) }
         else Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
             val touch=remember { MutableInteractionSource() }
-            Row(Modifier.weight(1f).heightIn(min=48.dp).then(if(marked) Modifier else Modifier.pressable(touch,pressure(touch),14.dp).clickable(touch,null,role=Role.Button,onClickLabel="Monat wählen") {
+            val place=rememberPlace()
+            Row(Modifier.weight(1f).place(place).heightIn(min=48.dp).then(if(marked) Modifier else Modifier.pressable(touch,pressure(touch),14.dp).clickable(touch,null,role=Role.Button,onClickLabel="Monat wählen") {
+                place.mark()
                 sheets.show("Monat wählen") { close -> Months(notes,month,date,personal) { monthKey=it.toString(); setDayFilter(null); close() } }
             }),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                 Capped(1.3f) { Text(if(marked) "Gemerkt" else month.atDay(1).formatDe("MMMM"),Modifier.weight(1f,false).semantics { heading() },color=Ink,style=titleStyle(30,38),maxLines=1) }
                 if(!marked) { if(month.year!=date.year) Body(month.year.toString()); Glyph("down",color=Muted,size=20.dp) }
             }
-            RoundButton("search","Einträge durchsuchen",null) { setSearching(true) }
-            RoundButton("bookmark",if(marked) "Alle Einträge zeigen" else "Nur Lesezeichen",null,selected=marked) { marked=!marked }
+            RoundButton("search","Einträge durchsuchen",stage) { setSearching(true) }
+            RoundButton("bookmark",if(marked) "Alle Einträge zeigen" else "Nur Lesezeichen",stage,selected=marked) { marked=!marked }
         }
         Spacer(Modifier.height(if(frame.low) 4.dp else 18.dp))
         Column(Modifier.weight(1f).nestedScroll(folding).shifted(side)) {
@@ -123,13 +126,17 @@ import kotlin.math.*
             },row,openDay=openDay)
             if(dayFilter!=null && !whole) TextAction(LocalDate.parse(dayFilter).formatDe("EEEE, d. MMMM"),Modifier.padding(top=8.dp),icon="close",color=Accent) { setDayFilter(null) }
             if(shown.isEmpty()) Column(Modifier.padding(top=26.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                Text(when {
+                val fresh=notes.isEmpty() && !searching && !marked
+                val tall=fresh && frame.roomy && !pane && frame.height>1000.dp
+                if(!(fresh && (pane || tall))) Text(when {
                     notes.isEmpty() -> "Dein erster Tag bekommt hier sein Licht."
                     searching && query.isNotBlank() -> "Zu „${query.trim()}“ steht nichts in deinem Journal."
                     marked -> "Noch kein Eintrag gemerkt."
                     else -> "Im ${month.atDay(1).formatDe("MMMM")} hast du nichts geschrieben."
                 },color=Ink,style=Type.text(550))
-                if(notes.isEmpty()) TextAction("Jetzt schreiben",icon="pen",color=Accent,onClick=write)
+                if(notes.isEmpty() && !pane && !tall) TextAction("Jetzt schreiben",icon="pen",color=Accent,onClick=write)
+                if(fresh) { if(!pane && !tall) { Spacer(Modifier.height(8.dp)); FineLine() }; Column(Modifier.weight(1f,false).verticalScroll(rememberScrollState())) { Beginnings(settings); Spacer(Modifier.height(if(tall) 20.dp else 24.dp)) } }
+                if(tall) FirstLight(write,Modifier.fillMaxWidth().weight(1.35f).padding(bottom=20.dp))
             }
             Spacer(Modifier.height(if(whole) 0.dp else 14.dp))
             // The rows share the height below the open calendar, so the lower edge falls between two days and never through one.
@@ -145,11 +152,12 @@ import kotlin.math.*
             }
         }
     } }
-    if(pane) Row(Modifier.fillMaxSize().padding(start=frame.rail+16.dp,end=frame.right+24.dp)) {
+    if(pane) Row(Modifier.fillMaxSize().padding(start=frame.rail+12.dp,end=frame.right+frame.rim)) {
         page(Modifier.width(384.dp).fillMaxHeight().padding(bottom=frame.bottom))
         Spacer(Modifier.width(36.dp))
         val current=selected ?: shown.firstOrNull()
-        Box(Modifier.weight(1f).fillMaxHeight().padding(top=frame.top.coerceAtLeast(24.dp))) {
+        Box(Modifier.weight(1f).fillMaxHeight().padding(vertical=frame.rim)) {
+            if(notes.isEmpty()) FirstLight(write,Modifier.fillMaxSize())
             if(current!=null) androidx.compose.animation.Crossfade(current.id,animationSpec=tween(if(look.calm) 120 else 240),label="entry") { id ->
                 notes.firstOrNull { it.id==id }?.let { note -> ReadingPage(note,personal,notes,frame,true,null,{ edit(note) },{ favorite(note) },{ sheets.entry(note,edit,favorite,delete) },{ open(it) }) }
             }
@@ -157,7 +165,22 @@ import kotlin.math.*
     } else page(Modifier.fillMaxSize().padding(start=if(frame.wide) frame.rail+12.dp else 0.dp,bottom=if(frame.wide) 0.dp else frame.bar).wrapContentWidth().widthIn(max=560.dp).fillMaxWidth().padding(horizontal=frame.margin.coerceAtMost(24.dp)))
 }
 
-@Composable private fun SearchField(query: String,change: (String)->Unit,close: ()->Unit) {
+/** A stage of light for the wide side of a tablet. What stands at the head stays on the dark part. */
+@Composable internal fun LightStage(labs: Labs,seed: Float,modifier: Modifier=Modifier,foot: @Composable BoxScope.(Backdrop)->Unit={},head: @Composable ColumnScope.()->Unit) {
+    val back=rememberBackdrop()
+    val ambient=LocalAmbient.current
+    Box(modifier) {
+        LightPatch(labs,seed,Modifier.matchParentSize(),40.dp,crop=false,center=false,quiet=1f,into=back,edge=true) { ambient?.time ?: 0f }
+        Column(Modifier.padding(horizontal=36.dp,vertical=34.dp),content=head)
+        Box(Modifier.align(Alignment.BottomStart).padding(28.dp)) { foot(back) }
+    }
+}
+@Composable private fun FirstLight(write: ()->Unit,modifier: Modifier) {
+    val ambient=LocalAmbient.current ?: return
+    LightStage(ambient.light,.81f,modifier,{ back -> GlassAction("Jetzt schreiben",Modifier.widthIn(min=240.dp),"pen",back,.4f,onClick=write) }) { Title("Dein erster Tag bekommt hier sein Licht.",Modifier.widthIn(max=440.dp),38) }
+}
+
+@Composable private fun SearchField(stage: Backdrop,query: String,change: (String)->Unit,close: ()->Unit) {
     val requester=remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { requester.requestFocus() } }
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -167,7 +190,7 @@ import kotlin.math.*
                 Box(Modifier.weight(1f)) { if(query.isEmpty()) Body("Wort, Schlagwort oder Stimmung",Modifier.clearAndSetSemantics {},style=Type.text(),lines=1); inner() }
             }
         })
-        RoundButton("close","Suche schließen",null,onClick=close)
+        RoundButton("close","Suche schließen",stage,onClick=close)
     }
 }
 
@@ -250,6 +273,7 @@ internal fun Sheets.entry(note: Note,edit: (Note)->Unit,favorite: (Note)->Unit,d
     // Where the title stands. The light gives way below it, in every colour.
     var bed by remember(note.id) { mutableStateOf(Rect.Zero) }
     val grown: ()->Float={ scene?.day?.value ?: 1f }
+    val ambient=LocalAmbient.current
     val text: ()->Float={ if(look.calm) grown() else smooth(.72f,1f,grown()) }
     val edge=if(pane) 0.dp else frame.top
     Box(Modifier.fillMaxSize()) {
@@ -262,7 +286,8 @@ internal fun Sheets.entry(note: Note,edit: (Note)->Unit,favorite: (Note)->Unit,d
             val r=mix(14.dp.toPx(),40.dp.toPx(),q)
             val level=(if(look.calm) q else 1f)*(if(scene!=null && origin.isEmpty()) smooth(0f,.25f,q) else 1f)
             val ground=if(bed.width<=0f) Rect.Zero else bed.translate(0f,-scroll.value+(1f-text().coerceIn(0f,1f))*200.dp.toPx())
-            if(box.bottom>0f) light(box,Beam(labs.value,seedOf(note.day),level*1.02f,quiet=q,grain=look.grain,crop=1f-q,center=0f,top=r,bottom=r,bed=ground,contrast=look.contrast))
+            if(box.bottom>0f) light(box,Beam(labs.value,seedOf(note.day),level*1.02f,quiet=q,time=ambient?.time ?: 0f,grain=look.grain,crop=1f-q,center=0f,top=r,bottom=r,bed=ground,contrast=look.contrast))
+            if(pane && box.bottom>0f) stageEdge(box,r,labs.value,q)
         })
         Column(Modifier.fillMaxSize().then(if(side!=null) Modifier.shifted(side) else Modifier).seen(text).faded(if(pane) 0.dp else edge+66.dp,0.dp).verticalScroll(scroll),horizontalAlignment=Alignment.CenterHorizontally) {
             val inside=Modifier.widthIn(max=if(pane) 700.dp else 640.dp).fillMaxWidth().padding(horizontal=if(pane) 36.dp else frame.margin+4.dp)

@@ -80,7 +80,8 @@ internal fun Modifier.faded(top: Dp,bottom: Dp)=graphicsLayer { compositingStrat
                         speech.active -> if(scribe.remote) "Hört zu, über deinen Sprachdienst" else "Hört zu, nur auf dem Gerät"
                         vm.busy -> "Sichert"
                         note.hasContent -> "Gesichert"
-                        else -> note.mode.label
+                        vm.ai.enabled -> note.mode.label
+                        else -> "Bleibt auf diesem Gerät"
                     }
                     if(!focus || recording) Text(state,color=Muted,style=Type.small(),textAlign=TextAlign.Center,maxLines=1)
                 }
@@ -130,9 +131,10 @@ internal fun Modifier.faded(top: Dp,bottom: Dp)=graphicsLayer { compositingStrat
         if(chip) {
             val touch=remember { MutableInteractionSource() }
             val mood=note.mood
+            val place=rememberPlace()
             Row(Modifier.align(Alignment.BottomCenter).padding(bottom=foot+14.dp).widthIn(max=column).fillMaxWidth().padding(horizontal=if(frame.roomy) 0.dp else frame.margin).seen { ((scene.open.value-.8f)/.2f).coerceIn(0f,1f)*(1f-scene.record.value*2f) }) {
-                Row(Modifier.onGloballyPositioned { scene.chip=it.boundsInRoot().inflateBy(-6f) }.heightIn(min=48.dp).pressable(touch,pressure(touch),24.dp)
-                    .clickable(touch,null,role=Role.Button) { keyboard?.hide(); sheets.show("Stimmung") { close -> MoodSheet(vm,close) } }.padding(horizontal=6.dp),
+                Row(Modifier.place(place).onGloballyPositioned { scene.chip=it.boundsInRoot().inflateBy(-6f) }.heightIn(min=48.dp).pressable(touch,pressure(touch),24.dp)
+                    .clickable(touch,null,role=Role.Button) { place.mark(); keyboard?.hide(); sheets.show("Stimmung") { close -> MoodSheet(vm,close) } }.padding(horizontal=6.dp),
                     verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(11.dp)) {
                     if(mood.isNotBlank()) MoodDot(personal.colorOf(mood) ?: 6,.64f,28.dp)
                     Text(if(mood.isBlank()) "Stimmung wählen" else if(note.moodRead) "Klingt ${personal.nameOf(mood).lowercase(German)}" else personal.nameOf(mood),color=Ink,style=Type.note(550))
@@ -200,14 +202,14 @@ internal class Moving {
     fun step(p: Prepared,size: Float,leading: Float,width: Float,room: Float,calm: Boolean) {
         val lines=flow(p,size,leading,width)
         val over=max(offset,lines.height-room)
-        offset+=(over-offset)*(if(!started || calm) 1f else 1f-exp(-dt*6f))
+        offset+=(over-offset)*(if(!started || calm) 1f else 1f-exp(-dt*4f))
         val n=p.pieces.size; val old=x.size
         if(n!=old) {
             // Words after the spoken part keep their own place in the arrays.
             x=x.copyOf(n); y=y.copyOf(n); a=a.copyOf(n)
             for(i in old until n) { x[i]=lines.x[i]; y[i]=lines.tops[lines.line[i]]+(if(started && !calm) leading*.45f else 0f); a[i]=if(started && !calm) 0f else 1f }
         }
-        val k=if(calm || !started) 1f else 1f-exp(-dt*11f)
+        val k=if(calm || !started) 1f else 1f-exp(-dt*6.5f)
         for(i in 0 until n) {
             val ty=lines.tops[lines.line[i]]
             // A word that changes its line fades across instead of flying over the text.

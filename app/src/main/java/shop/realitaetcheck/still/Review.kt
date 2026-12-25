@@ -9,6 +9,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.*
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
@@ -35,7 +36,7 @@ internal fun moodSentence(notes: List<Note>,period: String,personal: Personal): 
     return if(days.size<3) days.joinToString(", ") { name(it).replaceFirstChar(Char::uppercase) }+"." else "An ${number(most.value.size)} von ${number(days.size)} Tagen warst du ${most.key}."
 }
 
-@Composable internal fun Retrospective(scene: Scene,frame: Frame,stage: Backdrop,notes: List<Note>,vm: JournalModel,date: LocalDate,open: (Note)->Unit,find: (String)->Unit,settings: ()->Unit) {
+@Composable internal fun Retrospective(scene: Scene,frame: Frame,stage: Backdrop,notes: List<Note>,vm: JournalModel,date: LocalDate,open: (Note)->Unit,find: (String)->Unit,settings: (String)->Unit,write: ()->Unit) {
     var period by rememberSaveable { mutableStateOf("Woche") }
     val sheets=LocalSheets.current
     val look=LocalLook.current
@@ -56,19 +57,23 @@ internal fun moodSentence(notes: List<Note>,period: String,personal: Personal): 
     fun choose(next: String) { vm.stopAi(); period=next }
     val scroll=rememberScrollState()
     LaunchedEffect(period) { scroll.scrollTo(0) }
-    Box(Modifier.fillMaxSize().padding(start=if(frame.wide) frame.rail+(if(frame.low) 12.dp else 26.dp) else 0.dp,end=if(frame.wide) frame.right else 0.dp,bottom=if(frame.wide) 0.dp else frame.bar),contentAlignment=if(frame.wide) Alignment.TopStart else Alignment.TopCenter) {
+    val quote=remember(written) { quoteOf(written) }
+    // On a wide tablet the sentence of the week stands in the light of its day.
+    val beside=frame.large && frame.wide
+    val tall=frame.roomy && !frame.wide && frame.height>1000.dp
+    Row(Modifier.fillMaxSize().padding(start=if(frame.wide) frame.rail+(if(frame.low) 0.dp else 12.dp) else 0.dp,end=if(frame.wide) frame.right else 0.dp,bottom=if(frame.wide) 0.dp else frame.bar)) {
+    Box(Modifier.weight(1f).fillMaxHeight(),contentAlignment=if(frame.wide) Alignment.TopStart else Alignment.TopCenter) {
         Column(Modifier.fillMaxSize().sideways(side) { step -> val next=periods.getOrNull(periods.indexOf(period)+step)
             if(next!=null) scope.launch { side.turn(step,density,look) { choose(next) } } else scope.launch { side.x.animateTo(0f,look.of(Springs.sideways)) } }
             .faded(frame.top+4.dp,18.dp).verticalScroll(scroll),horizontalAlignment=if(frame.wide) Alignment.Start else Alignment.CenterHorizontally) {
-        Column(Modifier.widthIn(max=if(frame.large) 1080.dp else 640.dp).fillMaxWidth().padding(horizontal=frame.margin.coerceAtMost(28.dp))
+        Column(Modifier.widthIn(max=640.dp).fillMaxWidth().padding(horizontal=frame.margin.coerceAtMost(28.dp))
             .padding(top=frame.top+(if(frame.large) 26.dp else if(frame.low) 2.dp else 8.dp),bottom=34.dp)) {
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                 Capped(1.4f) { Title(when(period) { "Heute" -> "Dein Tag"; "Monat" -> "Dein ${date.formatDe("MMMM")}"; else -> "Deine Woche" },Modifier.weight(1f),if(frame.large) 38 else 30) }
-                RoundButton("settings","Einstellungen",null,onClick=settings)
+                RoundButton("settings","Einstellungen",stage) { settings("") }
             }
-            Words(listOf("Tag","Woche","Monat"),periods.indexOf(period),"Zeitraum",Modifier.padding(top=8.dp,bottom=16.dp)) { choose(periods[it]) }
-            // On a tablet the picture stands on the left and what belongs to it on the right.
-            Halves(frame.large,Modifier.shifted(side),{
+            Words(listOf("Tag","Woche","Monat"),periods.indexOf(period),"Zeitraum",Modifier.padding(top=8.dp,bottom=16.dp)) { i -> val step=if(i>periods.indexOf(period)) 1 else -1; scope.launch { side.turn(step,density,look) { choose(periods[i]) } } }
+            Column(Modifier.shifted(side)) {
                 when(period) {
                     "Woche" -> Row(Modifier.widthIn(max=430.dp).fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) { repeat(7) { i ->
                         val day=date.minusDays(6L-i); val note=days[day.toString()]?.firstOrNull()
@@ -76,15 +81,16 @@ internal fun moodSentence(notes: List<Note>,period: String,personal: Personal): 
                         Column(Modifier.widthIn(min=44.dp).then(if(note!=null) Modifier.pressable(touch,pressure(touch),21.dp).clickable(touch,null,role=Role.Button) { open(note) } else Modifier)
                             .semantics(mergeDescendants=true) { contentDescription=day.formatDe("EEEE")+", "+(note?.let { personal.nameOf(it.mood).lowercase(German).ifBlank { "Eintrag" } } ?: "kein Eintrag") },horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(9.dp)) {
                             if(note!=null) LightPatch(labsOf(personal.colorOf(note)),seedOf(note.day),Modifier.size(42.dp,68.dp),21.dp,center=false)
-                            else Spacer(Modifier.size(42.dp,68.dp).background(Recess,RoundedCornerShape(21.dp)))
-                            Capped(1.3f) { Text(day.formatDe("EE").removeSuffix("."),Modifier.clearAndSetSemantics {},color=if(note!=null) Ink else Quiet,style=Type.small(if(note!=null) 620 else 550)) }
+                            else Spacer(Modifier.size(42.dp,68.dp).background(Unlit,RoundedCornerShape(21.dp)).then(if(day==date) Modifier.border(1.5.dp,Accent,RoundedCornerShape(21.dp)) else Modifier))
+                            Capped(1.3f) { Text(day.formatDe("EE").removeSuffix("."),Modifier.clearAndSetSemantics {},color=if(note!=null || day==date) Ink else Quiet,style=Type.small(if(note!=null || day==date) 620 else 550)) }
                         }
                     } }
                     "Monat" -> Calendar(YearMonth.from(date),date,date,days,personal,scene,"reflections",{ 1f },Modifier.widthIn(max=430.dp),52.dp) { day -> days[day]?.firstOrNull()?.let(open) }
                     else -> days[date.toString()]?.firstOrNull()?.let { note -> LightPatch(labsOf(personal.colorOf(note)),seedOf(note.day),Modifier.fillMaxWidth().height(150.dp),32.dp,center=false) }
                 }
-                if(included.isEmpty()) Text(if(period=="Heute") "Heute ist noch nichts abgeschlossen. Dein Tag erscheint hier, sobald du ihn festhältst." else "Aus dieser Zeit ist noch nichts abgeschlossen.",Modifier.padding(top=30.dp),color=Ink,style=Type.text())
-                quoteOf(written)?.let { (quote,note) ->
+                if(notes.isEmpty()) { Text("Sieben Tage, und noch ist jeder offen. Mit deinem ersten Eintrag geht hier das erste Licht an.",Modifier.padding(top=30.dp),color=Ink,style=Type.text()); if(!beside && !tall) TextAction("Jetzt schreiben",Modifier.padding(top=6.dp),icon="pen",color=Accent,onClick=write) }
+                else if(included.isEmpty()) Text(if(period=="Heute") "Heute ist noch nichts abgeschlossen. Dein Tag erscheint hier, sobald du ihn festhältst." else "Aus dieser Zeit ist noch nichts abgeschlossen.",Modifier.padding(top=30.dp),color=Ink,style=Type.text())
+                quote?.takeIf { !beside }?.let { (quote,note) ->
                     val touch=remember { MutableInteractionSource() }
                     Column(Modifier.padding(top=26.dp).fillMaxWidth().pressable(touch,pressure(touch),16.dp).clickable(touch,null,role=Role.Button,onClickLabel="Eintrag lesen") { open(note) }) {
                         Text("„$quote“",color=Ink,style=Type.quote())
@@ -98,21 +104,33 @@ internal fun moodSentence(notes: List<Note>,period: String,personal: Personal): 
                 }
                 if(vm.waiting) Waiting { vm.stopAi() }
                 else if(vm.ai.enabled && written.isNotEmpty()) TextAction(if(result.isBlank()) "Rückblick schreiben lassen" else "Neu schreiben lassen",Modifier.padding(top=8.dp),icon="turn",color=Accent) { sheets.consent(vm.ai.copy(history=false)) { vm.reflect("retrospective",written,key) } }
-            }) {
-                if(!frame.large) Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(24.dp))
+                if(notes.isEmpty() && tall) Stage(null,notes,"",personal,frame,write,open,Modifier.fillMaxWidth().height(frame.height-frame.bar-410.dp))
+                else if(notes.isEmpty() && !tall) { FineLine(); Beginnings(settings) }
                 tags.forEach { (tag,n) -> RowLink(tag,onDays(n),line=true) { find(tag) } }
                 earlierOf(notes,date,personal)?.let { (years,note) -> RowLink(ago(years),note.headline,line=true) { open(note) } }
                 if(included.isNotEmpty() && period!="Heute") {
-                    if(frame.large && (tags.isNotEmpty() || earlierOf(notes,date,personal)!=null)) Spacer(Modifier.height(34.dp))
-                    Text(if(period=="Woche") "Aus deiner Woche" else "Aus deinem Monat",Modifier.padding(top=if(frame.large) 0.dp else 64.dp,bottom=4.dp).semantics { heading() },color=Muted,style=Type.note(620))
+                    Text(if(period=="Woche") "Aus deiner Woche" else "Aus deinem Monat",Modifier.padding(top=if(beside) 34.dp else 64.dp,bottom=4.dp).semantics { heading() },color=Muted,style=Type.note(620))
                     included.take(if(period=="Monat") 12 else 10).forEachIndexed { i,note -> key(note.id) { NoteRow(note,personal,i>0) { open(note) } } }
                 }
             }
         }
         }
     }
+    if(beside) Stage(quote,notes,moodSentence(included,period,personal),personal,frame,write,open,Modifier.weight(1.15f).fillMaxHeight().padding(vertical=frame.rim).padding(end=frame.rim).graphicsLayer { alpha=side.fade.value })
+    }
 }
-@Composable private fun Halves(beside: Boolean,modifier: Modifier,first: @Composable ColumnScope.()->Unit,second: @Composable ColumnScope.()->Unit) {
-    if(beside) Row(modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(72.dp)) { Column(Modifier.weight(1f),content=first); Column(Modifier.weight(1f),content=second) }
-    else Column(modifier) { first(); second() }
+/** One sentence of the person's own in the light of its day. Before there is one, the six lights to begin with. */
+@Composable private fun Stage(quote: Pair<String,Note>?,notes: List<Note>,moods: String,personal: Personal,frame: Frame,write: ()->Unit,open: (Note)->Unit,modifier: Modifier) {
+    val ambient=LocalAmbient.current
+    val note=quote?.second
+    LightStage(if(note!=null) labsOf(personal.colorOf(note)) else ambient?.light ?: labsOf(0),note?.let { seedOf(it.day) } ?: .27f,modifier,{ back ->
+        if(note!=null) GlassAction("Eintrag lesen",Modifier.widthIn(min=200.dp),null,back,.25f) { open(note) }
+        else GlassAction("Jetzt schreiben",Modifier.widthIn(min=200.dp),"pen",back,.4f,onClick=write)
+    }) {
+        if(quote!=null && note!=null) {
+            Text(LocalDate.parse(note.day).formatDe("EEEE, d. MMMM"),color=Ink,style=Type.note(550))
+            Text("„${quote.first}“",Modifier.padding(top=8.dp).widthIn(max=480.dp),color=Ink,style=Type.quote())
+        } else Title(if(notes.isEmpty()) "Dein erster Tag bekommt hier sein Licht." else moods.ifBlank { "Noch ist hier Platz für einen Satz von dir." },Modifier.widthIn(max=460.dp),38)
+    }
 }

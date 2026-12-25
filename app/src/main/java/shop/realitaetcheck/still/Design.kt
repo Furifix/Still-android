@@ -59,30 +59,36 @@ internal val Dimmed = Color(0xFFB9A8A5)
 /** Days without an entry, set on the light. */
 internal val Softened = Color(0xFFCDBFBB)
 internal val Chosen = Color(0xFF7B5A5E)
-internal val Passing = Color(0xFF2B2225)
+internal val Passing = Color(0xFF000000)
 /** The two tints of the smoked glass. */
 internal val Smoke = Color(0xFF130B0F)
 internal val Rosewood = Color(0xFF5A2B33)
 internal val Quiet = Color(0xFF978886)
 internal val Resting = Color(0xFF877B78)
 internal val Ground = Color(0xFF000000)
-/** Sheets and anything that lies above the page. */
-internal val Raised = Color(0xFF141012)
-internal val Recess = Color(0xFF241C1F)
+/** Sheets and anything that lies above the page: pure black, held by [floating]'s fine rim. */
+internal val Raised = Color(0xFF000000)
+internal val Recess = Color(0xFF1B1819)
+/** A day without light. */
+internal val Unlit = Ink.copy(alpha=.065f)
 internal val Hairline = Ink.copy(alpha=.14f)
 internal val Fault = Color(0xFFFFB4AB)
 
 internal object Springs {
-    val action = spring<Float>(.86f,190f)
+    val action = spring<Float>(.92f,130f)
     val sink = spring<Float>(1f,90f)
-    val sideways = spring<Float>(.85f,260f)
+    val sideways = spring<Float>(.95f,120f)
     val day = spring<Float>(.90f,170f)
     val color = spring<Float>(1f,9f,.002f)
     val press = spring<Float>(1f,900f)
     val switch = spring<Float>(.80f,420f)
     val slider = spring<Float>(.86f,420f)
     val voice = spring<Float>(1f,140f)
-    val record = spring<Float>(.92f,150f)
+    val record = spring<Float>(.95f,105f)
+    /** Out of an icon and back into it. */
+    val grow = spring<Float>(.90f,230f)
+    val shrink = spring<Float>(1f,340f)
+    /** The dark behind the calendar arrives well after the calendar. */
 }
 /** What the person chose under Darstellung, plus what the system asks for. */
 @Immutable internal data class Look(
@@ -153,6 +159,7 @@ private val outlines = mapOf(
     "back" to "M19 12H5M11 6l-6 6 6 6","check" to "M5 12.5l4.5 4.5L19 7.5","search" to "${ring(11f,11f,6.5f)} M16 16l4 4",
     "bookmark" to "M7 4h10v16l-5-3.6L7 20z","chevron" to "M9.5 6l6 6-6 6","previous" to "M14.5 6l-6 6 6 6","down" to "M6 9.5l6 6 6-6",
     "close" to "M6.5 6.5l11 11M17.5 6.5l-11 11","plus" to "M12 5v14M5 12h14","turn" to "M19 12a7 7 0 1 1-2.2-5.1M17.5 3.5v3.8h-3.8",
+    "clock" to "${ring(12f,12f,8f)} M12 7.5V12l3 2",
     "more" to "M5 8h14M5 16h9","focus" to "M9 4H4v5M15 4h5v5M20 15v5h-5M9 20H4v-5",
     "lock" to "M8 11V8a4 4 0 0 1 8 0v3 ${pill(5f,11f,14f,9.5f,3f)}",
     "trash" to "M5 7h14M9.5 7V4.5h5V7M7 7l.8 12.5h8.4L17 7"
@@ -196,9 +203,10 @@ internal fun Modifier.pressable(source: MutableInteractionSource,press: State<Fl
     val touch=remember { MutableInteractionSource() }
     val press=pressure(touch)
     val feel=LocalHapticFeedback.current
-    Box(modifier.size(48.dp).clickable(touch,null,role=Role.Button,onClickLabel=label) { feel.performHapticFeedback(HapticFeedbackType.ContextClick); onClick() }
+    val place=rememberPlace()
+    Box(modifier.size(48.dp).clickable(touch,null,role=Role.Button,onClickLabel=label) { place.mark(); feel.performHapticFeedback(HapticFeedbackType.ContextClick); onClick() }
         .semantics { contentDescription=label; if(selected) this.selected=true },contentAlignment=Alignment.Center) {
-        Box(Modifier.size(44.dp).pressable(touch,press,22.dp).glass(source,22.dp,tint) { press.value },contentAlignment=Alignment.Center) {
+        Box(Modifier.place(place).size(44.dp).pressable(touch,press,22.dp).glass(source,22.dp,tint,.46f) { press.value },contentAlignment=Alignment.Center) {
             Glyph(icon,color=Ink,size=21.dp,filled=selected)
         }
     }
@@ -208,8 +216,9 @@ internal fun Modifier.pressable(source: MutableInteractionSource,press: State<Fl
     val touch=remember { MutableInteractionSource() }
     val press=pressure(touch)
     val feel=LocalHapticFeedback.current
-    Row(modifier.heightIn(min=height).pressable(touch,press,height/2).glass(source,height/2,if(enabled) tint else 0f) { press.value }
-        .clickable(touch,null,enabled=enabled,role=Role.Button) { feel.performHapticFeedback(HapticFeedbackType.ContextClick); onClick() }
+    val place=rememberPlace()
+    Row(modifier.place(place).heightIn(min=height).pressable(touch,press,height/2).glass(source,height/2,if(enabled) tint else 0f) { press.value }
+        .clickable(touch,null,enabled=enabled,role=Role.Button) { place.mark(); feel.performHapticFeedback(HapticFeedbackType.ContextClick); onClick() }
         .padding(horizontal=20.dp,vertical=10.dp),
         horizontalArrangement=Arrangement.spacedBy(10.dp,Alignment.CenterHorizontally),verticalAlignment=Alignment.CenterVertically) {
         val shade=if(enabled) color else Quiet
@@ -221,7 +230,8 @@ internal fun Modifier.pressable(source: MutableInteractionSource,press: State<Fl
 @Composable internal fun TextAction(label: String,modifier: Modifier=Modifier,enabled: Boolean=true,icon: String?=null,color: Color=Ink,trailing: String?=null,onClick: ()->Unit) {
     val touch=remember { MutableInteractionSource() }
     val press=pressure(touch)
-    Row(modifier.heightIn(min=48.dp).pressable(touch,press,14.dp).clickable(touch,null,enabled=enabled,role=Role.Button,onClick=onClick),
+    val place=rememberPlace()
+    Row(modifier.place(place).heightIn(min=48.dp).pressable(touch,press,14.dp).clickable(touch,null,enabled=enabled,role=Role.Button) { place.mark(); onClick() },
         horizontalArrangement=Arrangement.spacedBy(10.dp),verticalAlignment=Alignment.CenterVertically) {
         val shade=if(enabled) color else Quiet
         if(icon!=null) Glyph(icon,color=shade,size=19.dp)
@@ -271,7 +281,7 @@ internal fun Modifier.pressable(source: MutableInteractionSource,press: State<Fl
         }
         Canvas(Modifier.size(64.dp,34.dp)) {
             val on=place.coerceIn(0f,1f)
-            drawRoundRect(lerp(Color(0xFF2B2225),Color(0xFF7B5A5E),on),cornerRadius=CornerRadius(17.dp.toPx()))
+            drawRoundRect(lerp(Color(0xFF2A2527),Color(0xFF7B5A5E),on),cornerRadius=CornerRadius(17.dp.toPx()))
             if(look.contrast) drawRoundRect(Muted,cornerRadius=CornerRadius(17.dp.toPx()),style=Stroke(1.dp.toPx()))
             val w=(34+6*press.value).dp.toPx(); val inset=4.dp.toPx()
             drawRoundRect(lerp(Color(0xFFA89996),Ink,on),Offset(inset+(size.width-inset*2-w)*place,inset),Size(w,26.dp.toPx()),CornerRadius(13.dp.toPx()))
@@ -340,8 +350,9 @@ internal fun Modifier.pressable(source: MutableInteractionSource,press: State<Fl
     val press=pressure(touch)
     Column(modifier.fillMaxWidth()) {
         if(line) FineLine()
-        Row(Modifier.fillMaxWidth().heightIn(min=if(sub.isEmpty()) 60.dp else 68.dp).pressable(touch,press,14.dp)
-            .clickable(touch,null,enabled=enabled,role=if(chosen==null) Role.Button else Role.RadioButton,onClick=onClick).semantics { if(chosen!=null) selected=chosen }.padding(vertical=10.dp),
+        val place=rememberPlace()
+        Row(Modifier.place(place).fillMaxWidth().heightIn(min=if(sub.isEmpty()) 60.dp else 68.dp).pressable(touch,press,14.dp)
+            .clickable(touch,null,enabled=enabled,role=if(chosen==null) Role.Button else Role.RadioButton) { place.mark(); onClick() }.semantics { if(chosen!=null) selected=chosen }.padding(vertical=10.dp),
             verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)) {
             leading?.invoke()
             Column(Modifier.weight(1f)) {

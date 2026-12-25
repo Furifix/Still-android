@@ -47,6 +47,8 @@ import androidx.core.content.ContextCompat
         return prefix+raw.trim()+suffix
     }
 
+    /** Loads the model while the page opens, for everybody who speaks to Still. */
+    fun warm() { if(speech.own && allowed) Voice.warm(context) }
     val allowed get()=ContextCompat.checkSelfPermission(context,Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED
     fun listen() { hush(); speech.start(remote,::insert) { vm.message=it } }
     fun agree() { remote=true; if(allowed) listen() else requestPermission() }

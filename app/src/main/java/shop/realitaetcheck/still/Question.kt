@@ -1,11 +1,13 @@
 package shop.realitaetcheck.still
 
+import android.graphics.Paint
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.layout.*
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
@@ -16,6 +18,8 @@ import kotlin.math.*
 /** A reserved place for the question. The words themselves are drawn by [QuestionMorph]. */
 @Stable internal class QuestionSlot {
     var text by mutableStateOf("")
+    /** Always set together with [pose], so words never land in the lines of another question. */
+    var words by mutableStateOf<Prepared?>(null)
     var at by mutableStateOf(Offset.Zero)
     var pose by mutableStateOf<Pose?>(null)
     /** The smaller setting while speaking or typing. */
@@ -40,7 +44,7 @@ internal fun Density.leading(size: Float): Float {
         // The actions give up their room while the calendar opens.
         val below=(placed.sumOf { it.height }+(if(placed.isEmpty()) 0f else gap).roundToInt())*(1f-month().coerceIn(0f,1f))
         val pose=headline(words,constraints.maxWidth.toFloat(),constraints.maxHeight-below,most.sp.toPx(),15.sp.toPx(),{ with(density) { leading(it) } })
-        slot.text=text; slot.pose=pose
+        slot.text=text; slot.words=words; slot.pose=pose
         layout(constraints.maxWidth,constraints.maxHeight) {
             var y=pose.height+gap
             placed.forEach { it.place(0,y.roundToInt()); y+=it.height }
@@ -58,39 +62,67 @@ internal fun Density.leading(size: Float): Float {
         val width=constraints.maxWidth.toFloat()
         fun fit(size: Int)=headline(words,width,size.sp.toPx()*(if(size==most) 4.6f else 6.2f),size.sp.toPx(),15.sp.toPx(),{ with(density) { leading(it) } })
         val big=fit(most); val small=fit(least)
-        slot.text=text; slot.pose=big; slot.small=small
+        slot.text=text; slot.words=words; slot.pose=big; slot.small=small
         layout(constraints.maxWidth,mix(big.height,small.height,shrink(scene)).roundToInt()) {}
     }
 }
 internal fun shrink(scene: Scene)=max(scene.record.value,scene.keys.value).coerceIn(0f,1f)
+
+/** The old question fades before the new one rises, word by word. */
+private class TextTurn {
+    val way=Animatable(1f)
+    var settled by mutableStateOf("")
+    private class Held(val text: String,val words: Prepared,val at: Placed)
+    private var held: Held?=null
+    private var ghost: Held?=null
+    suspend fun to(text: String,calm: Boolean,gone: Boolean=false) {
+        // Nothing has to leave first at the start, or when the old one was already pushed aside.
+        val first=settled.isEmpty() || gone
+        way.snapTo(if(first && !calm) .2f else 0f); settled=text
+        way.animateTo(1f,tween(if(calm) 200 else 1250,easing=LinearEasing))
+        ghost=null
+    }
+    /** Remembers what stands there now and returns how far the current text has risen. */
+    fun draw(scope: DrawScope,paint: Paint,text: String,words: Prepared,at: Placed,calm: Boolean,alpha: Float,under: (Float)->Float): Float {
+        val h=held
+        if(h==null || h.text!=text) { ghost=h?.takeIf { alpha>.5f }; held=Held(text,words,at) } else if(way.value>=1f) held=Held(text,words,at)
+        val t=if(settled==text) way.value else 0f
+        val g=ghost
+        if(g!=null && g.text!=text && t<.3f) scope.drawPoses(g.words,paint,g.at,g.at,g.at,0f,0f,Ink.copy(alpha=alpha*(1f-smooth(0f,.28f,t))),alpha=under)
+        return if(calm) t else easeRise.transform(((t-.2f)/.8f).coerceIn(0f,1f))
+    }
+}
+private val easeRise=CubicBezierEasing(.25f,.3f,.25f,1f)
 
 /** The question travels from Heute into the editor, and shrinks upwards as soon as somebody speaks. */
 @Composable internal fun QuestionMorph(scene: Scene,frame: Frame,home: Boolean,writing: Boolean) {
     val paint=rememberFlowPaint(true)
     val look=LocalLook.current
     val a=scene.homeQuestion; val b=scene.editorQuestion
-    val first=remember(a.text,paint) { prepare(a.text,paint) }
-    val second=remember(b.text,paint) { if(a.text==b.text) first else prepare(b.text,paint) }
-    val rise=remember { Animatable(0f) }
-    LaunchedEffect(a.text) { if(a.text.isNotEmpty()) { rise.snapTo(if(look.calm) .6f else 0f); rise.animateTo(1f,if(look.calm) tween(160) else tween(520,easing=FastOutSlowInEasing)) } }
+    val atHome=remember { TextTurn() }; val inEditor=remember { TextTurn() }
+    LaunchedEffect(a.text) { if(a.text.isNotEmpty()) atHome.to(a.text,look.calm,scene.side.fade.value<1f) }
+    LaunchedEffect(b.text) { if(b.text.isNotEmpty()) inEditor.to(b.text,look.calm) }
     val edge=frame.top+(if(frame.low) 46.dp else 60.dp)
     Canvas(Modifier.fillMaxSize()) {
         val c=scene.open.value; val cc=c.coerceIn(0f,1f); val r=shrink(scene)
+        val first=a.words; val second=b.words
         val under: (Float)->Float={ y -> smooth(edge.toPx()-14.dp.toPx(),edge.toPx()+8.dp.toPx(),y) }
-        val h=(if(home) scene.home.value else 0f)*beneath(scene.day.value)
+        val h=coming(scene.home.value)*beneath(scene.day.value)
         val from=a.pose?.let { Placed(it,a.at.x+scene.side.x.value*.7f,a.at.y) }
         val big=b.pose?.let { Placed(it,b.at.x,b.at.y) }; val small=b.small?.let { Placed(it,b.at.x,b.at.y) }
         val swipe=(1f-abs(scene.side.x.value)/220.dp.toPx()).coerceIn(0f,1f)
-        val together=from!=null && big!=null && small!=null && a.text==b.text && home && !look.calm && c>.001f
-        if(together) drawPoses(first,paint,from,big,small,c,r,Ink,alpha={ y -> mix(1f,under(y),cc) })
+        val together=from!=null && first!=null && big!=null && small!=null && a.text==b.text && home && !look.calm && c>.001f
+        if(together) drawPoses(first!!,paint,from!!,big!!,small!!,c,r,Ink,alpha={ y -> mix(1f,under(y),cc) })
         else {
-            if(from!=null && first.pieces.size==from.pose.lines.x.size) {
-                val seen=h*leaving(cc)*swipe
-                if(seen>.004f) drawPoses(first,paint,from,from,from,0f,0f,Ink.copy(alpha=seen),rise.value)
+            if(from!=null && first!=null) {
+                val seen=h*leaving(cc)*swipe*scene.side.fade.value
+                val risen=atHome.draw(this,paint,a.text,first,from,look.calm,seen) { 1f }
+                if(seen>.004f) drawPoses(first,paint,from,from,from,0f,0f,Ink.copy(alpha=seen),risen)
             }
-            if(big!=null && small!=null && second.pieces.size==big.pose.lines.x.size) {
+            if(big!=null && small!=null && second!=null) {
                 val seen=arriving(c)
-                if(seen>.004f) drawPoses(second,paint,big,big,small,1f,r,Ink.copy(alpha=seen),alpha=under)
+                val risen=if(c<.99f) 1f else inEditor.draw(this,paint,b.text,second,if(r<.5f) big else small,look.calm,seen,under)
+                if(seen>.004f) drawPoses(second,paint,big,big,small,1f,r,Ink.copy(alpha=seen),risen,under)
             }
         }
     }
