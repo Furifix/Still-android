@@ -65,7 +65,7 @@ import androidx.core.content.ContextCompat
             speech.fits && !VoiceModel.ready && !offered -> { offered=true; offer() }
             speech.onDevice -> { remote=false; if(allowed) listen() else requestPermission() }
             speech.available -> if(remote && allowed) listen() else disclose()
-            else -> vm.message=tr("Dein Handy hat keine Spracheingabe. Über das Mikrofon deiner Tastatur kannst du trotzdem sprechen.")
+            else -> vm.message=tr("Dein Handy hat keine Spracheingabe. Nimm das Mikrofon deiner Tastatur.")
         }
     }
     fun keep() { insert(speech.close()) }

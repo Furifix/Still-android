@@ -209,6 +209,11 @@ private val beginnings=356.dp
         generateSequence(last) { it.minusMonths(1) }.takeWhile { it>=first }.toList() }
     val here=remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
     LaunchedEffect(Unit) { if(all.indexOf(current)>5) here.bringIntoView() }
+    val sheets=LocalSheets.current
+    if(counts[current].orEmpty().isNotEmpty()) {
+        RowLink(tr("%s als Bild teilen",current.atDay(1).titleDe("MMMM")),tr("Nur Farben, keine Worte"),leading={ Glyph("share",color=Accent) }) { sheets.show(tr("Als Bild teilen")) { ShareMonth(current,counts[current].orEmpty(),personal) } }
+        Spacer(Modifier.height(14.dp))
+    }
     all.forEachIndexed { i,m ->
         val found=counts[m].orEmpty()
         val turn=i>0 && all[i-1].year!=m.year
@@ -224,7 +229,7 @@ internal fun Sheets.entry(note: Note,edit: (Note)->Unit,favorite: (Note)->Unit,d
         RowLink(if(note.favorite) tr("Lesezeichen entfernen") else tr("Lesezeichen setzen"),line=true,leading={ Glyph("bookmark",filled=note.favorite) },arrow=null) { close(); favorite(note) }
         Spacer(Modifier.height(18.dp))
         RowLink(if(note.dream) tr("Traum löschen") else tr("Eintrag löschen"),leading={ Glyph("trash",color=Fault) },arrow=null,color=Fault) { show(if(note.dream) tr("Traum löschen?") else tr("Eintrag löschen?")) { shut ->
-            Body(if(note.dream) tr("Dieser Traum wird dauerhaft von diesem Gerät gelöscht.") else tr("Dieser Eintrag wird dauerhaft von diesem Gerät gelöscht."),style=Type.text())
+            Body(tr("Das lässt sich nicht rückgängig machen."),style=Type.text())
             Spacer(Modifier.height(20.dp))
             GlassAction(tr("Endgültig löschen"),Modifier.fillMaxWidth(),"trash",tint=.2f,color=Fault) { shut(); delete(note) }
             TextAction(tr("Behalten"),Modifier.align(Alignment.CenterHorizontally).padding(top=6.dp),onClick=shut)

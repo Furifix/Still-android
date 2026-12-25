@@ -81,7 +81,8 @@ internal fun momentLine(plan: ReminderPlan): String {
             })) { setPage(id) }
         } }
         Spacer(Modifier.height(22.dp))
-        TextAction(tr("Begrüßung noch einmal ansehen"),icon="turn",color=Muted) { vm.navigate("today"); vm.welcoming=true }
+        TextAction(tr("So geht Still"),icon="question") { vm.navigate("today"); vm.touring=true }
+        TextAction(tr("Noch einmal einrichten"),icon="turn",color=Muted) { vm.navigate("today"); vm.welcoming=true }
         TextAction(tr("Über Still"),color=Muted) { setPage("licences") }
     } }
     val look=LocalLook.current
@@ -168,7 +169,7 @@ private val LocalBeside=staticCompositionLocalOf { false }
     }
 }
 @Composable internal fun Section(text: String,modifier: Modifier=Modifier,top: Dp=30.dp) = Text(text,modifier.padding(top=top,bottom=4.dp).semantics { heading() },color=Muted,style=Type.note(620))
-@Composable private fun Intro(title: String,text: String) { Title(title,Modifier.padding(top=8.dp,bottom=10.dp)); Body(text,Modifier.padding(bottom=16.dp)) }
+@Composable private fun Intro(title: String,text: String="") { Title(title,Modifier.padding(top=8.dp,bottom=if(text.isEmpty()) 16.dp else 10.dp)); if(text.isNotEmpty()) Body(text,Modifier.padding(bottom=16.dp)) }
 
 // ---- Dein Name -----------------------------------------------------------------------------
 
@@ -176,7 +177,7 @@ private val LocalBeside=staticCompositionLocalOf { false }
     val keyboard=LocalSoftwareKeyboardController.current
     val focus=androidx.compose.ui.platform.LocalFocusManager.current
     fun done() { keyboard?.hide(); focus.clearFocus(); close() }
-    Intro(tr("Dein Name"),tr("So spricht Still dich auf Heute an. Ohne Namen grüßt es dich einfach so."))
+    Intro(tr("Dein Name"))
     Field(vm.personal.called,{ v -> vm.change { it.copy(called=v.take(40)) } },tr("Wie soll Still dich nennen?"),hint=tr("Hier tippen, wenn du magst"),help=tr("Bleibt auf diesem Gerät"),
         keyboard=KeyboardOptions(capitalization=KeyboardCapitalization.Words,imeAction=ImeAction.Done),done=::done)
     GlassAction(tr("Fertig"),Modifier.fillMaxWidth().padding(top=18.dp),tint=.2f,height=56.dp,onClick=::done)
@@ -200,7 +201,7 @@ private val LocalBeside=staticCompositionLocalOf { false }
         }
     }
     val feel=LocalHapticFeedback.current
-    Intro(tr("Deine Fragen"),tr("Wähle Themen, dann fragt Still nach dem, was dich gerade beschäftigt. Jeden Tag eine andere."))
+    Intro(tr("Deine Fragen"),tr("Jeden Tag eine, passend zu deinen Themen."))
     Section(tr("Themen"))
     var open by rememberSaveable { mutableStateOf("") }
     // Every group is one line that folds out. The switch takes the whole group in or out, the lines below single questions.
@@ -230,7 +231,7 @@ private val LocalBeside=staticCompositionLocalOf { false }
 @Composable private fun Moods(vm: JournalModel) {
     val p=vm.personal
     val sheets=LocalSheets.current
-    Intro(tr("Deine Stimmungen"),tr("Sie färben dein Licht und deinen Kalender. Du kannst Namen und Farbe ändern."))
+    Intro(tr("Deine Stimmungen"),tr("Name und Farbe kannst du ändern."))
     moods.forEachIndexed { i,mood ->
         val palette=p.colorOf(mood) ?: 6
         RowLink(p.nameOf(mood),tr(palettes[palette].name),line=i>0,color=opened(tr(mood)),leading={ MoodDot(palette,.3f+.09f*i,42.dp) }) {
@@ -259,7 +260,7 @@ private val LocalBeside=staticCompositionLocalOf { false }
     val ask=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> tick++
         if(granted) scheduleReminders(context,plan) else vm.message=tr("Benachrichtigungen sind für Still deaktiviert.") }
     fun apply(next: ReminderPlan) { vm.option(Preference.reminders,next.encode()); scheduleReminders(context,next) }
-    Intro(tr("Benachrichtigungen"),tr("Still meldet sich leise und nur, wenn du das möchtest. Auf dem Sperrbildschirm steht nie etwas aus deinem Journal."))
+    Intro(tr("Benachrichtigungen"),tr("Leise, und nie mit Worten aus deinem Journal."))
     Section(tr("Zum Schreiben"))
     if(!allowed && Build.VERSION.SDK_INT>=33 && plan.slots.any { it.enabled }) {
         Body(tr("Benachrichtigungen sind für Still noch nicht erlaubt."),color=Ink)
@@ -282,12 +283,10 @@ private val LocalBeside=staticCompositionLocalOf { false }
     repeat(DREAM_SLOT) { i -> if(i>0) FineLine(); Slot(i) }
     Section(tr("Für deine Träume"))
     Slot(DREAM_SLOT)
-    Body(tr("Fragt früh, bevor der Traum verblasst."))
     Section(tr("An diesen Tagen"),Modifier.padding(bottom=6.dp))
     Weekdays(plan.days) { apply(plan.copy(days=it)) }
     Spacer(Modifier.height(18.dp)); FineLine()
     SwitchRow(tr("Fertige Tage auslassen"),plan.skip,sub=tr("Keine Erinnerung, wenn du schon geschrieben hast")) { apply(plan.copy(skip=it)) }
-    Body(tr("Manchmal meldet sich dein Handy etwas später. Ist es mehr als zwei Stunden zu spät, lässt Still die Erinnerung aus."),Modifier.padding(top=14.dp))
 }
 @Composable private fun TimeChoice(time: MutableState<LocalTime>) {
     val now=time.value
@@ -315,7 +314,7 @@ private val LocalBeside=staticCompositionLocalOf { false }
 
 @Composable private fun Earlier(vm: JournalModel) {
     val p=vm.personal
-    Intro(tr("Früher an diesem Tag"),tr("Auf Heute zeigt Still, was du vor einem Jahr geschrieben hast."))
+    Intro(tr("Früher an diesem Tag"))
     SwitchRow(tr("Alte Einträge zeigen"),p.earlier) { on -> vm.change { it.copy(earlier=on) } }
     if(p.earlier) {
         Section(tr("Nicht daran erinnern, wenn es damals so war"),Modifier.padding(bottom=2.dp))
@@ -340,6 +339,8 @@ private val LocalBeside=staticCompositionLocalOf { false }
         RowLink(tr("Wie das Handy"),chosen=options.language.isEmpty()) { vm.option(Preference.language,""); close() }
         languages.forEach { (code,own) -> RowLink(own,line=true,chosen=options.language==code) { vm.option(Preference.language,code); close() } }
     } }
+    FineLine()
+    SwitchRow(tr("Morgens mit Träumen beginnen"),options.byHour,sub=tr("Bis dein Traum aufgeschrieben ist")) { vm.option(Preference.byHour,it) }
     Section(tr("Licht"),Modifier.padding(bottom=8.dp))
     Box(Modifier.fillMaxWidth().heightIn(min=166.dp)) {
         LightPatch(ambient,.81f,Modifier.matchParentSize(),32.dp,crop=false,center=false,quiet=.55f,into=back)
@@ -417,14 +418,14 @@ private class Transfer { var secret=CharArray(0); var working by mutableStateOf(
     }
     Intro(tr("Privatsphäre und Daten"),tr("Nur du kannst lesen, was du schreibst."))
     Column(Modifier.fillMaxWidth().background(Recess,RoundedCornerShape(26.dp)).padding(horizontal=18.dp,vertical=10.dp)) {
-        listOf("lock" to tr("Alles, was du schreibst, wird auf diesem Gerät verschlüsselt. Nur Still kann es hier wieder öffnen."),
-            "shield" to tr("Es gibt keinen Server mit deinen Texten, kein Konto und keine Auswertung. Auch wir können nichts davon lesen."),
-            "mic" to tr("Tonaufnahmen werden nie gespeichert."),
-            "question" to tr("Ein Text geht nur an eine KI, wenn du ihn selbst sendest. Still fragt jedes Mal.")).forEach { (icon,line) ->
+        listOf("lock" to tr("Verschlüsselt auf diesem Gerät"),
+            "shield" to tr("Kein Konto, kein Server, keine Auswertung"),
+            "mic" to tr("Keine Tonaufnahme wird gespeichert"),
+            "question" to tr("Eine KI liest nur, was du ihr selbst sendest")).forEach { (icon,line) ->
             Row(Modifier.padding(vertical=9.dp),horizontalArrangement=Arrangement.spacedBy(14.dp)) { Glyph(icon,color=Accent,size=20.dp); Body(line,Modifier.weight(1f),color=Ink) }
         }
     }
-    Body(tr("Zusätzlich hilft eine Sperre, wenn jemand dein entsperrtes Handy in der Hand hat."),Modifier.padding(top=16.dp,bottom=4.dp))
+    Spacer(Modifier.height(14.dp))
     SwitchRow(tr("Still sperren"),options.lock,sub=tr("Mit Fingerabdruck, Gesicht oder PIN")) { on ->
         val allowed=BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL
         if(!on || BiometricManager.from(context).canAuthenticate(allowed)==BiometricManager.BIOMETRIC_SUCCESS) { vm.unlocked=true; vm.option(Preference.lock,on) }
@@ -436,7 +437,6 @@ private class Transfer { var secret=CharArray(0); var working by mutableStateOf(
     }
     Section(tr("Deine Daten"))
     val ready=!transfer.working && vm.storageReady
-    Body(tr("Nimm alles mit, als Sicherung oder auf ein neues Handy."))
     GlassAction(tr("Meine Daten exportieren"),Modifier.fillMaxWidth().padding(top=12.dp,bottom=8.dp),"export",tint=.2f,height=60.dp,enabled=ready) { sheets.show(tr("Meine Daten exportieren")) { close ->
         Export { password -> transfer.wipe(); close(); val date=Clock.date(); if(password==null) open.launch("Still-$date.html") else { transfer.secret=password; closed.launch("Still-$date.still") } }
     } }
@@ -447,18 +447,18 @@ private class Transfer { var secret=CharArray(0); var working by mutableStateOf(
     var secret by remember { mutableStateOf(false) }
     var password by remember { mutableStateOf("") }
     var again by remember { mutableStateOf("") }
-    Body(tr("Du bekommst eine Datei mit allen Einträgen, Träumen und deinen Fragen. Still kann sie jederzeit wieder einlesen."),Modifier.padding(bottom=8.dp),style=Type.text())
+    Body(tr("Eine Datei mit allen Einträgen, Träumen und Fragen."),Modifier.padding(bottom=8.dp),style=Type.text())
     SwitchRow(tr("Mit Passwort schützen"),secret,sub=if(secret) tr("Nur Still kann die Datei öffnen, mit deinem Passwort") else tr("Ohne Passwort kann jeder die Datei lesen, der sie hat")) { secret=it }
     if(secret) {
         val keys=KeyboardOptions(keyboardType=KeyboardType.Password)
-        Field(password,{ password=it },tr("Passwort"),keyboard=keys,masked=PasswordVisualTransformation(),help=tr("Mindestens acht Zeichen. Merk es dir gut, Still kann es nicht zurücksetzen."))
+        Field(password,{ password=it },tr("Passwort"),keyboard=keys,masked=PasswordVisualTransformation(),help=tr("Mindestens acht Zeichen. Es lässt sich nicht zurücksetzen."))
         Field(again,{ again=it },tr("Passwort wiederholen"),keyboard=keys,masked=PasswordVisualTransformation(),fault=if(again.isNotEmpty() && !password.startsWith(again)) tr("Die Passwörter stimmen nicht überein") else "")
     }
     GlassAction(tr("Speicherort wählen"),Modifier.fillMaxWidth().padding(top=16.dp),"export",tint=.2f,enabled=!secret || password.length>=8 && password==again) { val out=if(secret) password.toCharArray() else null; password=""; again=""; go(out) }
 }
 @Composable private fun ColumnScope.Unlock(go: (CharArray)->Unit) {
     var password by remember { mutableStateOf("") }
-    Body(tr("Diese Datei ist mit einem Passwort geschützt. Was neuer ist, bleibt in deinem Journal erhalten."),Modifier.padding(bottom=8.dp))
+    Body(tr("Neuere Einträge in deinem Journal bleiben erhalten."),Modifier.padding(bottom=8.dp))
     Field(password,{ password=it },tr("Passwort"),keyboard=KeyboardOptions(keyboardType=KeyboardType.Password),masked=PasswordVisualTransformation())
     GlassAction(tr("Einlesen"),Modifier.fillMaxWidth().padding(top=16.dp),tint=.2f,enabled=password.length>=8) { val out=password.toCharArray(); password=""; go(out) }
 }
@@ -475,7 +475,7 @@ private class Transfer { var secret=CharArray(0); var working by mutableStateOf(
     var own by remember(saved) { mutableStateOf(chosen) }
     var show by remember { mutableStateOf(false) }
     var more by rememberSaveable { mutableStateOf(false) }
-    Intro(tr("KI-Nachfragen"),tr("Still stellt seine Fragen selbst, ganz ohne Internet. Wenn du magst, liest zusätzlich eine KI einen einzelnen Text und fragt genauer nach. Sie bekommt nur, was du ihr jedes Mal selbst sendest."))
+    Intro(tr("KI-Nachfragen"),tr("Eine KI liest einen Text und fragt genauer nach. Sie bekommt nur, was du ihr selbst sendest."))
     if(!vm.options.collectAsStateWithLifecycle().value.pro) { Body(tr("Die KI gehört zu Still Pro."),color=Ink); return }
     val next=value.copy(url=value.url.trim(),model=value.model.trim(),key=value.key.trim())
     SwitchRow(tr("KI verwenden"),value.enabled) { on -> value=value.copy(enabled=on); if(!on || saved.permitted && saved.model.isNotBlank()) vm.saveProvider(saved.copy(enabled=on)) }
@@ -493,14 +493,14 @@ private class Transfer { var secret=CharArray(0); var working by mutableStateOf(
     val host=runCatching { java.net.URI.create(next.url) }.getOrNull()
     val address=host?.scheme=="https" && host.host!=null && host.userInfo==null && host.query==null && host.fragment==null
     @Composable fun Address() = Field(value.url,{ value=value.copy(url=it,permitted=false) },tr("Adresse"),hint="https://",keyboard=KeyboardOptions(keyboardType=KeyboardType.Uri,autoCorrectEnabled=false),
-        fault=if(value.url.length>8 && !address) tr("Die Adresse muss mit https:// beginnen und darf keine Zugangsdaten enthalten") else "")
+        fault=if(value.url.length>8 && !address) tr("Die Adresse braucht https:// und keine Zugangsdaten") else "")
     @Composable fun ModelName() = Field(value.model,{ value=value.copy(model=it) },tr("Modell"),hint=tr("Name des Modells beim Anbieter"),keyboard=KeyboardOptions(autoCorrectEnabled=false))
     if(!easy) { Address(); ModelName() }
     Field(value.key,{ value=value.copy(key=it) },if(easy) tr("Dein Schlüssel") else tr("Schlüssel, falls nötig"),masked=if(show) VisualTransformation.None else PasswordVisualTransformation(),keyboard=KeyboardOptions(keyboardType=KeyboardType.Password),help=tr("Wird verschlüsselt auf diesem Gerät gespeichert"),
         trailing={ TextAction(if(show) tr("Verbergen") else tr("Zeigen"),Modifier.padding(horizontal=10.dp),color=Muted) { show=!show } })
     if(easy) TextAction(tr("Schlüssel bei %s holen",value.provider.label),color=Accent,trailing="chevron") { runCatching { web.openUri(value.provider.keys) } }
     Spacer(Modifier.height(8.dp))
-    SwitchRow(tr("Regeln des Anbieters gelesen"),value.permitted,sub=tr("Dort steht, ab welchem Alter du ihn nutzen darfst und was mit deinen Texten passiert")) { value=value.copy(permitted=it) }
+    SwitchRow(tr("Regeln des Anbieters gelesen"),value.permitted,sub=tr("Mindestalter und Umgang mit deinen Texten")) { value=value.copy(permitted=it) }
     FineLine()
     SwitchRow(tr("Frühere Einträge mitsenden"),value.history,sub=tr("Bis zu vier, damit die Fragen besser passen")) { if(done) vm.saveProvider(saved.copy(history=it)) else value=value.copy(history=it) }
     if(easy) {
@@ -511,7 +511,7 @@ private class Transfer { var secret=CharArray(0); var working by mutableStateOf(
     val valid=address && next.permitted && next.model.isNotBlank() && (!easy || next.key.isNotBlank())
     if(vm.connectionStatus.isNotBlank()) Body(vm.connectionStatus,Modifier.padding(top=12.dp).semantics { liveRegion=LiveRegionMode.Polite },color=Ink)
     GlassAction(if(done) tr("Verbunden") else tr("Verbinden"),Modifier.fillMaxWidth().padding(top=14.dp),if(done) "check" else null,tint=.2f,enabled=valid && !done && !vm.waiting) { vm.connectProvider(next) }
-    Body(tr("Höchstens %s Mal am Tag, damit nichts aus dem Ruder läuft.",AI_PER_DAY),Modifier.padding(top=12.dp))
+    Body(tr("Höchstens %s Mal am Tag.",AI_PER_DAY),Modifier.padding(top=12.dp))
 }
 
 // ---- Über Still ------------------------------------------------------------------------------------
@@ -520,7 +520,6 @@ private class Transfer { var secret=CharArray(0); var working by mutableStateOf(
     Title(tr("Über Still"),Modifier.padding(top=8.dp,bottom=10.dp))
     Body(tr("Version %s",BuildConfig.VERSION_NAME),color=Ink)
     Section(tr("Womit Still gebaut ist"))
-    Body(tr("Diese Schriften, Zeichen und Programme stammen von anderen und dürfen frei verwendet werden. Hier stehen ihre Lizenzen."))
     Licences()
 }
 @Composable private fun Licences() {

@@ -8,7 +8,7 @@
 
 Ein ruhiges Tagebuch für Android. Verschlüsselt auf deinem Gerät, ohne Konto, in neun Sprachen.
 
-[**Testversion 2.3.0 laden**](https://github.com/Furifix/Still-android/releases) · [Stabile Version 1.1.0](https://github.com/Furifix/Still-android/releases/tag/v1.1.0) · [Selbst bauen](#selbst-bauen)
+[**Testversion 2.4.0 laden**](https://github.com/Furifix/Still-android/releases) · [Stabile Version 1.1.0](https://github.com/Furifix/Still-android/releases/tag/v1.1.0) · [Selbst bauen](#selbst-bauen)
 
 <br>
 
@@ -16,7 +16,7 @@ Ein ruhiges Tagebuch für Android. Verschlüsselt auf deinem Gerät, ohne Konto,
 &nbsp;
 <img src="docs/screenshots/eintraege.webp" width="30%" alt="Einträge: ein Monat, in dem jeder Tag die Farbe seiner Stimmung hat">
 &nbsp;
-<img src="docs/screenshots/traeume.webp" width="30%" alt="Träume: eigene Frage, wiederkehrende Motive und die letzten Träume">
+<img src="docs/screenshots/traeume.webp" width="30%" alt="Träume: eigene Frage, wiederkehrende Motive als Sternbild und die letzten Träume">
 
 </div>
 
@@ -24,7 +24,22 @@ Ein ruhiges Tagebuch für Android. Verschlüsselt auf deinem Gerät, ohne Konto,
 
 Die leere Seite ist das Schwerste am Tagebuch. Still öffnet deshalb mit einer Frage. Du antwortest in ein paar Worten, und die Stimmung deines Eintrags wird zu dem Licht, in dem er steht. Bevor du schreibst, folgt das Licht der Tageszeit. Über Wochen wird daraus ein Kalender aus Farben.
 
+Morgens öffnet Still bei deinen Träumen, abends bei deinem Tag.
+
 Keine Serien zum Durchhalten, keine Punkte, kein Druck.
+
+## Licht einfangen
+
+<div align="center">
+<img src="docs/screenshots/licht-foto.webp" width="30%" alt="Licht einfangen: ein Foto, aus dem drei Farben genommen werden">
+&nbsp;
+<img src="docs/screenshots/licht-tag.webp" width="30%" alt="Schreiben: derselbe Eintrag im Licht dieser drei Farben">
+&nbsp;
+<img src="docs/screenshots/monat-teilen.webp" width="30%" alt="Als Bild teilen: der Dezember als Farben, ohne Worte">
+</div>
+
+- **Ein Foto gibt deinem Tag seine Farben.** Still nimmt drei Farben daraus und macht sie zum Licht des Eintrags. Das Foto selbst speichert Still nicht.
+- **Dein Monat als Bild.** Zum Teilen, nur Farben und kein einziges Wort.
 
 ## Schreiben, sprechen, lesen
 
@@ -48,12 +63,12 @@ Keine Serien zum Durchhalten, keine Punkte, kein Druck.
 &nbsp;
 <img src="docs/screenshots/rueckblick.webp" width="30%" alt="Rückblick auf den Dezember mit einem Satz aus einem Eintrag und häufigen Themen">
 &nbsp;
-<img src="docs/screenshots/traum.webp" width="30%" alt="Ein Traum mit Hinweis auf Motive, die auch in anderen Träumen vorkamen">
+<img src="docs/screenshots/naechte.webp" width="30%" alt="Träume: die letzten dreißig Nächte, jeder Traum ein Strahl in seiner Farbe">
 </div>
 
 - **Kalender:** Zieh die Woche nach unten, dann öffnet sich der ganze Monat.
 - **Früher an diesem Tag** zeigt, was du vor einem Jahr geschrieben hast. Schwere Tage lässt Still dabei aus, das kannst du ändern.
-- **Träume** haben ihren eigenen Bereich. Still zeigt dir, was in mehreren vorkommt, zum Beispiel ein Garten oder Wasser.
+- **Träume** haben ihren eigenen Bereich. Was in mehreren vorkommt, wird zu einem Sternbild: Je öfter, desto größer das Licht. Daneben stehen deine letzten dreißig Nächte.
 - Dazu Suche, Lesezeichen und ein Rückblick auf Woche und Monat.
 
 ## Hell, groß und am Handgelenk
@@ -94,9 +109,17 @@ Gut zu wissen: Ohne Sprachpaket nutzt Still die Spracheingabe deines Handys, und
 
 ## Spracheingabe ohne Internet
 
-Ein Sprachpaket versteht alle neun Sprachen direkt auf dem Gerät. Es wird einmal geladen (682 MB) und braucht ein Gerät mit arm64 und etwa 6 GB Arbeitsspeicher. Auf anderen Geräten nimmt Still die Spracheingabe von Android.
+Für jede Sprache gibt es ein eigenes, kleines Sprachpaket. Es versteht dich direkt auf dem Gerät und kommt auch mit Englisch zurecht. Still lädt es beim Einrichten von selbst, sobald du im WLAN bist.
 
-Die Sprachen gelingen unterschiedlich gut. In einer kleinen Messung auf einem Server lag die Wortfehlerrate zwischen 4 % (Spanisch) und 21 % (Niederländisch), Deutsch bei gut 5 %. Wie schnell das Modell auf einem Handy läuft, ist noch nicht gemessen. Alle Zahlen stehen im [Prüfbericht](docs/TEST-REPORT.md).
+| Sprache | Größe |
+|---|---:|
+| Deutsch | 71 MB |
+| Polnisch | 102 MB |
+| Englisch, Spanisch, Französisch, Italienisch, Portugiesisch, Niederländisch, Türkisch | je 156 MB |
+
+Das Handy braucht dafür arm64 und etwa 3 GB Arbeitsspeicher. Auf anderen Geräten nimmt Still die Spracheingabe von Android.
+
+In einer kleinen Messung auf einem Server lag die Wortfehlerrate je nach Sprache zwischen 4 % (Italienisch) und 11 % (Niederländisch), Deutsch bei 7 %. Englisch gelingt mit den Paketen anderer Sprachen schlechter. Wie schnell sie auf einem Handy laufen, ist noch nicht gemessen. Alle Zahlen stehen im [Prüfbericht](docs/TEST-REPORT.md).
 
 ## Frei und Pro
 
@@ -115,7 +138,7 @@ Pro soll ein einmaliger Kauf über Google Play werden und ist noch nicht erhält
 
 Still läuft ab Android 10. Das volle Licht und das echte Glas brauchen Android 13, darunter zeichnet Still eine einfachere Fassung.
 
-1. Lade die APK aus der [Vorabversion 2.3.0](https://github.com/Furifix/Still-android/releases).
+1. Lade die APK aus der [Vorabversion 2.4.0](https://github.com/Furifix/Still-android/releases).
 2. Öffne sie auf dem Gerät. Android fragt beim ersten Mal, ob du Apps aus dieser Quelle erlaubst.
 
 **Das ist eine Testversion.** Sie heißt „Still Test“, ist mit einem Debug-Schlüssel signiert und liegt neben einer installierten Version 1.1.0, ohne deren Einträge zu sehen. Auf echten Geräten wurde sie noch nicht geprüft. Nimm sie zum Ausprobieren, nicht als einziges Tagebuch.
@@ -146,7 +169,7 @@ Du brauchst JDK 17, Android SDK Platform 36 und Build Tools 36.0.0. Setze `ANDRO
 - `STILL_SIGNING_PASSWORD`: Keystore-Passwort
 - `STILL_SIGNING_KEY_PASSWORD`: nur nötig, wenn das Schlüsselpasswort abweicht
 
-Ein Update über eine installierte Version klappt nur mit derselben Signatur und einem höheren `versionCode`. Version 2.3.0 braucht dafür den Schlüssel der Versionen 1.0.0 bis 1.1.0. Deinstallieren oder **Speicherinhalt löschen** entfernt das Journal und seinen Geräteschlüssel.
+Ein Update über eine installierte Version klappt nur mit derselben Signatur und einem höheren `versionCode`. Version 2.4.0 braucht dafür den Schlüssel der Versionen 1.0.0 bis 1.1.0. Deinstallieren oder **Speicherinhalt löschen** entfernt das Journal und seinen Geräteschlüssel.
 
 Vor einem Gerätewechsel: **Einstellungen → Privatsphäre und Daten → Meine Daten exportieren**, mit Passwort. Auf dem neuen Gerät dort **Daten wieder einlesen**. Neuere Einträge auf dem Gerät bleiben erhalten. Sperre, Erinnerungen, KI-Zugang und Darstellung stellst du neu ein.
 
@@ -154,7 +177,7 @@ Vor einem Gerätewechsel: **Einstellungen → Privatsphäre und Daten → Meine 
 
 ## Technik
 
-Kotlin, Jetpack Compose, Room, DataStore und Android Keystore. Das Licht ist ein AGSL-Shader, die Spracherkennung läuft mit [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) und [Nemotron 3.5 ASR](https://huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b) von NVIDIA. 141 Tests prüfen die App, viele davon speichern Bilder der echten Oberfläche.
+Kotlin, Jetpack Compose, Room, DataStore und Android Keystore. Das Licht ist ein AGSL-Shader, die Spracherkennung läuft mit [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), Modellen von Kroko und für Polnisch FastConformer von NVIDIA. 167 Tests prüfen die App, viele davon speichern Bilder der echten Oberfläche.
 
 - [Gestaltung](docs/DESIGN.md)
 - [Architektur](docs/ARCHITECTURE.md)
@@ -162,8 +185,8 @@ Kotlin, Jetpack Compose, Room, DataStore und Android Keystore. Das Licht ist ein
 - [Prüfbericht](docs/TEST-REPORT.md)
 - [Kampagnen](docs/KAMPAGNEN.md)
 
-Die Bilder hier stammen aus diesen Tests, nicht von einem Gerät. Alle Einträge darin sind erfunden.
+Die Bilder hier stammen aus diesen Tests, nicht von einem Gerät. Alle Einträge darin sind erfunden. Foto bei „Licht einfangen“: [petradr auf Unsplash](https://unsplash.com/photos/WqK_xV_hbug).
 
 ## Lizenz
 
-Der Code steht unter der [MIT-Lizenz](LICENSE). Schriften, Symbole und Sprachmodell haben eigene Lizenzen in [`licenses/`](licenses).
+Der Code steht unter der [MIT-Lizenz](LICENSE). Schriften, Symbole und Sprachmodelle haben eigene Lizenzen in [`licenses/`](licenses). Die Modelle von Kroko stehen unter CC BY-SA, das polnische unter den Bedingungen von NVIDIA NGC.

@@ -61,6 +61,9 @@ class MainActivity : FragmentActivity() {
         super.onStart()
         val options=vm.options.value
         if(leftAt>0 && options.lock && SystemClock.elapsedRealtime()-leftAt>=options.lockAfter*60_000L) vm.unlocked=false
+        // Whoever comes back after a while begins anew, at the page that fits the hour.
+        if(leftAt>0 && SystemClock.elapsedRealtime()-leftAt>=30*60_000L) vm.arrivals++
+        if(leftAt>0) vm.tuneVoice()
         leftAt=0
     }
 

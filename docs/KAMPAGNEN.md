@@ -76,7 +76,7 @@ Für wen: Menschen zwischen 18 und 35, die gern Tagebuch schreiben würden und n
 1. Ein erfundener Eintrag in der App, gut lesbar
 2. Schnitt auf die gespeicherte Datei: nur wirre Zeichen
 3. Sprechtext: „So liegt es auf dem Handy. Der Schlüssel bleibt im Gerät. Wir können es nicht lesen und sonst bekommt es niemand von uns.“
-4. Flugmodus an, Diktat läuft weiter: „Sprechen geht auch ohne Netz.“ Das gilt für alle neun Sprachen mit geladenem Sprachpaket auf Geräten ab etwa 6 GB Arbeitsspeicher, also so zeigen.
+4. Flugmodus an, Diktat läuft weiter: „Sprechen geht auch ohne Netz.“ Das gilt für alle neun Sprachen mit geladenem Sprachpaket auf Geräten ab etwa 3 GB Arbeitsspeicher, also so zeigen.
 
 **Wichtig:** Der Satz stimmt nur, solange keine externe KI benutzt wird. Darum gehört in die Bildunterschrift: „KI ist freiwillig. Dann geht genau ein Text raus, und du bestätigst es vorher.“
 

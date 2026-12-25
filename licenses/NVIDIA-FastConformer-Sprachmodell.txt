@@ -1,0 +1,5 @@
+FastConformer Hybrid Large, multilingual, by NVIDIA
+https://catalog.ngc.nvidia.com/orgs/nvidia/teams/nemo/models/stt_multilingual_fastconformer_hybrid_large_pc_blend_eu
+
+The speech pack for Polish is this model, converted for sherpa-onnx by the k2-fsa project: https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models
+Its publisher provides it under the NVIDIA NGC Terms of Use. Still downloads it unchanged when a person wants to speak; it is not part of the app.

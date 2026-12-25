@@ -8,17 +8,10 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.Build
 import com.k2fsa.sherpa.onnx.*
-import androidx.compose.runtime.*
-import java.io.File
-import java.io.FileOutputStream
-import java.io.InputStream
-import java.net.HttpURLConnection
-import java.net.URL
-import java.security.MessageDigest
 import java.util.concurrent.LinkedBlockingQueue
-import kotlinx.coroutines.*
 import kotlin.concurrent.thread
 import kotlin.math.log10
+import kotlin.math.max
 import kotlin.math.sqrt
 
 // Speech becomes text on the device. Sound lives in memory for a moment and is never written down.
@@ -32,6 +25,7 @@ internal interface Ear {
     fun words(): String
     /** Lets the last word ring out. */
     fun finish(): String
+    fun release() = Unit
 }
 internal interface Mic {
     fun open()
@@ -40,17 +34,14 @@ internal interface Mic {
     fun close()
 }
 
-/**
- * NVIDIA's Nemotron 3.5 for streaming speech, run by sherpa-onnx. One model for every language of Still, told before each
- * dictation which one to expect. It sets commas and capitals itself.
- */
-internal class StillEar(folder: String) : Ear {
+/** Zipformer models of Kroko ASR, run by sherpa-onnx. They hear one language and English, and set commas and capitals themselves. */
+internal class StreamEar(folder: String) : Ear {
     private val engine=OnlineRecognizer(null,config("$folder/"))
     private var stream: OnlineStream?=null
     private val settled=StringBuilder()
     override fun begin() {
         stream?.release(); settled.clear()
-        stream=engine.createStream("").also { it.setOption("language",Tongue.code); it.acceptWaveform(breath,RATE) }
+        stream=engine.createStream("").also { it.acceptWaveform(breath,RATE) }
     }
     override fun hear(sound: FloatArray) {
         val s=stream ?: return
@@ -66,118 +57,86 @@ internal class StillEar(folder: String) : Ear {
         while(engine.isReady(s)) engine.decode(s)
         return words()
     }
-    fun release() { stream?.release(); stream=null; engine.release() }
-    companion object {
-        /** The model swallows words that start with the sound. A moment of silence before them keeps them whole. */
-        private val breath=FloatArray(RATE*8/10)
-        /** Puts what was said after a pause behind what was said before. A capital after the pause closes the sentence before it. */
-        fun joined(before: String,after: String): String {
-            val a=before.trim(); val b=after.trim().replace(Regex("\\s+")," ")
-            return if(a.isEmpty()) b else if(b.isEmpty()) a else if(a.last().isLetterOrDigit() && b.first().isUpperCase()) "$a. $b" else "$a $b"
-        }
+    override fun release() { stream?.release(); stream=null; engine.release() }
+    private companion object {
         fun config(folder: String)=OnlineRecognizerConfig(
             featConfig=FeatureConfig(sampleRate=RATE,featureDim=80),
-            modelConfig=OnlineModelConfig(transducer=OnlineTransducerModelConfig(folder+"encoder.int8.onnx",folder+"decoder.int8.onnx",folder+"joiner.int8.onnx"),tokens=folder+"tokens.txt",
-                numThreads=(Runtime.getRuntime().availableProcessors()/2).coerceIn(2,4)),
+            modelConfig=OnlineModelConfig(transducer=OnlineTransducerModelConfig(folder+"encoder.onnx",folder+"decoder.onnx",folder+"joiner.onnx"),tokens=folder+"tokens.txt",numThreads=threads),
             endpointConfig=EndpointConfig(rule1=EndpointRule(false,4f,0f),rule2=EndpointRule(true,2.4f,0f),rule3=EndpointRule(false,0f,60f)),
             enableEndpoint=true)
     }
 }
 
+/**
+ * For a model that only reads whole stretches of sound. The stretch since the last pause is read again and again while it
+ * grows, so words still appear while somebody speaks. A pause, or at the latest [LONGEST], settles it.
+ */
+internal class StretchEar(private val read: (FloatArray)->String,private val close: ()->Unit={},private val clock: ()->Long={ System.nanoTime()/1_000_000 }) : Ear {
+    private val blocks=ArrayList<FloatArray>(); private val levels=ArrayList<Float>()
+    private var settled=""; private var latest=""
+    private var fresh=0; private var cost=0L
+    override fun begin() { blocks.clear(); levels.clear(); settled=""; latest=""; fresh=0; cost=0 }
+    override fun hear(sound: FloatArray) {
+        blocks+=sound; levels+=loudness(sound); fresh+=sound.size
+        val loud=levels.max()
+        // Nobody has said anything yet. A second of silence before the first word is enough.
+        if(loud<SILENT) { while(blocks.size>10) { blocks.removeAt(0); levels.removeAt(0) }; fresh=0; return }
+        val pause=levels.size>=PAUSE && levels.takeLast(PAUSE).all { it<max(SILENT,loud*.35f) }
+        when {
+            pause && blocks.size>20 -> settle(blocks.size)
+            blocks.size>=LONGEST -> settle(blocks.size-CHOICE+levels.takeLast(CHOICE).withIndex().minBy { it.value }.index+1)
+            // On a slow phone it reads less often, so it never falls behind the voice.
+            fresh>=max(RATE.toLong(),cost*3*RATE/1000) -> { latest=now(blocks.size); fresh=0 }
+        }
+    }
+    private fun now(n: Int): String {
+        val sound=FloatArray(breath.size+blocks.take(n).sumOf { it.size }+RATE/2); var at=breath.size
+        for(i in 0 until n) { blocks[i].copyInto(sound,at); at+=blocks[i].size }
+        val from=clock(); return read(sound).also { cost=clock()-from }
+    }
+    private fun settle(n: Int) {
+        settled=joined(settled,now(n)); latest=""; fresh=0
+        repeat(n) { blocks.removeAt(0); levels.removeAt(0) }
+    }
+    override fun words()=joined(settled,latest)
+    override fun finish(): String { if(blocks.isNotEmpty() && levels.max()>=SILENT) settle(blocks.size); return words() }
+    override fun release()=close()
+    companion object {
+        private const val SILENT=.12f
+        /** Counted in tenths of a second. */
+        private const val PAUSE=8; private const val LONGEST=200; private const val CHOICE=50
+        fun of(folder: String): StretchEar {
+            val engine=OfflineRecognizer(null,OfflineRecognizerConfig(featConfig=FeatureConfig(sampleRate=RATE,featureDim=80),
+                modelConfig=OfflineModelConfig(nemo=OfflineNemoEncDecCtcModelConfig("$folder/model.int8.onnx"),tokens="$folder/tokens.txt",numThreads=threads)))
+            return StretchEar({ sound -> val s=engine.createStream(); try { s.acceptWaveform(sound,RATE); engine.decode(s); engine.getResult(s).text } finally { s.release() } },engine::release)
+        }
+    }
+}
+/** The models swallow words that start with the sound. A moment of silence before them keeps them whole. */
+private val breath=FloatArray(RATE*8/10)
+private val threads get()=(Runtime.getRuntime().availableProcessors()/2).coerceIn(1,4)
+/** Puts what was said after a pause behind what was said before. A capital after the pause closes the sentence before it. */
+internal fun joined(before: String,after: String): String {
+    val a=before.trim(); val b=after.trim().replace(Regex("\\s+")," ")
+    return if(a.isEmpty()) b else if(b.isEmpty()) a else if(a.last().isLetterOrDigit() && b.first().isUpperCase()) "$a. $b" else "$a $b"
+}
+
 /** Keeps the one loaded model. Loading takes a moment, so it starts as soon as somebody opens an entry. */
 internal object Voice {
-    private var ear: StillEar?=null
-    /** The model takes about one gigabyte while it listens. A phone sold with six reports a little less than that. */
-    private const val MEMORY=5_200_000_000L
+    private var ear: Ear?=null
+    private var tongue=""
+    /** The largest of the models takes half a gigabyte while it listens. A phone sold with three reports a little less than that. */
+    private const val MEMORY=2_600_000_000L
     /** The runtime is packed for 64-bit ARM, which is every phone and tablet of the last years. */
     fun supported(context: Context)="arm64-v8a" in Build.SUPPORTED_64_BIT_ABIS &&
         ActivityManager.MemoryInfo().also { context.getSystemService(ActivityManager::class.java).getMemoryInfo(it) }.totalMem>=MEMORY
-    @Synchronized fun get(context: Context): StillEar=ear ?: StillEar(VoiceModel.folder(context).path).also { ear=it }
+    @Synchronized fun get(context: Context): Ear {
+        val code=VoiceModel.code
+        if(tongue!=code) { ear?.let { old -> synchronized(old) { old.release() } }; ear=null }
+        return ear ?: VoiceModel.folder(context,code).path.let { if(VoiceModel.packs.getValue(code).streams) StreamEar(it) else StretchEar.of(it) }.also { ear=it; tongue=code }
+    }
     fun warm(context: Context) { thread(name="still-ear-warm") { runCatching { get(context) } } }
     fun release() { thread(name="still-ear-release") { val old=synchronized(this) { ear.also { ear=null } } ?: return@thread; synchronized(old) { old.release() } } }
-}
-
-/**
- * The ear itself is large, so it is not part of the app. Whoever wants to speak loads it once. Every byte is
- * checked against the sums below before it is used, and afterwards nothing goes over the network any more.
- */
-internal object VoiceModel {
-    private const val FROM="https://huggingface.co/csukuangfj2/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11/resolve/ab43d895f5985b1bbab8b6eac8607fcdc05343f3/"
-    internal class Part(val name: String,val size: Long,val sum: String)
-    internal val parts=listOf(
-        Part("tokens.txt",131_440,"729cc103155bafa785f9cd45746cd41cabe97eab7182fc04d594129587958f8a"),
-        Part("decoder.int8.onnx",14_978_075,"19f9c98fc6d0a2c33a65a43b36fdb2e914c26c0aa9764be3aebc502a1e982fb0"),
-        Part("joiner.int8.onnx",9_504_438,"4101c7c679a0bc30483794b27a059e34e79232aa2068d78d51231a22c8b0d7ce"),
-        Part("encoder.int8.onnx",657_601_403,"012e9321373af99021415e0b0eb3ec827b4be3153be6f30d9b448fe65e896e68"))
-    val megabytes=(parts.sumOf { it.size }/1_000_000).toInt()
-    /** 0 to 1 while it loads, null otherwise. */
-    var progress by mutableStateOf<Float?>(null)
-        private set
-    var ready by mutableStateOf(false)
-        private set
-    private var job: Job?=null
-    fun folder(context: Context)=File(context.noBackupFilesDir,"voice")
-    fun look(context: Context) {
-        // What an earlier version of the app has loaded is of no use any more and only takes room.
-        val known=parts.flatMap { listOf(it.name,it.name+HALF) }
-        folder(context).listFiles()?.filter { it.name !in known }?.forEach { it.delete() }
-        ready=parts.all { File(folder(context),it.name).length()==it.size }
-    }
-    enum class End { GOOD, FULL, BROKEN }
-    fun load(context: Context,scope: CoroutineScope,done: (End)->Unit) {
-        if(ready || job?.isActive==true) return
-        progress=0f
-        val before=job
-        job=scope.launch {
-            before?.join()
-            val end=try { withContext(Dispatchers.IO) {
-                val folder=folder(context).also { it.mkdirs() }
-                val missing=parts.sumOf { it.size }-(folder.listFiles()?.sumOf { it.length() } ?: 0L)
-                if(folder.usableSpace<missing+SPARE) End.FULL else { fetch(folder,open=::reach); End.GOOD }
-            } } catch(e: CancellationException) { throw e } catch(_: Exception) { End.BROKEN }
-            progress=null; look(context); done(if(end==End.GOOD && !ready) End.BROKEN else end)
-        }
-    }
-    /** The person has changed their mind, so nothing half stays behind. */
-    fun stop(context: Context) {
-        val old=job; old?.cancel(); progress=null
-        CoroutineScope(Dispatchers.IO).launch { old?.join(); if(job===old) folder(context).listFiles()?.filter { it.name.endsWith(HALF) }?.forEach { it.delete() } }
-    }
-    fun remove(context: Context) { stop(context); Voice.release(); folder(context).deleteRecursively(); look(context) }
-    private const val HALF=".part"
-    private const val SPARE=200_000_000L
-    /** The file from byte [from] on. A server that starts over anyway is read past what is already here. */
-    private fun reach(name: String,from: Long): InputStream {
-        val line=URL(FROM+name).openConnection() as HttpURLConnection
-        line.connectTimeout=20_000; line.readTimeout=30_000
-        if(from>0) line.setRequestProperty("Range","bytes=$from-")
-        val stream=line.inputStream
-        if(from>0 && line.responseCode!=HttpURLConnection.HTTP_PARTIAL) { var left=from; while(left>0) { val n=stream.skip(left); check(n>0) { "too short" }; left-=n } }
-        return stream
-    }
-    /** Keeps every byte that has arrived, so a broken connection goes on where it stopped. */
-    internal suspend fun fetch(folder: File,wanted: List<Part> = parts,open: (String,Long)->InputStream) {
-        folder.mkdirs(); val whole=wanted.sumOf { it.size }.toFloat(); var before=0L
-        for(part in wanted) {
-            val file=File(folder,part.name); val half=File(folder,part.name+HALF)
-            if(file.length()!=part.size) {
-                val digest=MessageDigest.getInstance("SHA-256"); val bytes=ByteArray(1 shl 16)
-                if(half.length()>part.size) half.delete()
-                var got=0L
-                if(half.exists()) half.inputStream().use { from -> while(true) { currentCoroutineContext().ensureActive(); val n=from.read(bytes); if(n<0) break; digest.update(bytes,0,n); got+=n } }
-                if(got<part.size) open(part.name,got).use { from -> FileOutputStream(half,true).use { to ->
-                    while(true) { currentCoroutineContext().ensureActive(); val n=from.read(bytes); if(n<0) break
-                        if(got+n>part.size) { half.delete(); error("too long") }
-                        got+=n; digest.update(bytes,0,n); to.write(bytes,0,n); progress=((before+got)/whole).coerceIn(0f,1f) }
-                } }
-                check(got==part.size) { "too short" }
-                val sum=digest.digest().joinToString("") { "%02x".format(java.util.Locale.ROOT,it) }
-                if(sum!=part.sum) { half.delete(); error("wrong sum") }
-                check(half.renameTo(file)) { "not moved" }
-            }
-            before+=part.size
-        }
-    }
 }
 
 internal class PhoneMic : Mic {

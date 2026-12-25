@@ -85,7 +85,7 @@ internal fun providerError(e: Exception): String = when {
     e is ProviderFailure -> when(e.status) {
         401,403 -> tr("Dieser Schlüssel wird nicht angenommen. Prüfe, ob du ihn vollständig kopiert hast.")
         404 -> tr("Dieses Modell gibt es beim Anbieter nicht. Unter „Mehr einstellen“ kannst du ein anderes eintragen.")
-        429 -> tr("Beim Anbieter ist dein Kontingent für den Moment aufgebraucht. Versuch es später noch einmal.")
+        429 -> tr("Dein Kontingent beim Anbieter ist gerade aufgebraucht. Versuch es später noch einmal.")
         0 -> tr("Die KI hat keine vollständige Antwort geschickt. Versuch es noch einmal.")
         else -> tr("Der Anbieter ist zurzeit nicht erreichbar.")
     }

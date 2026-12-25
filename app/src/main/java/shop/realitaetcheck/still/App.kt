@@ -36,7 +36,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
 import java.time.LocalTime
 import kotlin.math.*
@@ -116,14 +118,29 @@ internal fun StillApp(vm: JournalModel,reminder: Int,shortcuts: Shortcuts,unlock
     val origin=remember { Origin() }
     val sheets=remember { Sheets(origin) }
     CompositionLocalProvider(LocalLook provides look,LocalSheets provides sheets,LocalOrigin provides origin) {
-        Box(Modifier.fillMaxSize().background(Ground)) {
-            if(options.loaded) {
-                if(options.lock && !vm.unlocked) Locked(clock.toLocalTime(),options,unlock)
-                else if(!options.welcomed && vm.entriesReady && vm.storageReady && notes.isEmpty() && vm.draft==null || vm.welcoming) Welcome(vm,options,clock.toLocalTime())
-                else if(!options.welcomed && !vm.entriesReady) Unit
-                else Unlocked(vm,options,notes,clock.toLocalDate(),clock.toLocalTime(),reminder,shortcuts,sheets)
-            }
+        LaunchedEffect(options.loaded,options.ear,Tongue.code) { if(options.loaded) vm.tuneVoice() }
+        // Whether last night's dream is written down is known once the journal has been read. If that fails, the door opens anyway.
+        LaunchedEffect(options.loaded) { if(options.loaded && vm.arrivals==0) { withTimeoutOrNull(1500) { snapshotFlow { vm.entriesReady }.first { it } }; vm.arrive(reminder>0) } }
+        val room=when {
+            !options.loaded -> ""
+            options.lock && !vm.unlocked -> "locked"
+            !options.welcomed && vm.entriesReady && vm.storageReady && notes.isEmpty() && vm.draft==null || vm.welcoming -> "welcome"
+            vm.touring -> "tour"
+            !options.welcomed && !vm.entriesReady || vm.arrivals==0 && options.byHour && clock.hour in MORNING_HOURS -> ""
+            else -> "open"
         }
+        // Keeps the room the system takes known from the first frame on, so no page jumps when it arrives.
+        WindowInsets.safeDrawing.getTop(LocalDensity.current)
+        AnimatedContent(room,Modifier.fillMaxSize().background(Ground),transitionSpec={
+            // What is locked is gone at once.
+            if(targetState=="locked" || initialState=="") EnterTransition.None togetherWith ExitTransition.None
+            else fadeIn(tween(if(look.calm) 160 else 420,if(look.calm) 0 else 80)) togetherWith fadeOut(tween(if(look.calm) 120 else 200))
+        },label="room") { at -> Box(Modifier.fillMaxSize()) { when(at) {
+            "locked" -> Locked(clock.toLocalTime(),options,unlock)
+            "welcome" -> Welcome(vm,options,clock.toLocalTime())
+            "tour" -> Tour(vm,clock.toLocalTime())
+            "open" -> Unlocked(vm,options,notes,clock.toLocalDate(),clock.toLocalTime(),reminder,shortcuts,sheets)
+        } } }
     }
 }
 
@@ -228,14 +245,14 @@ private fun Unlocked(vm: JournalModel,options: Options,notes: List<Note>,date: L
     LaunchedEffect(readingId!=null) { scene.day.animateTo(if(readingId!=null) 1f else 0f,look.of(Springs.day)) }
 
     val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        vm.message=if(granted) tr("Mikrofon ist bereit. Tippe oder halte Sprechen.") else tr("Mikrofonzugriff wurde verweigert. Du kannst weiterschreiben.")
+        vm.message=if(granted) tr("Mikrofon ist bereit. Tippe oder halte Sprechen.") else tr("Still darf das Mikrofon nicht nutzen.")
     }
     SideEffect {
         scribe.requestPermission={ permission.launch(Manifest.permission.RECORD_AUDIO) }
         scribe.hush={ keyboard?.hide() }
         scribe.offer={ sheets.show(tr("Still versteht dich selbst")) { close -> VoiceOffer(vm,{ close(); scribe.voice() },{ close(); scribe.voice() }) } }
         scribe.disclose={ sheets.show(tr("Spracheingabe vom Handy")) { close ->
-            Body(tr("Dein Handy schreibt hier mit. Dafür kann es deine Stimme an den Anbieter seiner Spracheingabe senden, zum Beispiel an Google. Still selbst speichert keine Aufnahme."),style=Type.text())
+            Body(tr("Dein Handy schreibt hier mit. Es kann deine Stimme an den Anbieter seiner Spracheingabe senden, zum Beispiel an Google."),style=Type.text())
             Spacer(Modifier.height(20.dp))
             GlassAction(tr("Einverstanden, los geht’s"),Modifier.fillMaxWidth(),"mic") { close(); scribe.agree() }
         } }
@@ -320,6 +337,7 @@ private fun Unlocked(vm: JournalModel,options: Options,notes: List<Note>,date: L
         }
     }
 
+    LaunchedEffect(vm.arrivals) { if(vm.arrivals>1 && !writing && page!="settings" && readingId==null && sheets.current==null && !searching && !scribe.recording) tab(vm.doorway()) }
     var handledReminder by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(reminder,vm.storageReady) {
         if(reminder!=handledReminder && vm.storageReady) { handledReminder=reminder; if(vm.page!="write") { if(shortcuts.dream) { shortcuts.dream=false; tab("dreams"); begin(Mode.DREAM,soon=true) } else begin(Mode.GUIDED) } }
@@ -379,7 +397,7 @@ private fun Unlocked(vm: JournalModel,options: Options,notes: List<Note>,date: L
             if(whileVisible(covered)) Box(Modifier.fillMaxSize().seen(covered).then(if(writing || reading!=null && (!pane || reading.dream)) Modifier.clearAndSetSemantics {} else Modifier)) {
                 if(whileVisible { scene.home.value }) Box(Modifier.fillMaxSize().graphicsLayer { alpha=coming(scene.home.value); if(!look.calm) translationY=-18.dp.toPx()*scene.open.value }) {
                     Today(scene,frame,stage,date,now,question,mode,{ mode=it },notes,personal,active=base=="today" && !writing,monthOpen,{ monthOpen=it },holdDay=::holdDay,
-                        dreamt=if(now.hour in 4..10 && dreams.none { it.day==date.toString() }) ({ begin(Mode.DREAM,soon=true) }) else null,
+                        dreamt=if(now.hour in MORNING_HOURS && dreams.none { it.day==date.toString() }) ({ begin(Mode.DREAM,soon=true) }) else null,
                         turn={ turned+=it; mode=Mode.GUIDED },write={ begin(mode,soon=true) },openDay={ openDay(it,"today"); if(pane && readingId!=null) tab("journal") },open={ open(it,""); if(pane) tab("journal") },
                         settings={ chapter -> settings("today",chapter) })
                 }

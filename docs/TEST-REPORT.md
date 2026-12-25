@@ -97,3 +97,14 @@ Nur vorbereitet: Konto und Sync. Vor einer Veröffentlichung müssen das Produkt
 Offen ohne Gerät: Tempo, Akku und Wärme des Sprachmodells auf einem Handy, Mikrofon, der Download von 682 MB, die Dateiauswahl beim Export, die vorbelegten KI-Modelle mit echtem Schlüssel und alles, was bei 2.2.0 als offen steht. Die Übersetzungen hat noch niemand gegengelesen, der die Sprache als Muttersprache spricht.
 
 Der Bereich Konto und Sync ist in den Einstellungen ausgeblendet, bis es einen Server gibt.
+
+## Update 2.4.0
+
+- 167 Tests in der App und 1 in der Uhr-App, alle bestanden. Android Lint meldet 0 Fehler, 8 Warnungen in der App und 7 in der Uhr-App. Beide Testbuilds wurden gebaut, aber auf keinem Gerät gestartet.
+- Ein kleines Sprachpaket je Sprache statt eines großen für alle. Wortfehlerrate mit je 10 vorgelesenen FLEURS-Sätzen auf einem Linux-Server, erst die eigene Sprache, dann Englisch mit demselben Paket: Deutsch 6,6 / 23,7 %, Spanisch 4,3 / 25,1 %, Französisch 9,2 / 25,6 %, Italienisch 3,8 / 16,1 %, Portugiesisch 8,9 / 32,7 %, Niederländisch 11,4 / 17,5 %, Türkisch 9,7 / 15,2 %, Polnisch 10,9 / 8,5 %. Das englische Paket lag bei 7,6 %. Die Stichproben sind klein. Einzelne englische Wörter in einem deutschen Satz wurden nicht gesondert gemessen.
+- Der Teil für das polnische Paket ist mit nachgestellten Daten geprüft, nicht mit dem echten Modell in der App.
+- Licht einfangen: Tests prüfen, dass ein Sonnenuntergang seine Farben behält, ein graues Foto grau bleibt, kein Foto ein helleres Licht ergibt als Stills eigene und dass ein Eintrag das Licht über Speichern und Sicherung behält. Kamera, Fotoauswahl und Teilen-Menü öffnen sich nur auf einem Gerät und sind hier nicht geprüft.
+- Einführung, Traum-Sternbild und Nächte wurden als Bilder angesehen: Handy, kleines Handy hell, Tablet und Systemschrift 200 Prozent. Die Bewegungen wurden Bild für Bild gespeichert.
+- `Films.kt` nimmt die laufende App als Bildfolge auf. Es läuft nur, wenn `STILL_FILM` einen Ordner nennt.
+
+Offen ohne Gerät: alles, was bei 2.3.0 als offen steht, dazu der automatische Download im WLAN und das Tempo der neuen Sprachpakete. Die Übersetzungen hat noch niemand gegengelesen, der die Sprache als Muttersprache spricht.

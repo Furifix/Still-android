@@ -166,6 +166,9 @@ private fun pill(x: Float,y: Float,w: Float,h: Float,r: Float)=
     "M${x+r} $y H${x+w-r} A$r $r 0 0 1 ${x+w} ${y+r} V${y+h-r} A$r $r 0 0 1 ${x+w-r} ${y+h} H${x+r} A$r $r 0 0 1 $x ${y+h-r} V${y+r} A$r $r 0 0 1 ${x+r} $y Z"
 private val outlines = mapOf(
     "settings" to "M4 7h9M17 7h3M4 17h3M11 17h9 ${ring(15f,7f,2.2f)} ${ring(9f,17f,2.2f)}",
+    "camera" to "M4.5 9.2a2.2 2.2 0 0 1 2.2-2.2h1.5l1.5-2.2h4.6L15.8 7h1.5a2.2 2.2 0 0 1 2.2 2.2v7.6a2.2 2.2 0 0 1-2.2 2.2H6.7a2.2 2.2 0 0 1-2.2-2.2z M15.2 12.8a3.2 3.2 0 1 1-6.4 0a3.2 3.2 0 1 1 6.4 0z",
+    "image" to "${pill(4.5f,5f,15f,14f,3f)} M5 16.2l4.2-4.4 3.6 3.6 2.2-2.2 4.2 4 M15.9 9.3a1 1 0 1 1-2 0a1 1 0 1 1 2 0z",
+    "share" to "M12 14.5V4.5 M8 8.2l4-3.9 4 3.9 M5 13.5v3.8a2.2 2.2 0 0 0 2.2 2.2h9.6a2.2 2.2 0 0 0 2.2-2.2v-3.8",
     "pen" to "M15.6 4.6a2 2 0 0 1 2.9 0l.9.9a2 2 0 0 1 0 2.9L9 18.8 4.5 19.5 5.2 15z",
     "export" to "M12 15V4M7.5 8.5 12 4l4.5 4.5M5 14.5V18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3.5",
     "mic" to "${pill(9f,3f,6f,11f,3f)} M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21",

@@ -65,8 +65,8 @@ private tailrec fun Context.activity(): Activity?=when(this) { is Activity -> th
     Column(Modifier.weight(1f)) { Text(title,color=Ink,style=Type.text(620)); Body(text) }
 }
 @Composable private fun Gains() {
-    Gain("question",tr("Persönliche Nachfragen"),tr("Eine KI liest genau den Text, den du ihr gibst, und fragt nach. Bis zu %s Mal am Tag.",AI_PER_DAY))
-    Gain("dreams",tr("Traumdeutung"),tr("Eine mögliche Lesart zu genau dem Traum, den du auswählst."))
+    Gain("question",tr("Persönliche Nachfragen"),tr("Eine KI fragt zu deinem Text nach, bis zu %s Mal am Tag.",AI_PER_DAY))
+    Gain("dreams",tr("Traumdeutung"),tr("Eine mögliche Lesart für einen Traum."))
     Gain("turn",tr("Titel, Zusammenfassung, Rückblick"),tr("Auf Wunsch geschrieben, nie von allein."))
 }
 @Composable private fun ColumnScope.Buy(vm: JournalModel,options: Options) {
@@ -75,7 +75,7 @@ private tailrec fun Context.activity(): Activity?=when(this) { is Activity -> th
     val price=shop.price
     if(options.bought) { Text(tr("Still Pro ist freigeschaltet. Danke dir."),Modifier.padding(top=12.dp),color=Ink,style=Type.text(620)); return }
     GlassAction(if(price!=null) tr("Für %s freischalten",price) else if(shop.asking) tr("Preis wird geladen …") else tr("Noch nicht erhältlich"),Modifier.fillMaxWidth().padding(top=14.dp),enabled=price!=null && activity!=null) { activity?.let(shop::buy) }
-    if(price==null && !shop.asking) Body(tr("Still Pro gibt es, sobald die App im Play Store dafür freigegeben ist."),Modifier.padding(top=8.dp))
+    if(price==null && !shop.asking) Body(tr("Bald im Play Store."),Modifier.padding(top=8.dp))
     TextAction(tr("Kauf wiederherstellen"),Modifier.align(Alignment.CenterHorizontally).padding(top=4.dp),color=Muted) { shop.restore() }
 }
 @Composable internal fun ColumnScope.ProSheet(vm: JournalModel,reason: String,close: ()->Unit) {
@@ -87,7 +87,7 @@ private tailrec fun Context.activity(): Activity?=when(this) { is Activity -> th
 }
 @Composable internal fun ColumnScope.ProPage(vm: JournalModel,options: Options) {
     Title(tr("Still Pro"),Modifier.padding(top=8.dp,bottom=10.dp))
-    Body(tr("Schreiben, Sprechen, alle Fragen, Kalender, Sperre und Export sind frei und bleiben es. Pro ist für alle, die weiter gehen wollen."),Modifier.padding(bottom=12.dp))
+    Body(tr("Schreiben, Sprechen, Kalender, Sperre und Export bleiben frei."),Modifier.padding(bottom=12.dp))
     Gains()
     if(options.paywall) Buy(vm,options)
     Section(tr("Zum Testen"))

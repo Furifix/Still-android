@@ -30,10 +30,20 @@ class NewShots {
     @Before fun keys() { MemoryKeys.install(); Sample.plant(entries=Sample.notes+dreamSample()) }
     private val s by lazy { Stage(rule) }
     @Test fun dreams() {
-        Sample.plant(entries=Sample.notes+dreamSample()); s.start(); s.tap("Träume"); s.shot("new-dreams")
-        s.tap("Garten 3"); s.shot("new-dreams-star"); assertFalse(s.says("Der falsche Zug")); s.back(); assertTrue(s.says("Der falsche Zug")); s.tap("Die Treppe im Garten",1400); s.shot("new-dream-read"); s.scrollEnd(); s.shot("new-dream-read-end"); assertTrue(s.says("Traum deuten lassen"))
+        Sample.plant(entries=Sample.notes+dreamSample()); s.start(); s.tap("Träume",2600); s.shot("new-dreams")
+        s.tap(tr("%s, in %s Träumen","Garten",3)); s.shot("new-dreams-star"); assertFalse(s.says("Der falsche Zug")); s.back(); assertTrue(s.says("Der falsche Zug"))
+        s.tap("Nächte",2200); s.shot("new-dreams-nights"); s.tap("Nacht auf Sonntag, 20. Dezember, unruhig"); s.shot("new-dreams-night"); assertTrue(s.says("Der falsche Zug")); assertFalse(s.says("Die Treppe im Garten")); s.tap("Alle zeigen"); assertTrue(s.says("Die Treppe im Garten"))
+        s.tap("Die Treppe im Garten",1400); s.shot("new-dream-read"); s.scrollEnd(); s.shot("new-dream-read-end"); assertTrue(s.says("Traum deuten lassen"))
         assertTrue(s.vm.entries.value.none { it.dream }); s.back(); assertEquals("dreams",s.vm.page)
     }
+    @Test fun dreamsBright() { Sample.plant(entries=Sample.notes+dreamSample()); s.start(bright=true); s.tap("Träume",2600); s.shot("new-dreams-bright"); s.tap("Nächte",2200); s.shot("new-dreams-bright-nights") }
+    @Test @Config(qualifiers="w1280dp-h800dp-land-mdpi") fun dreamsTablet() { Sample.plant(entries=Sample.notes+dreamSample()); s.start(); s.tap("Träume",2600); s.shot("tab-dreams-sky"); s.tap("Nächte",2200); s.shot("tab-dreams-nights") }
+    /** Mornings open with the dream, until it is written down. */
+    @Test fun morningsBeginWithTheDream() {
+        Sample.plant(); s.start(now=java.time.LocalDateTime.of(2026,12,25,7,20)); assertEquals("dreams",s.vm.page); s.shot("new-morning")
+        assertEquals("today",s.vm.doorway(java.time.LocalDateTime.of(2026,12,25,18,0)))
+    }
+    @Test fun aWrittenDreamOpensTheDay() { Sample.plant(entries=Sample.notes+dreamSample()[0].copy(day="2026-12-25")); s.start(now=java.time.LocalDateTime.of(2026,12,25,7,20)); assertEquals("today",s.vm.page) }
     @Test fun aReadingIsAnOffer() {
         Sample.plant(entries=listOf(dreamSample()[0].copy(reflection="Vielleicht steht die Treppe für etwas, dem du dich langsam näherst. Das klare Wasser könnte heißen, dass du dabei wenig fürchtest. Was liegt gerade eine Stufe tiefer, als du sonst gehst?"))); s.start(); s.tap("Träume"); s.tap("Die Treppe im Garten",1400); s.scrollEnd(); s.shot("new-dream-meaning")
     }
@@ -57,7 +67,7 @@ class NewShots {
     @Test fun followUp() { s.start(); s.tap("Schreiben",1400); s.write(SONG); s.tap("Frag mich etwas dazu"); s.shot("new-followup"); assertTrue(s.vm.draft!!.body.startsWith(SONG)) }
     @Test fun welcome() {
         Sample.plant(entries=emptyList()); s.start(welcomed=false); s.shot("new-welcome-0"); s.write("Mika"); s.tap("Los geht’s"); s.shot("new-welcome-1"); s.tap("Familie"); s.tap("Mut"); s.shot("new-welcome-1b"); s.tap("Weiter"); s.touch("Ich spreche") { click() }; s.shot("new-welcome-2")
-        s.tap("Weiter"); s.touch("Abends") { click() }; s.shot("new-welcome-3"); s.tap("Weiter"); s.tap("Leicht"); s.shot("new-welcome-4"); s.back(); assertTrue(s.says("Schritt 4 von 6")); s.tap("Weiter"); s.tap("Weiter"); s.shot("new-welcome-5"); s.tap("Still öffnen",2600); s.shot("new-welcome-done")
+        s.tap("Weiter"); s.touch("Abends") { click() }; s.shot("new-welcome-3"); s.tap("Weiter"); s.tap("Leicht"); s.shot("new-welcome-4"); s.back(); assertTrue(s.says("Schritt 4 von 5")); s.tap("Weiter"); s.tap("Weiter",1800); s.shot("new-welcome-5"); assertTrue(s.vm.touring); s.tap("Überspringen",2600); s.shot("new-welcome-done")
         assertEquals("Mika",s.vm.personal.called); assertEquals(setOf("Familie","Mut"),s.vm.personal.themes); assertTrue(s.vm.personal.speaks); assertTrue(s.vm.options.value.welcomed); assertTrue(s.says("Schreiben"))
     }
     private fun page(title: String,name: String) { s.start(); s.tap("Einstellungen",1200); s.tap(title,1200); s.shot(name) }
@@ -70,7 +80,7 @@ class NewShots {
         org.robolectric.shadows.ShadowBuild.setSupported64BitAbis(arrayOf("arm64-v8a"))
         val m=ApplicationProvider.getApplicationContext<android.content.Context>().getSystemService(android.app.ActivityManager::class.java)
         org.robolectric.Shadows.shadowOf(m).setMemoryInfo(android.app.ActivityManager.MemoryInfo().apply { totalMem=8_000_000_000L })
-        try { s.start(); s.microphone(); s.tap("Sprechen",1500); s.shot("new-voice-offer"); assertTrue(s.says("Sprachpaket laden, 682 MB")); assertTrue(s.says("Erst mal die Spracheingabe vom Handy nutzen")) }
+        try { s.start(); s.microphone(); s.tap("Sprechen",1500); s.shot("new-voice-offer"); assertTrue(s.says("Sprachpaket laden, 71 MB")); assertTrue(s.says("Spracheingabe vom Handy")) }
         finally { org.robolectric.shadows.ShadowBuild.setSupported64BitAbis(arrayOf()) }
     }
     @Test fun pro() { page("Still Pro","new-set-pro"); s.tap("Bezahlschranke"); s.shot("new-set-pro-on"); assertTrue(s.vm.options.value.paywall); assertFalse(s.vm.options.value.pro) }
@@ -93,4 +103,51 @@ class ShapeShots {
     @Test @Config(qualifiers="w412dp-h412dp-port-xhdpi") fun square() = round("square")
     @Test @Config(qualifiers="w1280dp-h800dp-land-mdpi") fun tabletBright() = round("tabbright",true)
     @Test @Config(qualifiers="w1280dp-h800dp-land-mdpi") fun tabletWelcome() { Sample.plant(entries=emptyList()); s.start(welcomed=false).shot("tab-welcome-0"); s.tap("Los geht’s"); s.shot("tab-welcome-1") }
+}
+
+/** The guide after the welcome, tried out page by page. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk=[35],qualifiers="w390dp-h844dp-xhdpi")
+class TourShots {
+    @get:Rule val rule=createAndroidComposeRule<ComponentActivity>()
+    @Before fun keys() { MemoryKeys.install(); Sample.plant() }
+    private val s by lazy { Stage(rule) }
+    @Test fun tour() {
+        Sample.plant(); s.start(); s.tap("Einstellungen",1200); s.scrollEnd(); s.tap("So geht Still",1600); s.shot("new-tour-0")
+        s.touch("Wisch zur nächsten",0) { }; s.tap("Weiter",3400); s.shot("new-tour-1"); s.run(2200); s.shot("new-tour-1b"); s.tap("Weiter",1200); s.shot("new-tour-2"); s.tap("Monat zeigen",1500); s.shot("new-tour-2b")
+        s.tap("Weiter",1500); s.shot("new-tour-3"); s.run(4200); s.shot("new-tour-3b"); s.tap("Weiter",900); s.shot("new-tour-4"); s.run(2600); s.shot("new-tour-4b"); s.tap("Still öffnen",1500); assertFalse(s.vm.touring); s.shot("new-tour-end")
+    }
+    @Test fun tourMoves() {
+        Sample.plant(); s.start(); s.vm.touring=true; s.run(1500); listOf(200L,250,250,250,250,300).forEachIndexed { i,t -> s.run(t); s.shot("way-tour-swipe-$i") }
+        s.tap("Weiter",0); listOf(80L,120,160,900,700,700,700,500,250,250).forEachIndexed { i,t -> s.run(t); s.shot("way-tour-speak-$i") }
+    }
+    @Test @Config(qualifiers="w1280dp-h800dp-land-mdpi") fun tourTablet() { Sample.plant(); s.start(); s.vm.touring=true; s.run(1500); s.shot("tab-tour-0"); s.tap("Weiter",1500); s.tap("Weiter",1500); s.tap("Monat zeigen",1500); s.shot("tab-tour-2"); s.tap("Weiter",2500); s.shot("tab-tour-3") }
+    @Test fun tourLarge() { Sample.plant(); s.start(2f); s.vm.touring=true; s.run(1500); for(i in 0..4) { s.shot("big-tour-$i"); s.tap(if(i<4) "Weiter" else "Still öffnen",2600) } }
+    @Test @Config(qualifiers="w360dp-h640dp-xhdpi") fun tourSmallBright() { Sample.plant(); s.start(bright=true); s.vm.touring=true; s.run(1500); for(i in 0..4) { s.shot("small-tour-$i"); s.tap(if(i<4) "Weiter" else "Still öffnen",2600) } }
+}
+
+/** A photo gives its colours to a day, and a month becomes a picture. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk=[35],qualifiers="w390dp-h844dp-xhdpi")
+class CaughtShots {
+    @get:Rule val rule=createAndroidComposeRule<ComponentActivity>()
+    @Before fun keys() { MemoryKeys.install(); Sample.plant() }
+    @After fun empty() { givenPhoto=null }
+    private val s by lazy { Stage(rule) }
+    private fun evening()=android.graphics.Bitmap.createBitmap(600,800,android.graphics.Bitmap.Config.ARGB_8888).also { b ->
+        val c=android.graphics.Canvas(b); val p=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        p.shader=android.graphics.LinearGradient(0f,0f,0f,520f,intArrayOf(0xFF24335F.toInt(),0xFF8A4E6C.toInt(),0xFFE9803F.toInt(),0xFFFFD28A.toInt()),null,android.graphics.Shader.TileMode.CLAMP); c.drawRect(0f,0f,600f,520f,p)
+        p.shader=android.graphics.LinearGradient(0f,520f,0f,800f,0xFF7A4A4A.toInt(),0xFF0E1530.toInt(),android.graphics.Shader.TileMode.CLAMP); c.drawRect(0f,520f,600f,800f,p)
+        p.shader=null; p.color=0xFFFFF0C4.toInt(); c.drawCircle(380f,430f,46f,p)
+    }
+    private fun catching(name: String,font: Float=1f,bright: Boolean=false) {
+        s.start(font,bright); s.tap("Schreiben",1400); s.write("Am Wasser gesessen, bis der Tag weg war."); s.shot("$name-page"); s.touch("Stimmung wählen",1200) { click() }; s.shot("$name-moods")
+        givenPhoto=null; s.tap("Licht einfangen",1200); s.shot("$name-ask"); s.back(); s.run(900)
+        givenPhoto=evening(); if(!s.says("Licht einfangen")) s.touch("Stimmung wählen",1200) { click() }; s.tap("Licht einfangen",700); s.shot("$name-0"); listOf(500L,600,600,900).forEachIndexed { i,t -> s.run(t); s.shot("$name-${i+1}") }
+        s.tap("Dieses Licht nehmen",1600); s.shot("$name-taken"); assertTrue(isCaught(s.vm.draft!!.palette)); assertTrue(s.vm.draft!!.ownColor)
+    }
+    @Test fun caught() = catching("new-catch")
+    @Test fun caughtBright() = catching("new-catch-bright",bright=true)
+    @Test fun caughtLarge() = catching("new-catch-big",2f)
+    @Test fun month() { s.start(); s.tap("Einträge"); s.tap("Dezember",1200); s.shot("new-months"); s.tap("Dezember als Bild teilen",1500); s.shot("new-share") }
 }

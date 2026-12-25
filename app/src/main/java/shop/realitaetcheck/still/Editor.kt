@@ -170,7 +170,7 @@ internal fun Modifier.faded(top: Dp,bottom: Dp)=graphicsLayer { compositingStrat
                 Row(Modifier.place(place).onGloballyPositioned { scene.chip=it.boundsInRoot().inflateBy(-6f) }.heightIn(min=48.dp).pressable(touch,pressure(touch),24.dp)
                     .clickable(touch,null,role=Role.Button) { place.mark(); keyboard?.hide(); sheets.show(tr("Stimmung")) { close -> MoodSheet(vm,close) } }.padding(horizontal=6.dp),
                     verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(11.dp)) {
-                    if(mood.isNotBlank()) MoodDot(personal.colorOf(mood) ?: 6,.64f,28.dp)
+                    if(mood.isNotBlank() || note.ownColor) MoodDot(personal.colorOf(note),.64f,28.dp)
                     Text(if(mood.isBlank()) tr("Stimmung wählen") else if(note.moodRead) tr("Klingt %s",personal.nameOf(mood).lowercase(Tongue.locale)) else personal.nameOf(mood),color=Ink,style=Type.note(550))
                     Glyph("chevron",color=OnLight,size=16.dp)
                 }
@@ -306,7 +306,7 @@ private val askedLook = androidx.compose.ui.text.input.VisualTransformation { an
     Column(Modifier.padding(top=4.dp)) {
         TextAction(tr("Frag mich etwas dazu"),enabled=!vm.waiting,icon="question",color=OnLight) { vm.reflect("next") }
         if(vm.ai.enabled || !options.pro) TextAction(tr("Persönliche Nachfrage der KI"),enabled=!vm.waiting,icon=if(options.pro) "turn" else "lock",color=OnLight) {
-            if(options.pro) sheets.consent(vm.ai,note.own.length) { vm.reflect("deeper") } else offerPro(tr("Persönliche Nachfragen liest eine KI aus deinem Text. Sie gehören zu Still Pro."))
+            if(options.pro) sheets.consent(vm.ai,note.own.length) { vm.reflect("deeper") } else offerPro(tr("Persönliche Nachfragen gehören zu Still Pro."))
         }
     }
 }
@@ -318,13 +318,13 @@ internal fun Sheets.consent(settings: ProviderSettings,length: Int,send: ()->Uni
 @Composable internal fun ColumnScope.Consent(settings: ProviderSettings,length: Int,send: ()->Unit,stay: ()->Unit) {
     val host=runCatching { java.net.URI.create(settings.url).host }.getOrNull().orEmpty()
     var more by remember { mutableStateOf(false) }
-    Body(if(settings.history) tr("Der Text und je nach Aufgabe bis zu vier frühere Einträge verlassen dafür dein Gerät.") else tr("Nur dieser Text verlässt dafür dein Gerät, %s Zeichen.",length.coerceAtMost(5500)),style=Type.text())
+    Body(if(settings.history) tr("Der Text und bis zu vier frühere Einträge verlassen dafür dein Gerät.") else tr("Nur dieser Text verlässt dafür dein Gerät, %s Zeichen.",length.coerceAtMost(5500)),style=Type.text())
     Text(tr("Er geht an %s.",listOf(settings.provider.label,host).filter(String::isNotBlank).joinToString(", ")),Modifier.padding(top=10.dp),color=Ink,style=Type.note(550))
     TextAction(tr("Was heißt das für meine Daten?"),icon="shield",color=Accent,trailing=if(more) null else "down") { more=!more }
     if(more) Column(Modifier.padding(bottom=6.dp),verticalArrangement=Arrangement.spacedBy(9.dp)) {
-        Body(tr("Unterwegs ist der Text verschlüsselt. Der Anbieter selbst kann ihn aber lesen, sonst könnte er nicht antworten."))
-        Body(tr("Mitgeschickt werden nur Text und Datum. Dein Name, deine Stimmung und deine Schlagwörter bleiben hier."))
-        Body(tr("Ob der Anbieter Texte speichert oder auswertet, steht in seinen Bedingungen. Still kann das nicht prüfen."))
+        Body(tr("Unterwegs ist der Text verschlüsselt, der Anbieter kann ihn aber lesen."))
+        Body(tr("Gesendet werden nur Text und Datum. Name, Stimmung und Schlagwörter bleiben hier."))
+        Body(tr("Ob er ihn speichert oder auswertet, steht in seinen Bedingungen."))
     }
     GlassAction(tr("Einmal senden"),Modifier.fillMaxWidth().padding(top=10.dp),onClick=send)
     TextAction(tr("Lieber nicht"),Modifier.align(Alignment.CenterHorizontally).padding(top=6.dp),onClick=stay)
@@ -332,9 +332,14 @@ internal fun Sheets.consent(settings: ProviderSettings,length: Int,send: ()->Uni
 
 @Composable internal fun ColumnScope.MoodSheet(vm: JournalModel,close: ()->Unit) {
     val note=vm.draft ?: return
-    if(note.moodRead) Body(tr("Aus deinen Worten gelesen, nur auf diesem Gerät. Deine Wahl gilt immer."),Modifier.padding(bottom=6.dp))
+    if(note.moodRead) Body(tr("Aus deinen Worten gelesen, nur auf diesem Gerät."),Modifier.padding(bottom=6.dp))
     moods.forEachIndexed { i,mood ->
         RowLink(vm.personal.nameOf(mood),line=i>0,leading={ MoodDot(vm.personal.colorOf(mood) ?: 6,.3f+.09f*i,36.dp) },chosen=note.mood==mood) { vm.edit { it.copy(mood=mood,moodRead=false) }; close() }
+    }
+    val sheets=LocalSheets.current; val own=note.palette.takeIf { note.ownColor }
+    Spacer(Modifier.height(18.dp))
+    RowLink(tr("Licht einfangen"),tr("Farben aus einem Foto"),leading={ if(own!=null && isCaught(own)) MoodDot(own,.42f,36.dp) else Box(Modifier.size(36.dp),contentAlignment=Alignment.Center) { Glyph("camera",color=Accent) } }) {
+        sheets.show(tr("Licht einfangen")) { shut -> CatchLight(own,{ vm.edit { it.copy(ownColor=false,palette=vm.personal.colorOf(it.mood) ?: palettes.indices.first) }; shut() }) { light -> vm.edit { it.copy(palette=light,ownColor=true) }; shut() } }
     }
 }
 
@@ -371,7 +376,7 @@ internal fun Sheets.consent(settings: ProviderSettings,length: Int,send: ()->Uni
     RowLink(tr("Stimmung"),if(mood.isBlank()) tr("Noch keine") else vm.personal.nameOf(mood)+(if(note.moodRead) tr(", aus dem Text gelesen") else ""),
         leading=if(mood.isBlank()) null else ({ MoodDot(vm.personal.colorOf(mood) ?: 6,.64f,32.dp) })) { sheets.show(tr("Stimmung")) { shut -> MoodSheet(vm,shut) } }
     FineLine()
-    SwitchRow(tr("Eigene Farbe"),note.ownColor,sub=if(note.ownColor) tr(palettes[note.palette].name) else tr("Sonst folgt das Licht der Stimmung")) { on -> vm.edit { it.copy(ownColor=on) } }
+    SwitchRow(tr("Eigene Farbe"),note.ownColor,sub=if(note.ownColor) paletteName(note.palette) else tr("Sonst folgt das Licht der Stimmung")) { on -> vm.edit { it.copy(ownColor=on) } }
     if(note.ownColor) PaletteChoice(note.palette,Modifier.padding(bottom=10.dp)) { i -> vm.edit { it.copy(palette=i,ownColor=true) } }
     if(vm.ai.enabled && note.body.isNotBlank()) {
         FineLine()

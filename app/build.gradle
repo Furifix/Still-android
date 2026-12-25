@@ -43,8 +43,8 @@ android {
         applicationId 'shop.realitaetcheck.still'
         minSdk 29
         targetSdk 36
-        versionCode 9
-        versionName '2.3.0'
+        versionCode 10
+        versionName '2.4.0'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
@@ -65,7 +65,7 @@ android {
         includeAndroidResources = true
         all {
             maxHeapSize = '2g'
-            maxParallelForks = 2
+            maxParallelForks = System.getenv('STILL_FILM') ? 4 : 2
             systemProperty 'robolectric.graphicsMode', 'NATIVE'
             systemProperty 'robolectric.pixelCopyRenderMode', 'hardware'
             systemProperty 'still.shots', rootProject.file('build/shots').path
@@ -100,6 +100,8 @@ android {
 }
 dependencies {
     implementation files(new File(voiceDir, 'runtime/sherpa-onnx-2.0.4.aar')) { builtBy fetchVoice }
+    // Only its bzip2 reader stays in the app.
+    implementation 'org.apache.commons:commons-compress:1.28.0'
     implementation platform('androidx.compose:compose-bom:2026.01.01')
     implementation 'androidx.activity:activity-compose:1.12.2'
     implementation 'androidx.fragment:fragment-ktx:1.8.9'

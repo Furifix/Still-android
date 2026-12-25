@@ -18,6 +18,7 @@ import java.nio.ByteBuffer
 import java.security.KeyStore
 import java.security.SecureRandom
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.util.UUID
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -77,7 +78,7 @@ internal data class Note(
             val day = LocalDate.parse(j.getString("day")).toString()
             return Note(id,day,j.optString("title"),j.optString("body"),
                 runCatching { Mode.valueOf(j.optString("mode")) }.getOrDefault(Mode.FREE),
-                j.optString("mood"),j.optString("tags"),j.optBoolean("favorite"),j.optInt("palette").coerceIn(palettes.indices),
+                j.optString("mood"),j.optString("tags"),j.optBoolean("favorite"),paletteFrom(j.optInt("palette")),
                 j.optString("question"),j.optInt("step").coerceAtLeast(0),j.optString("reflection"),
                 j.optBoolean("completed"),j.optLong("updated"),j.optBoolean("moodRead"),j.optBoolean("ownColor"))
         }
@@ -191,6 +192,9 @@ internal object Preference {
     val welcomed = booleanPreferencesKey("welcomed")
     val asked = stringPreferencesKey("ai_day")
     val nudge = booleanPreferencesKey("nudge")
+    /** 0 never asked, 1 the pack of the language shall be here, 2 it shall not. */
+    val ear = intPreferencesKey("ear")
+    val byHour = booleanPreferencesKey("start_by_hour")
 }
 internal val bodySizes = listOf(16,17,18,20,23,26)
 internal val bodyNames = listOf("Klein","Eher klein","Mittel","Eher groß","Groß","Sehr groß")
@@ -200,12 +204,13 @@ internal data class Options(
     val automatic: Boolean = true, val still: Boolean = false, val body: Int = 2,
     val grain: Float = .6f, val glass: Float = .3f, val lockAfter: Int = 0,
     val theme: Int = 0, val language: String = "", val paywall: Boolean = false, val bought: Boolean = false,
-    val welcomed: Boolean = false, val nudge: Boolean = true
+    val welcomed: Boolean = false, val nudge: Boolean = true, val ear: Int = 0, val byHour: Boolean = true
 ) {
     /** Free keeps everything on the device. Pro may also ask a cloud. */
     val pro get() = !paywall || bought
 }
 internal const val AI_PER_DAY = 20
+internal val MORNING_HOURS = 4..10
 internal val Context.journal: JournalDatabase get() = DatabaseSingleton.get(this)
 private object DatabaseSingleton {
     private var db: JournalDatabase? = null
@@ -261,6 +266,15 @@ internal class JournalModel(private val app: Application) : AndroidViewModel(app
         private set
     /** Shows the welcome again, from the settings. */
     var welcoming by mutableStateOf(false)
+    /** Shows how Still is used, after the welcome and from the settings. */
+    var touring by mutableStateOf(false)
+    /** The first page has been chosen. Counts up when somebody comes back after a while. */
+    var arrivals by mutableIntStateOf(0)
+    private var seen = emptyList<Note>()
+    /** Mornings begin with the dream, until it is written down. The rest of the day belongs to the journal. */
+    fun doorway(now: LocalDateTime = Clock.now()) = if (options.value.byHour && options.value.welcomed && now.hour in MORNING_HOURS &&
+        seen.none { it.dream && it.completed && it.day == now.toLocalDate().toString() }) "dreams" else "today"
+    fun arrive(called: Boolean) { if (page != "write" && page != "settings") page = if (called) "today" else doorway(); arrivals++ }
     var connectionStatus by mutableStateOf("")
         private set
     var ai by mutableStateOf(ProviderSettings())
@@ -272,7 +286,7 @@ internal class JournalModel(private val app: Application) : AndroidViewModel(app
             it[Preference.automatic]?:(it[Preference.palette]==null),it[Preference.still]?:false,(it[Preference.body]?:2).coerceIn(bodySizes.indices),
             (it[Preference.grain]?:.6f).coerceIn(0f,1f),(it[Preference.glass]?:.3f).coerceIn(0f,1f),it[Preference.lockAfter]?:0,
             (it[Preference.theme]?:0).coerceIn(0,2),it[Preference.language].orEmpty(),it[Preference.paywall]?:false,it[Preference.bought]?:false,
-            it[Preference.welcomed]?:false,it[Preference.nudge]?:true)
+            it[Preference.welcomed]?:false,it[Preference.nudge]?:true,it[Preference.ear]?:0,it[Preference.byHour]?:true)
     }.stateIn(viewModelScope,SharingStarted.Eagerly,Options())
 
     /** Everything that is kept, dreams included. */
@@ -280,7 +294,7 @@ internal class JournalModel(private val app: Application) : AndroidViewModel(app
         rows.map { Note.read(JSONObject(vault.open(it.payload,"entry:${it.id}").decodeToString())) }
             .sortedWith(compareByDescending<Note> { it.day }.thenByDescending { it.updated })
     }.flowOn(Dispatchers.IO).catch { message = tr("Das Journal konnte nicht geöffnet werden.") }
-        .onEach { entriesReady = true }
+        .onEach { seen = it; entriesReady = true }
         .stateIn(viewModelScope,SharingStarted.Eagerly,emptyList())
     val entries = all.map { rows -> rows.filterNot(Note::dream) }.stateIn(viewModelScope,SharingStarted.Eagerly,emptyList())
     val dreams = all.map { rows -> rows.filter(Note::dream) }.stateIn(viewModelScope,SharingStarted.Eagerly,emptyList())
@@ -491,13 +505,21 @@ internal class JournalModel(private val app: Application) : AndroidViewModel(app
 
     /** What Still would ask next about this text. It changes with every step and every entry. */
     fun nextFollowUp(note: Note,further: Int = 0) = tr(if(note.dream) dreamFollowUp(note.step+further,note.id.hashCode()) else localFollowUp(note.own,note.step+further,note.id.hashCode()))
-    fun loadVoice(done: ()->Unit = {}) = VoiceModel.load(app,viewModelScope) { end -> when(end) {
+    /** Fetches the pack of the language that is set, where the person wants one and the way there costs nothing. */
+    fun tuneVoice() {
+        VoiceModel.look(app)
+        if (!options.value.loaded || !Voice.supported(app)) return
+        if (VoiceModel.upgraded && options.value.ear == 0) option(Preference.ear,1)
+        else if (options.value.ear == 1 && !VoiceModel.ready && VoiceModel.free(app)) VoiceModel.load(app,viewModelScope) {}
+    }
+    fun loadVoice(done: ()->Unit = {}) { option(Preference.ear,1); fetchVoice(done) }
+    private fun fetchVoice(done: ()->Unit) = VoiceModel.load(app,viewModelScope) { end -> when(end) {
         VoiceModel.End.GOOD -> done()
         VoiceModel.End.FULL -> message = tr("Für das Sprachpaket ist nicht genug Speicher frei.")
         VoiceModel.End.BROKEN -> message = tr("Das Laden wurde unterbrochen. Beim nächsten Versuch geht es dort weiter.")
     } }
-    fun stopVoice() = VoiceModel.stop(app)
-    fun removeVoice() = VoiceModel.remove(app)
+    fun stopVoice() { option(Preference.ear,2); VoiceModel.stop(app) }
+    fun removeVoice() { option(Preference.ear,2); VoiceModel.remove(app) }
     /** Sets a question under what is already written. The person's own words above it stay as they are. */
     fun ask(question: String) = edit { it.copy(body=(if(it.body.isBlank()) "" else it.body.trimEnd()+"\n\n")+ASKED+question+"\n",step=it.step+1) }
     /** Counts the requests of a day, so no cloud ever gets expensive by accident. */

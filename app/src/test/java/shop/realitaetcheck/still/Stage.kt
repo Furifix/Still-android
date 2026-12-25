@@ -99,11 +99,11 @@ internal object Sample {
 internal class Stage(val rule: AndroidComposeTestRule<ActivityScenarioRule<ComponentActivity>,ComponentActivity>) {
     lateinit var vm: JournalModel
     val shortcuts=Shortcuts()
-    fun start(font: Float=1f,bright: Boolean=false,language: String="de",welcomed: Boolean=true,setup: (JournalModel)->Unit={}): Stage {
+    fun start(font: Float=1f,bright: Boolean=false,language: String="de",welcomed: Boolean=true,now: LocalDateTime=Sample.now,setup: (JournalModel)->Unit={}): Stage {
         Theme.held=!bright
         RuntimeEnvironment.setFontScale(font)
         runCatching { androidx.work.WorkManager.initialize(ApplicationProvider.getApplicationContext(),androidx.work.Configuration.Builder().build()) }
-        Clock.held=Sample.now
+        Clock.held=now
         rule.mainClock.autoAdvance=false
         vm=JournalModel(ApplicationProvider.getApplicationContext())
         // Storage works on its own threads. Wait for it, not for a guessed time.

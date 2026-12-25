@@ -1,0 +1,8 @@
+Kroko ASR, Community Models, by Banafo
+https://huggingface.co/Banafo/Kroko-ASR
+
+The speech packs for German, English, Spanish, French, Italian, Portuguese, Dutch and Turkish are the community models of Kroko ASR. According to their publisher they are licensed under CC-BY-SA. Still downloads them unchanged from Hugging Face when a person wants to speak; they are not part of the app.
+
+The German pack comes in the form prepared for sherpa-onnx: https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-de-kroko-2025-08-06
+
+Licence text: https://creativecommons.org/licenses/by-sa/4.0/legalcode

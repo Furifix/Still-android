@@ -57,7 +57,7 @@ internal const val NIGHT=0
     /** Its third colour, neither shadow nor glow. */
     fun glow(): Color = Color(v[6],v[7],v[8],1f,androidx.compose.ui.graphics.colorspace.ColorSpaces.Oklab).convert(androidx.compose.ui.graphics.colorspace.ColorSpaces.Srgb)
 }
-private fun toLab(argb: Long): FloatArray {
+internal fun toLab(argb: Long): FloatArray {
     fun ch(s: Int)=(((argb shr s) and 0xFF)/255f).pow(2.2f)
     val r=ch(16); val g=ch(8); val b=ch(0)
     val l=(.4122f*r+.5363f*g+.0514f*b).pow(1/3f)
@@ -66,7 +66,7 @@ private fun toLab(argb: Long): FloatArray {
     return floatArrayOf(.2105f*l+.7936f*m-.0041f*s,1.978f*l-2.4286f*m+.4506f*s,.0259f*l+.7828f*m-.8087f*s)
 }
 private val labTable by lazy { palettes.map { p -> Labs(p.colors.flatMap { toLab(it).toList() }.toFloatArray()) } }
-internal fun labsOf(palette: Int)=labTable[palette.coerceIn(palettes.indices)]
+internal fun labsOf(palette: Int)=if(isCaught(palette)) caughtLabs(palette) else labTable[palette.coerceIn(palettes.indices)]
 internal fun mixLabs(a: Labs,b: Labs,t: Float): Labs = when {
     t<=0f || a===b -> a
     t>=1f -> b

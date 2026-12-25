@@ -81,20 +81,73 @@ class ModelFetchTest {
     private fun sum(b: ByteArray)=MessageDigest.getInstance("SHA-256").digest(b).joinToString("") { "%02x".format(it) }
     private val good=ByteArray(200_000) { (it%251).toByte() }
     private fun dir(): File=Files.createTempDirectory("voice").toFile()
+    private fun part(name: String="a",at: Long=0)=VoiceModel.Part(name,good.size.toLong(),sum(good),at)
     @Test fun onlyWholePartsStay() = runBlocking {
-        val d=dir(); VoiceModel.fetch(d,listOf(VoiceModel.Part("a",good.size.toLong(),sum(good)))) { _,_ -> good.inputStream() }
-        assertArrayEquals(good,File(d,"a").readBytes()); assertFalse(File(d,"a.part").exists())
-        VoiceModel.fetch(d,listOf(VoiceModel.Part("a",good.size.toLong(),sum(good)))) { _,_ -> error("must not load again") }
+        val d=dir(); val told=ArrayList<Float>(); VoiceModel.fetch(d,listOf(part()),{ _,_ -> good.inputStream() }) { told+=it }
+        assertArrayEquals(good,File(d,"a").readBytes()); assertFalse(File(d,"a.part").exists()); assertEquals(1f,told.last(),0f); assertEquals(told.sorted(),told)
+        VoiceModel.fetch(d,listOf(part()),{ _,_ -> error("must not load again") })
     }
     @Test fun aBrokenLineGoesOnWhereItStopped() = runBlocking {
-        val d=dir(); val part=listOf(VoiceModel.Part("a",good.size.toLong(),sum(good))); val asked=ArrayList<Long>()
-        try { VoiceModel.fetch(d,part) { _,from -> asked+=from; good.copyOf(70_000).inputStream() }; fail() } catch(_: IllegalStateException) { }
+        val d=dir(); val asked=ArrayList<Long>()
+        try { VoiceModel.fetch(d,listOf(part()),{ _,got -> asked+=got; good.copyOf(70_000).inputStream() }); fail() } catch(_: IllegalStateException) { }
         assertFalse(File(d,"a").exists())
-        VoiceModel.fetch(d,part) { _,from -> asked+=from; good.copyOfRange(from.toInt(),good.size).inputStream() }
+        VoiceModel.fetch(d,listOf(part()),{ _,got -> asked+=got; good.copyOfRange(got.toInt(),good.size).inputStream() })
         assertEquals(listOf(0L,70_000L),asked); assertArrayEquals(good,File(d,"a").readBytes())
     }
+    /** Several parts lie in one large file. Nothing of the next one may come along. */
+    @Test fun aPieceEndsWhereItEnds() = runBlocking {
+        val d=dir(); VoiceModel.fetch(d,listOf(part()),{ _,_ -> (good+good).inputStream() }); assertArrayEquals(good,File(d,"a").readBytes())
+    }
     @Test fun aForeignFileIsThrownAway() {
-        val d=dir(); assertThrows(IllegalStateException::class.java) { runBlocking { VoiceModel.fetch(d,listOf(VoiceModel.Part("a",good.size.toLong(),sum(good)))) { _,_ -> ByteArray(good.size).inputStream() } } }
+        val d=dir(); assertThrows(IllegalStateException::class.java) { runBlocking { VoiceModel.fetch(d,listOf(part()),{ _,_ -> ByteArray(good.size).inputStream() }) } }
         assertFalse(File(d,"a").exists()); assertFalse(File(d,"a.part").exists())
     }
+    @Test fun aPackedArchiveOpens() = runBlocking {
+        val d=dir()
+        fun head(name: String,size: Int)=ByteArray(512).also { h -> "x/$name".toByteArray().copyInto(h); "%011o".format(size).toByteArray().copyInto(h,124) }
+        fun pad(n: Int)=ByteArray((512-n%512)%512)
+        val other=ByteArray(700) { 3 }
+        val tar=head("README",other.size)+other+pad(other.size)+head("m.onnx",good.size)+good+pad(good.size)+ByteArray(1024)
+        fun pack(name: String)=File(d,name).also { f -> org.apache.commons.compress.compressors.bzip2.BZip2CompressorOutputStream(f.outputStream()).use { it.write(tar) } }
+        VoiceModel.unpack(pack("a.bz2"),listOf(part("m.onnx"))); assertArrayEquals(good,File(d,"m.onnx").readBytes()); assertFalse(File(d,"README").exists())
+        val bad=pack("b.bz2"); try { VoiceModel.unpack(bad,listOf(part("missing"))); fail() } catch(_: IllegalStateException) { }; assertFalse(bad.exists())
+    }
+    @Test fun everyLanguageHasASmallEar() { assertEquals(languages.keys,VoiceModel.packs.keys); VoiceModel.packs.forEach { (c,p) -> assertTrue(c,p.megabytes in 60..170); p.files.forEach { assertEquals(c,64,it.sum.length) } } }
+}
+class SkyTest {
+    private fun m(n: Int)=List(n) { i -> Motif("Wort$i",(0..(n-i)/2+1).map { "d${(it*3+i)%9}" }.toSet(),i%7) }
+    /** Light and name of one never lie on those of another, on a narrow phone as on a tablet. */
+    @Test fun nothingOverlaps() { for(n in 1..7) for((w,h) in listOf(300f to 190f,346f to 224f,520f to 224f)) for(label in listOf(60f,96f)) {
+        val stars=constellation(m(n),List(n) { label },w,h); assertTrue(stars.size==n || n>4)
+        for(i in stars.indices) { val a=stars[i]; assertTrue("$n $w $a",a.x-a.r>=-.5f && a.x+a.r<=w+.5f && a.y-a.r>=-.5f && a.y+a.r+LABEL<=h+4f)
+            for(j in i+1 until stars.size) { val b=stars[j]; val dx=kotlin.math.abs(a.x-b.x); val apart=dx>=(maxOf(2*a.r,label)+maxOf(2*b.r,label))/2 || (if(a.y<b.y) b.y-b.r-(a.y+a.r+LABEL) else a.y-a.r-(b.y+b.r+LABEL))>=-1f; assertTrue("n=$n w=$w h=$h label=$label $a $b",apart) } }
+    } }
+    @Test fun theSameDreamsGiveTheSameSky() = assertEquals(constellation(m(6),List(6) { 70f },340f,224f),constellation(m(6),List(6) { 70f },340f,224f))
+    @Test fun moreDreamsMakeABiggerLight() { val s=constellation(m(6),List(6) { 70f },340f,224f); assertTrue(s.first().r>s.last().r) }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk=[35])
+class CaughtTest {
+    private fun picture(vararg bands: Int)=IntArray(48*48) { bands[(it/48)*bands.size/48] }
+    @Test fun aSunsetBecomesItsOwnLight() {
+        val c=catchLight(picture(0xFF1B2A5A.toInt(),0xFFE8742C.toInt(),0xFFFFD98A.toInt()),48)
+        assertTrue(isCaught(c.palette)); val v=labsOf(c.palette).v
+        // Blue stays in the depth, orange carries, yellow shines.
+        assertTrue(v[5]<-.03f); assertTrue(v[7]>.05f && v[8]>.05f); assertTrue(v[14]>.03f)
+        assertEquals(3,c.spots.size); c.spots.forEach { assertTrue(it.x in 0f..1f && it.y in 0f..1f) }
+    }
+    /** However loud or pale the photo, words must stay readable: no caught light is brighter than Still's own. */
+    @Test fun noPhotoMakesWordsUnreadable() {
+        val most=FloatArray(6) { r -> palettes.indices.maxOf { labsOf(it).v[r*3] } }
+        listOf(picture(-1),picture(0xFF000000.toInt()),picture(0xFFFFFF00.toInt(),0xFFFF00FF.toInt(),0xFF00FFFF.toInt()),picture(0xFF808080.toInt())).forEach { p ->
+            val v=labsOf(catchLight(p,48).palette).v; for(r in 0..5) assertTrue("$r ${v[r*3]} ${most[r]}",v[r*3]<=most[r]+.03f); assertTrue(v.all { it.isFinite() }) }
+    }
+    @Test fun aGreyPhotoStaysGrey() { val v=labsOf(catchLight(picture(0xFF333333.toInt(),0xFF888888.toInt(),0xFFDDDDDD.toInt()),48).palette).v; for(r in 0..5) assertTrue(kotlin.math.hypot(v[r*3+1],v[r*3+2])<.02f) }
+    @Test fun itSurvivesTheJournalAndABackup() {
+        val light=catchLight(picture(0xFF1B2A5A.toInt(),0xFFE8742C.toInt(),0xFFFFD98A.toInt()),48).palette
+        val note=Note(palette=light,ownColor=true,mood="Schwer",body="Am Wasser."); val back=Note.read(note.json())
+        assertEquals(light,back.palette); assertEquals(light,Personal().colorOf(back)); assertEquals("Eingefangenes Licht",paletteName(back.palette))
+    }
+    @Test fun olderAndBrokenNumbersStillGiveAPalette() { assertEquals(palettes.lastIndex,paletteFrom(99)); assertEquals(0,paletteFrom(-5)); palettes.indices.forEach { assertEquals(it,paletteFrom(it)) } }
 }

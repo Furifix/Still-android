@@ -53,12 +53,28 @@ class EarTest {
         assertTrue(fault is UnsatisfiedLinkError); assertTrue(mic.closed)
     }
     @Test fun aPauseClosesTheSentence() {
-        assertEquals("Ich war müde. Dann kam Post",StillEar.joined("Ich war müde","Dann kam  Post"))
-        assertEquals("Ich war müde und still",StillEar.joined("Ich war müde "," und still")); assertEquals("Ja. Nein",StillEar.joined("Ja.","Nein")); assertEquals("Ja",StillEar.joined("","Ja")); assertEquals("Ja",StillEar.joined("Ja"," "))
+        assertEquals("Ich war müde. Dann kam Post",joined("Ich war müde","Dann kam  Post"))
+        assertEquals("Ich war müde und still",joined("Ich war müde "," und still")); assertEquals("Ja. Nein",joined("Ja.","Nein")); assertEquals("Ja",joined("","Ja")); assertEquals("Ja",joined("Ja"," "))
     }
     @Test fun loudnessRunsFromSilenceToAVoice() {
         fun tone(a: Float)=loudness(FloatArray(1600) { a*sin(it*.3f) })
         assertEquals(0f,loudness(FloatArray(1600)),0f); assertEquals(0f,loudness(FloatArray(0)),0f)
         assertTrue(tone(.01f)<tone(.05f)); assertTrue(tone(.05f)<tone(.3f)); assertTrue(tone(.9f)<=1f)
+    }
+    private fun sound(level: Float)=FloatArray(1600) { level*sin(it*.3f) }
+    /** Reads stretches: writes down how many loud blocks it was given. */
+    private fun counter(reads: MutableList<Int>)=StretchEar({ s -> val n=(s.size-12_800-8_000)/1600; val loud=(0 until n).count { b -> loudness(s.copyOfRange(12_800+b*1600,12_800+(b+1)*1600))>.3f }; reads+=loud; "L$loud" },clock={ 0L })
+    @Test fun wordsAppearWhileSomebodySpeaks() {
+        val reads=ArrayList<Int>(); val e=counter(reads); e.begin()
+        repeat(40) { e.hear(sound(0f)) }; assertTrue("silence is not read",reads.isEmpty())
+        repeat(25) { e.hear(sound(.3f)) }; assertTrue(reads.size>=2); assertTrue(e.words().startsWith("L"))
+        repeat(12) { e.hear(sound(0f)) }; assertEquals("a pause settles it once","L25",e.words())
+        repeat(10) { e.hear(sound(.3f)) }; assertEquals("L25. L10",e.finish())
+    }
+    @Test fun aLongStretchLosesNothing() {
+        val reads=ArrayList<Int>(); val e=counter(reads); e.begin()
+        repeat(470) { i -> e.hear(sound(if(i%37==36) .2f else .3f)) }
+        val said=Regex("\\d+").findAll(e.finish()).sumOf { it.value.toInt() }; assertEquals(470,said); assertTrue(reads.max()<=200)
+        e.begin(); assertEquals("",e.words())
     }
 }
