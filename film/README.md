@@ -12,7 +12,7 @@ python3 film/rendern.py ganz-quer-de     nur ein Film
 ```
 
 Die Filme liegen danach in `film/fertig/`. Mit Grafikkarte vorher `ANGLE=d3d11` (Windows), `metal` (Mac) oder `gl` (Linux) setzen. `PROBEN=32` macht die Bewegungsunschärfe feiner.
-Nach einer Änderung den Ordner `film/bilder/<name>` löschen, fertige Bilder werden sonst wiederverwendet.
+Nach einer Änderung am Bild den Ordner `film/bilder/<name>-x<tempo>` löschen, fertige Bilder werden sonst wiederverwendet.
 
 Ansehen ohne Rendern: `python3 -m http.server` im Hauptordner, dann `http://localhost:8000/film/komma.html?film=ganz&format=quer&sprache=de`.
 
@@ -20,19 +20,30 @@ Ansehen ohne Rendern: `python3 -m http.server` im Hauptordner, dann `http://loca
 
 | Name | Länge | Haken | Zeigt | Wofür |
 |---|---|---|---|---|
-| ganz-quer | 25 s | Der Tag rast, ein Komma hält ihn an | alles | Video im Play Store (über YouTube) |
-| ganz-hoch | 25 s | wie oben | alles | Reels, TikTok, Shorts, Anzeige |
-| sprechen-hoch | 9 s | Zu müde zum Tippen, dann sprich. | Stimme wird Text | Anzeige für Leute, die Tagebuch immer aufgeben |
-| monat-hoch | 8,5 s | Wie war dein November, weißt du es noch? | Der Monat als Bild | Anzeige zum Monatsende |
-| traum-hoch | 12 s | Um sieben geträumt, um acht vergessen. | Träume und Rauch | Morgens posten |
-| satz-hoch | 12 s | Kein Roman, ein Satz. | Schreiben, dann der Monat | Anzeige für Anfänger |
-| android-hoch | 9 s | Schönes kommt zuerst fürs iPhone, diesmal nicht. | Die App auf dem Handy | Kommentare: „Android oder iPhone?“ |
-| preis-hoch | 9,5 s | Null Euro, und was kriege ich? | Was kostenlos ist, dazu Still Pro als späteres Abo | Anzeige |
-| privat-hoch | 9 s | Kein Konto, keine Werbung. | Die App auf dem Handy | Anzeige für Leute, die Apps misstrauen |
+| ganz-quer | 16,7 s | Der Tag rast, ein Komma hält ihn an | alles | Video im Play Store (über YouTube) |
+| ganz-hoch | 16,7 s | wie oben | alles | Reels, TikTok, Shorts, Anzeige |
+| sprechen-hoch | 6,4 s | Zu müde zum Tippen, dann sprich. | Stimme wird Text | Anzeige für Leute, die Tagebuch immer aufgeben |
+| monat-hoch | 5,7 s | Wie war dein November, weißt du es noch? | Der Monat als Bild | Anzeige zum Monatsende |
+| traum-hoch | 8,2 s | Um sieben geträumt, um acht vergessen. | Träume und Rauch | Morgens posten |
+| satz-hoch | 7,9 s | Kein Roman, ein Satz. | Schreiben, dann der Monat | Anzeige für Anfänger |
+| android-hoch | 6,3 s | Schönes kommt zuerst fürs iPhone, diesmal nicht. | Die App auf dem Handy | Kommentare: „Android oder iPhone?“ |
+| preis-hoch | 7,6 s | Null Euro, und was kriege ich? | Was kostenlos ist, dazu Still Pro als späteres Abo | Anzeige |
+| privat-hoch | 5,9 s | Kein Konto, keine Werbung. | Die App auf dem Handy | Anzeige für Leute, die Apps misstrauen |
 
 Jeder Film steht für sich. Alle gibt es auf Deutsch und Englisch.
 
+## Tempo
+
+`tempo.json` sagt für jeden Film, wie viel schneller er läuft als aufgeschrieben. Bild und Ton lesen dieselbe Zahl und bleiben zusammen. 1.5 heißt anderthalbmal so schnell. `preis` läuft langsamer, weil dort am meisten zu lesen ist. Im Browser ausprobieren: `&tempo=1.7` an die Adresse hängen.
+
+## Ein Vorbild je Film
+
+Jeder Film folgt im Stil genau einem Vorbild. Für alle Komma-Filme ist das der Film ElevenLabs × Bézier (@bezier_lab): ein Gegenstand trägt alles, ein Wort je Bild, volle Farbflächen, runde Übergänge, etwa alle 1,8 Sekunden ein großer Wechsel.
+Für einen neuen Film zuerst das Vorbild messen: `python3 film/vorbild.py <Link oder Datei> <name>`. Das legt einen Bilderbogen in `film/vorbild/` und nennt Wechsel und Pausen. Übernommen werden Tempo, Aufbau und Art der Bewegung, nie Bilder, Ton, Text oder Marke.
+
 ## Ablauf des ganzen Films
+
+Die Zeiten sind die aufgeschriebenen. Geteilt durch das Tempo ergeben sie die Zeit im fertigen Film.
 
 | Zeit | Bild | Ton |
 |---|---|---|

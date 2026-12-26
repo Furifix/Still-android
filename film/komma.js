@@ -2,6 +2,8 @@
 // komma.html?format=quer|hoch&sprache=de|en&ende=laden|werbung&film=ganz|sprechen|monat|traum|privat|satz|android|preis   plays it in the browser
 import {himmel} from '../homepage/quelle/traum.js'
 const Q=new URLSearchParams(location.search),HOCH=Q.get('format')=='hoch',W=HOCH?1080:1920,H=HOCH?1920:1080,EN=Q.get('sprache')=='en',WERBUNG=Q.get('ende')=='werbung',FILM=Q.get('film')||'ganz'
+// how much faster than written it plays, for each film; the sound reads the same file
+const TEMPO=+Q.get('tempo')||(await (await fetch('tempo.json')).json())[FILM]||1
 export const FPS=30;let LEN=25
 const C={apricot:'#FF9C66',blau:'#23287A',weiss:'#FFFFFF',schwarz:'#000000',zitrone:'#E3EA5C',rosa:'#F7B9CB',rot:'#D43520',tinte:'#1C0A05',stein:'#6E7196',tag:'#2E3A9B',beere:'#E79AB4',creme:'#FFD9C6'}
 const TX=EN?{lauf:['get up go go train emails meeting','emails lunch emails call meeting bus','shopping cooking laundry emails sleep','alarm again coffee train go go go','call back later emails meeting bus','dentist rent birthday gift emails','cooking dishes laundry tomorrow again'],setz:['Add a','comma'],schreib:'Write it',satz:['Today felt light','for the first time','in weeks'],sprich:'Or say it',rede:'Then Mia called, and we just laughed for an hour.',tage:['30 days','one picture.'],traum:['Dreamt at night','kept by morning.'],namen:['Garden','Water','Stairs','Train','House','School','Grandma'],handy:['Your phone','nobody else.'],schluss:WERBUNG?'Free. For Android.':'The journal for your phone'}
@@ -115,10 +117,10 @@ if(KURZ){const [g,ink,k,folge]=KURZ,[a,b]=HAKEN[FILM],D=2.75
     if(e>0)kreis(q.x,q.y,mix(q.r,fern(q.x,q.y),e),C.schwarz)}]
   let z=D;const neu=[[0,D,haken]];for(const i of folge){const [a0,b0,f]=teile[i],d=b0-a0+(FILM=='sprechen'&&i==2?.55:0),o=z,h=FILM=='sprechen'&&i==2?zu(f,b0+.55):f;neu.push([o,o+d,(t,first)=>h(t-o+a0,first)]);z+=d}teile.splice(0,teile.length,...neu);LEN=z}
 /** One picture: n moments of an open shutter laid over each other. */
-export const bild=(t,n=8,open=.5)=>{const first=teile.findIndex(([a,b])=>t>=a&&t<b);for(let i=0;i<n;i++){const u=Math.min(LEN-.0001,t+(i+.5)/n*open/FPS),k=teile.findIndex(([a,b])=>u>=a&&u<b);c.save();c.textBaseline='alphabetic';teile[k][2](u,i==0||k!=first);c.restore();X.globalAlpha=1/(i+1);X.drawImage(sub,0,0)}X.globalAlpha=1}
+export const bild=(t,n=8,open=.5)=>{t*=TEMPO;const first=teile.findIndex(([a,b])=>t>=a&&t<b);for(let i=0;i<n;i++){const u=Math.min(LEN-.0001,t+(i+.5)/n*open/FPS*TEMPO),k=teile.findIndex(([a,b])=>u>=a&&u<b);c.save();c.textBaseline='alphabetic';teile[k][2](u,i==0||k!=first);c.restore();X.globalAlpha=1/(i+1);X.drawImage(sub,0,0)}X.globalAlpha=1}
 const start=async()=>{await Promise.all([...document.fonts].map(f=>f.load()));c.textBaseline='alphabetic';bau();await Promise.all(['heute','schreiben','kalender','traeume','lesen'].map(lade))
   const box=document.querySelector('#himmel');box.style.width=(HOCH?W:W*.62)+'px';box.style.height=(HOCH?H-500:H)+'px'
-  const k=await (await fetch('../app/src/main/java/shop/realitaetcheck/still/Nebula.kt')).text();let s=k.split('NEBULA_SHADER = """')[1].split('"""')[0].replace(/\bfloat([234])\b/g,'vec$1').replace('half4 main(vec2 xy) {','void main() {\n vec2 xy = vec2(gl_FragCoord.x,ext.y-gl_FragCoord.y);').replace(/half3\(/g,'vec3(').replace(/return half4\((.*)\);\n\}/,'farbe = vec4($1);\n}')
-  sky=himmel(box,'#version 300 es\nprecision highp float;precision highp int;out vec4 farbe;\n'+s,{calm:false,time:undefined});if(sky)sky(0,.001)
-  window.film={bild,LEN,FPS,shot:(t,n)=>{bild(t,n);return out.toDataURL('image/jpeg',.95)}};if(!Q.has('render')){const t0=performance.now(),go=n=>{bild(((n-t0)/1000)%LEN,1);requestAnimationFrame(go)};requestAnimationFrame(go)}}
+  const k=await (await fetch('../app/src/main/java/shop/realitaetcheck/still/Nebula.kt')).text();let s=k.split('NEBULA_SHADER = """')[1].split('"""')[0].replace(/\bfloat([234])\b/g,'vec$1').replace('half4 main(','vec4 rauch(').replace(/\bhalf([234])\b/g,'vec$1')+'\nvoid main() { farbe = rauch(vec2(gl_FragCoord.x,ext.y-gl_FragCoord.y)); }'
+  sky=himmel(box,'#version 300 es\nprecision highp float;precision highp int;out vec4 farbe;\n'+s,{calm:false,time:undefined});if(!sky)throw new Error('Der Rauch aus Nebula.kt lässt sich hier nicht zeichnen');sky(0,.001)
+  window.film={bild,LEN:LEN/TEMPO,FPS,shot:(t,n)=>{bild(t,n);return out.toDataURL('image/jpeg',.95)}};if(!Q.has('render')){const t0=performance.now(),go=n=>{bild(((n-t0)/1000)%(LEN/TEMPO),1);requestAnimationFrame(go)};requestAnimationFrame(go)}}
 start()

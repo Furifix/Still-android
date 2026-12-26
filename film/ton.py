@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Der Ton zum Film, ganz aus Zahlen: keine Samples, keine fremde Musik, also auch keine Rechte zu klären.
 python3 ton.py ziel.wav [ganz|sprechen|monat|traum|privat|satz|android|preis]"""
-import sys, wave
+import json, pathlib, sys, wave
 import numpy as np
 SR=48000; FILM=sys.argv[2] if len(sys.argv)>2 else 'ganz'
+TEMPO=json.loads((pathlib.Path(__file__).parent/'tempo.json').read_text()).get(FILM,1)   # all times below are as written, the film plays faster
 START=[0,6.05,9.35,12.35,15.5,18.9,22.35,25.0,29.1]   # where the scenes begin in the whole film; 2 is writing, 7 is the end
 FOLGE={'sprechen':[3,7],'monat':[4,7],'traum':[5,6,7],'privat':[6,7],'satz':[2,4,7],'android':[6,7],'preis':[8,7]}.get(FILM); MEHR=.55 if FILM=='sprechen' else 0; HAKEN=2.75
 LANG=lambda i:START[i]-START[i-1]+(MEHR if i==3 else 0)
-LEN=25.0 if not FOLGE else HAKEN+sum(LANG(i) for i in FOLGE); N=int(SR*LEN); L=np.zeros(N); R=np.zeros(N); rng=np.random.default_rng(7)
+LEN=25.0 if not FOLGE else HAKEN+sum(LANG(i) for i in FOLGE); N=int(SR*LEN/TEMPO); L=np.zeros(N); R=np.zeros(N); rng=np.random.default_rng(7)
 def wo(t):  # the moment of the whole film, in this film. None: that scene is not in it
     if not FOLGE or t<0: return abs(t)
     i=next(k for k in range(1,9) if t<START[k]); z=HAKEN
@@ -17,7 +18,7 @@ def wo(t):  # the moment of the whole film, in this film. None: that scene is no
 def put(s,t,g=1.0,pan=0.0):  # a negative time is meant for this film as it is
     t=wo(t)
     if t is None: return
-    i=int(t*SR); s=s[:max(0,N-i)]*g; L[i:i+len(s)]+=s*np.cos((pan+1)*np.pi/4)*1.414; R[i:i+len(s)]+=s*np.sin((pan+1)*np.pi/4)*1.414
+    i=int(t/TEMPO*SR); s=s[:max(0,N-i)]*g; L[i:i+len(s)]+=s*np.cos((pan+1)*np.pi/4)*1.414; R[i:i+len(s)]+=s*np.sin((pan+1)*np.pi/4)*1.414
 T=lambda d:np.arange(int(d*SR))/SR
 def low(x,f):  # one pole, twice
     a=1-np.exp(-2*np.pi*np.asarray(f)/SR); a=np.broadcast_to(a,x.shape)
@@ -31,9 +32,9 @@ def note(f,d,soft=.004,bright=.35,fall=3.0):  # a struck, wooden, warm tone
 def thud(f=52,d=.8,drop=95): t=T(d); return np.sin(2*np.pi*(f*t+drop/28*(1-np.exp(-28*t))))*np.exp(-t*6.5)*(1-np.exp(-t/.0015))
 def tick(f=2600,d=.05): t=T(d); return low(rng.standard_normal(len(t)),f)*np.exp(-t*110)*3
 def swell(d,a=300,b=2600,peak=.8):  # air that comes and goes
-    t=T(d)/d; e=np.where(t<peak,(t/peak)**2.4,np.maximum(0,(1-t)/(1-peak))**1.6); return low(rng.standard_normal(len(t)),a+(b-a)*e)*e*2.2
+    d=d/TEMPO; t=T(d)/d; e=np.where(t<peak,(t/peak)**2.4,np.maximum(0,(1-t)/(1-peak))**1.6); return low(rng.standard_normal(len(t)),a+(b-a)*e)*e*2.2
 def pad(fs,d,up=.6,out=.9):
-    t=T(d); s=sum(np.sin(2*np.pi*f*(1+q*.0016)*t+p) for f in fs for q,p in ((-1,0),(1,1.7)))/len(fs); return s*np.minimum(1,t/up)*np.minimum(1,(d-t)/out)
+    d=d/TEMPO; up=up/TEMPO; out=out/TEMPO; t=T(d); s=sum(np.sin(2*np.pi*f*(1+q*.0016)*t+p) for f in fs for q,p in ((-1,0),(1,1.7)))/len(fs); return s*np.minimum(1,t/up)*np.minimum(1,(d-t)/out)
 def hz(m): return 440*2**((m-69)/12)
 # 1  the day: a pulse that gets faster and thicker, cut off by the comma
 t=0.0; k=0

@@ -4,12 +4,12 @@ python3 rendern.py                 alles nach film/fertig/
 python3 rendern.py ganz-quer-de    nur einen Film: <film>-<format>-<sprache>
                                    Film: ganz sprechen monat traum privat satz android preis, Format: quer hoch, Sprache: de en
 Mit Grafikkarte schneller: ANGLE=d3d11 (Windows), metal (Mac), gl (Linux)"""
-import os, pathlib, subprocess, sys, wave
+import json, os, pathlib, subprocess, sys, wave
 H=pathlib.Path(__file__).resolve().parent; Z=H/'fertig'; Z.mkdir(exist_ok=True); FPS=30
 ALLE=['ganz-quer-de','ganz-quer-en','ganz-hoch-de','ganz-hoch-en']+[f'{f}-hoch-{s}' for f in ('sprechen','monat','traum','privat','satz','android','preis') for s in ('de','en')]
-kerne=max(1,min(4,(os.cpu_count() or 2)-1)); proben=os.environ.get('PROBEN','16')
+kerne=max(1,min(4,(os.cpu_count() or 2)-1)); proben=os.environ.get('PROBEN','16'); tempo=json.loads((H/'tempo.json').read_text())
 for name in sys.argv[1:] or ALLE:
-    film,format,sprache=name.split('-'); b=H/'bilder'/name; b.mkdir(parents=True,exist_ok=True); ton=b/'ton.wav'
+    film,format,sprache=name.split('-'); b=H/'bilder'/f'{name}-x{tempo.get(film,1)}'; b.mkdir(parents=True,exist_ok=True); ton=b/'ton.wav'
     subprocess.run([sys.executable,H/'ton.py',ton,film],check=True)
     with wave.open(str(ton)) as w: n=round(w.getnframes()/w.getframerate()*FPS)
     teil=[n*i//kerne for i in range(kerne+1)]

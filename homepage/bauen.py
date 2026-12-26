@@ -53,8 +53,7 @@ MASKE="url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBo
 def rauch():
     """Der Shader der App in der Sprache des Browsers."""
     k=(REPO/'app/src/main/java/shop/realitaetcheck/still/Nebula.kt').read_text(); s=k.split('NEBULA_SHADER = """')[1].split('"""')[0]
-    s=re.sub(r'\bfloat([234])\b',r'vec\1',s); s=s.replace('half4 main(vec2 xy) {','void main() {\n    vec2 xy = vec2(gl_FragCoord.x,ext.y-gl_FragCoord.y);').replace('half3(','vec3(')
-    s=re.sub(r'return half4\((.*)\);\n\}',r'farbe = vec4(\1);\n}',s)
+    s=re.sub(r'\b(?:float|half)([234])\b',r'vec\1',s.replace('half4 main(','vec4 rauch('))+'\nvoid main() { farbe = rauch(vec2(gl_FragCoord.x,ext.y-gl_FragCoord.y)); }'
     return '#version 300 es\nprecision highp float;precision highp int;out vec4 farbe;\n'+s
 def kopf(t,up,titel,desc,datei,mehr=''):
     lang=t['lang']; pair={'de':'','en':'en/'}
