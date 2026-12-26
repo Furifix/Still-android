@@ -6,6 +6,8 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -56,6 +58,7 @@ internal fun Modifier.faded(top: Dp,bottom: Dp)=graphicsLayer { compositingStrat
     val typing=WindowInsets.isImeVisible && writing
     val quick=note.mode==Mode.QUICK
     LaunchedEffect(typing) { scene.keys.animateTo(if(typing && frame.height<1000.dp) 1f else 0f,look.of(spring(1f,320f))) }
+    LaunchedEffect(typing,note.id) { if(typing && note.own.isBlank()) { delay(340); scroll.animateScrollTo(0) } }
     LaunchedEffect(auto,note.id) {
         if(auto && writing) { delay(if(look.calm) 40 else 260); runCatching { requester.requestFocus() }; keyboard?.show(); consumeAuto() }
     }
@@ -140,7 +143,8 @@ internal fun Modifier.faded(top: Dp,bottom: Dp)=graphicsLayer { compositingStrat
                         }
                         if(vm.waiting) Waiting { vm.stopAi() }
                         if(note.title.isNotBlank()) Text(note.title,Modifier.padding(bottom=8.dp),color=OnLight,style=Type.text(620))
-                        BasicTextField(scribe.input,scribe::type,Modifier.fillMaxWidth().heightIn(min=if(quick) 48.dp else 190.dp).focusRequester(requester)
+                        // The field is only as tall as its text: a taller one would push the question out of sight as soon as the keyboard comes.
+                        Box(Modifier.fillMaxWidth().heightIn(min=if(quick) 48.dp else 190.dp).pointerInput(vm.busy,recording) { if(!vm.busy && !recording) detectTapGestures { runCatching { requester.requestFocus() }; keyboard?.show() } }) { BasicTextField(scribe.input,scribe::type,Modifier.fillMaxWidth().heightIn(min=48.dp).focusRequester(requester)
                             .semantics { contentDescription=if(quick) tr("Ein Satz dazu") else tr("Eintrag schreiben") },readOnly=vm.busy || recording,
                             textStyle=textStyle(look.body,(look.body*1.6f).roundToInt()).copy(color=Ink),cursorBrush=SolidColor(Accent),
                             keyboardOptions=KeyboardOptions(capitalization=KeyboardCapitalization.Sentences),visualTransformation=askedLook,decorationBox={ inner ->
@@ -148,7 +152,7 @@ internal fun Modifier.faded(top: Dp,bottom: Dp)=graphicsLayer { compositingStrat
                                     if(scribe.input.text.isEmpty()) Text(if(quick) tr("Hier tippen, ein Satz genügt …") else if(typing) tr("Schreib einfach los …") else tr("Hier tippen oder unten diktieren …"),Modifier.clearAndSetSemantics {},color=Muted,style=textStyle(look.body,(look.body*1.6f).roundToInt()))
                                     inner()
                                 }
-                            })
+                            }) }
                         if(quick) FineLine(Modifier.padding(top=6.dp))
                         val asking=nudge
                         if(asking!=null && !focus) Nudge(asking,{ requester.requestFocus(); keyboard?.show(); vm.ask(asking); nudge=null },{ further++; nudge=vm.nextFollowUp(note,further) }) { nudge=null; quiet=note.body.length }

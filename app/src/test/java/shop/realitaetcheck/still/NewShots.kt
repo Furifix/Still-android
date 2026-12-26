@@ -153,6 +153,8 @@ class DreamHeadShots {
         repeat(5) { rule.onAllNodes(isRoot()).onFirst().performTouchInput { swipeDown(top+height*.35f,bottom-height*.15f,120) }; s.run(600) }
         assertEquals(open,size("Traum aufschreiben")); assertTrue(s.says("Andere Frage"))
     }
+    /** Seen again and again while the finger moves: the page never stands still, and older weeks come from below. */
+    @Test fun weeksTurn() { s.start(); s.tap("Einträge",1200); drag(-420f); lift(); s.shot("way-week-a"); drag(-160f); listOf(16L,48,64,300).forEachIndexed { i,t -> s.run(t); s.shot("way-week-$i") }; lift() }
     @Test fun folds() { s.start(); fold("fold"); s.scrollEnd(); s.tap("Traum aufschreiben",1400); assertNotNull(s.vm.draft); assertEquals(Mode.DREAM,s.vm.draft!!.mode) }
     @Test @Config(qualifiers="w360dp-h720dp-xhdpi") fun foldsSmallBright() { s.start(1.3f,bright=true); fold("foldsmall") }
     @Test @Config(qualifiers="w800dp-h1280dp-port-mdpi") fun foldsTall() { Sample.plant(entries=Sample.notes+(0..3).flatMap { k -> dreamSample().map { it.copy(id=java.util.UUID(20L+k,java.util.UUID.fromString(it.id).leastSignificantBits).toString(),day=java.time.LocalDate.parse(it.day).minusDays(k*40L).toString()) } }); s.start(); fold("foldtall") }

@@ -1,5 +1,7 @@
 package shop.realitaetcheck.still
 
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -45,6 +47,7 @@ internal fun earlierOf(notes: List<Note>,date: LocalDate,personal: Personal): Pa
  * and in between it follows whatever [progress] says: a finger, a scroll or a spring.
  */
 @Composable internal fun Calendar(month: YearMonth,focus: LocalDate,date: LocalDate,days: Map<String,List<Note>>,personal: Personal,scene: Scene,page: String,progress: ()->Float,modifier: Modifier=Modifier,row: Dp=60.dp,onLight: Boolean=false,tile: Dp?=null,change: ((Int)->Unit)?=null,hold: ((String)->Unit)?=null,ahead: Boolean=false,picked: LocalDate?=null,openDay: (String)->Unit) {
+    val look=LocalLook.current
     val first=remember(month) { month.atDay(1).minusDays(month.atDay(1).dayOfWeek.value-1L) }
     val rows=remember(month) { ceil((month.atDay(1).dayOfWeek.value-1+month.lengthOfMonth())/7f).toInt() }
     val mine=((focus.toEpochDay()-first.toEpochDay())/7).toInt().coerceIn(0,rows-1)
@@ -59,8 +62,16 @@ internal fun earlierOf(notes: List<Note>,date: LocalDate,personal: Personal): Pa
         } },
         { if(whole) Weekdays(names,-1,onLight,tile!=null,Modifier.seen { smooth(.78f,1f,progress()) }) },
         { Weekdays(names,if(focus==date) date.dayOfWeek.value-1 else -1,onLight,tile!=null,Modifier.seen { 1f-smooth(0f,.35f,progress()) }) },
-        { for(r in if(whole) 0 until rows else mine..mine) key(first.plusDays(r*7L)) {
+        { if(whole) for(r in 0 until rows) key(first.plusDays(r*7L)) {
             Week(r,first.plusDays(r*7L),month,date,days,personal,scene,page,onLight,tile,{ if(r==mine) 1f else smooth(.05f,.7f,progress()) },progress,hold,ahead,picked,openDay)
+        } else androidx.compose.animation.AnimatedContent(first.plusDays(mine*7L),Modifier.fillMaxWidth(),transitionSpec={
+            // Scrolling through the entries turns the weeks like a counter, in the direction of the finger.
+            val from=if(targetState<initialState) 1 else -1
+            val turn=if(look.calm) androidx.compose.animation.fadeIn(tween(100)) togetherWith androidx.compose.animation.fadeOut(tween(80))
+                else (androidx.compose.animation.slideInVertically(tween(140,easing=easeOut)) { it*from*7/10 }+androidx.compose.animation.fadeIn(tween(110))) togetherWith (androidx.compose.animation.slideOutVertically(tween(140,easing=easeOut)) { -it*from*7/10 }+androidx.compose.animation.fadeOut(tween(80)))
+            turn using androidx.compose.animation.SizeTransform(clip=false)
+        },label="week") { start ->
+            Week(mine,start,month,date,days,personal,scene,page,onLight,tile,{ 1f },progress,hold,ahead,picked,openDay)
         } }
     )) { (title,above,below,weeks),constraints ->
         val p=progress().coerceIn(-.05f,1.05f)

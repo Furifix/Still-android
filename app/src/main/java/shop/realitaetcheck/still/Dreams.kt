@@ -1,7 +1,7 @@
 package shop.realitaetcheck.still
 
-import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -9,10 +9,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
-import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.layer.*
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.*
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -120,28 +122,51 @@ internal fun nightOf(note: Note,year: Boolean=false): String = LocalDate.parse(n
             }
             if(place.canScrollBackward) Spacer(Modifier.fillMaxWidth().height(frame.top).background(Ground.copy(alpha=.72f)))
         }
-    } else Column(Modifier.fillMaxSize().padding(bottom=frame.bar),horizontalAlignment=Alignment.CenterHorizontally) {
-        val look=LocalLook.current; val scope=rememberCoroutineScope()
+    } else Box(Modifier.fillMaxSize().padding(bottom=frame.bar)) {
+        val look=LocalLook.current; val scope=rememberCoroutineScope(); val density=LocalDensity.current
         val list=rememberLazyListState()
-        // Reading on in the nights folds the question away. What stays is one line with both ways to answer.
-        val fold=remember { Animatable(if(list.firstVisibleItemIndex>0) 0f else 1f) }
-        val way=remember { floatArrayOf(0f,0f) }
-        val folding=remember(look) { folding(fold,scope,look,{ way[0] }) { list.canScrollForward } }
-        // A choice or a deleted dream can leave a list that no longer fills its room. Then nothing needs to be folded.
-        LaunchedEffect(list) { snapshotFlow { fold.value<=0f && !list.canScrollForward && !list.canScrollBackward }.collect { if(it && list.layoutInfo.totalItemsCount>0) fold.animateTo(1f,look.of(Springs.day)) } }
-        Night(frame,dreams,personal,date,question,active,ready,Modifier.fillMaxWidth(),turn,write,speak,settings,fold,way)
-        Column(Modifier.weight(1f).widthIn(max=640.dp+frame.margin*2).fillMaxWidth().padding(top=6.dp)) {
-            LazyColumn(Modifier.weight(1f).nestedScroll(folding).faded(4.dp,20.dp),list,contentPadding=pad(frame.margin,frame.margin)) { nights() }
+        // The nights run on under the light. How far they have gone is how far the question has folded: one movement, never two.
+        var full by remember { mutableFloatStateOf(0f) }; var way by remember { mutableFloatStateOf(0f) }
+        val gone={ list.layoutInfo.visibleItemsInfo.let { all -> if(all.isEmpty()) (if(list.firstVisibleItemIndex>0) Float.MAX_VALUE else 0f) else all.first().let { if(it.index==0) -it.offset.toFloat() else Float.MAX_VALUE } } }
+        val open: ()->Float=remember(list) { { if(way<=0f) 1f else (1f-gone()/way).coerceIn(0f,1f) } }
+        LaunchedEffect(list) { snapshotFlow { list.isScrollInProgress }.collect { moving -> if(!moving) { val p=open(); if(p>0f && p<1f) scope.launch {
+            if(p<.5f) list.animateScrollBy(way*p+1f,look.of(Springs.day))
+            if(open()>0f) list.animateScrollBy(-gone(),look.of(Springs.day))
+        } } } }
+        val page=rememberGraphicsLayer(); val soft=rememberGraphicsLayer()
+        Box(Modifier.fillMaxSize().drawWithContent {
+            page.record { this@drawWithContent.drawContent() }; drawLayer(page)
+            val low=full-way*(1f-open()); val near=smooth(.6f,1f,1f-open())
+            if(near>.01f) hem(page,soft,low,frame.round.toPx(),near)
+        },contentAlignment=Alignment.TopCenter) {
+            val margin=frame.margin
+            LazyColumn(Modifier.widthIn(max=640.dp+margin*2).fillMaxSize().faded(0.dp,20.dp),list,contentPadding=PaddingValues(start=margin,end=margin,top=with(density) { full.toDp() }+8.dp,bottom=26.dp)) { nights() }
         }
+        Night(frame,dreams,personal,date,question,active,ready,Modifier.fillMaxWidth().scrollable(list,Orientation.Vertical,reverseDirection=true),turn,write,speak,settings,open) { f,w -> full=f; way=w }
     }
+}
+
+/** Below the light the nights grow a little darker and lose their sharpness, along its round edge. */
+private fun DrawScope.hem(page: GraphicsLayer,soft: GraphicsLayer,low: Float,round: Float,much: Float) {
+    val u=density; val area=Rect(0f,0f,size.width,min(size.height,low+40*u))
+    fun shape(canvas: Canvas,down: Float,blur: Float,color: Color) = canvas.nativeCanvas.drawRoundRect(-6*u,-round*2,size.width+6*u,low+down,round,round,
+        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { this.color=color.toArgb(); maskFilter=android.graphics.BlurMaskFilter(blur,android.graphics.BlurMaskFilter.Blur.NORMAL) })
+    if(android.os.Build.VERSION.SDK_INT>=31) {
+        soft.renderEffect=BlurEffect(3.2f*u,3.2f*u,TileMode.Decal)
+        soft.record(size=IntSize(size.width.roundToInt(),area.height.roundToInt())) { drawRect(Ground); drawLayer(page) }
+        val canvas=drawContext.canvas
+        canvas.saveLayer(area,Paint().apply { alpha=much }); drawLayer(soft)
+        canvas.saveLayer(area,Paint().apply { blendMode=BlendMode.DstIn }); shape(canvas,8*u,7*u,Color.Black); canvas.restore(); canvas.restore()
+    }
+    shape(drawContext.canvas,5*u,11*u,Ground.copy(alpha=.72f*much))
 }
 
 /**
  * The question about last night. Its light and its two actions stand exactly as on Heute. With a [fold] it follows the list
- * below: from 1 to 0 the question leaves and both actions travel up into the first line. [way] takes how far that is, and how tall the question.
+ * below: from 1 to 0 the question leaves and both actions travel up into the first line. [tell] gets the full height and how much of it goes.
  */
 @OptIn(ExperimentalLayoutApi::class)
-@Composable private fun Night(frame: Frame,dreams: List<Note>,personal: Personal,date: LocalDate,question: String,active: Boolean,ready: Boolean,modifier: Modifier,turn: (Int)->Unit,write: ()->Unit,speak: ()->Unit,settings: (String)->Unit,fold: Animatable<Float,*>?,way: FloatArray?=null) {
+@Composable private fun Night(frame: Frame,dreams: List<Note>,personal: Personal,date: LocalDate,question: String,active: Boolean,ready: Boolean,modifier: Modifier,turn: (Int)->Unit,write: ()->Unit,speak: ()->Unit,settings: (String)->Unit,fold: (()->Float)?,tell: (Float,Float)->Unit={ _,_ -> }) {
     val back=rememberBackdrop()
     val ambient=LocalAmbient.current
     val look=LocalLook.current
@@ -155,7 +180,7 @@ internal fun nightOf(note: Note,year: Boolean=false): String = LocalDate.parse(n
     Box(modifier) {
         LightPatch(labsOf(last?.let { personal.colorOf(it) } ?: 2),last?.let { seedOf(it.day) } ?: .62f,Modifier.matchParentSize(),if(frame.wide) frame.round else 0.dp,crop=false,center=false,bottom=frame.round,quiet=1f,bed=bed,into=back) { ambient?.time ?: 0f }
         if(fold!=null) {
-            val open={ fold.value.coerceIn(0f,1f) }
+            val open=fold; val kept=remember { floatArrayOf(0f) }
             val asking=whileVisible(open)
             Layout(modifier=Modifier.fillMaxWidth().clipToBounds(),contents=listOf(
                 { Box(Modifier.fillMaxWidth().padding(start=frame.margin,end=frame.margin+56.dp).heightIn(min=48.dp),contentAlignment=Alignment.CenterStart) {
@@ -166,7 +191,7 @@ internal fun nightOf(note: Note,year: Boolean=false): String = LocalDate.parse(n
                 { RoundButton("settings",tr("Einstellungen"),back) { settings("") } },
                 { if(asking) Box(Modifier.fillMaxWidth().seen { smooth(.4f,1f,open()) }.sideways(side,active) { another(it) }) {
                     Column(Modifier.fillMaxWidth().padding(horizontal=inset).padding(top=18.dp,bottom=14.dp).shifted(side)) {
-                        Title(question,Modifier.widthIn(max=600.dp).onGloballyPositioned { p -> if(fold.value>=1f) {
+                        Title(question,Modifier.widthIn(max=600.dp).onGloballyPositioned { p -> if(open()>=1f) {
                             val at=p.positionInRoot()-back.origin
                             bed=Rect(-4000f,at.y-26*density,8000f,at.y+p.size.height+30*density)
                         } },size=if(frame.roomy && !frame.low) 44 else 30)
@@ -175,17 +200,17 @@ internal fun nightOf(note: Note,year: Boolean=false): String = LocalDate.parse(n
                 } },
                 { Way(tr("Schreiben"),tr("Traum aufschreiben"),"pen",back,.45f,ready,frame.action/2,open,write); Way(tr("Sprechen"),tr("Traum erzählen"),"mic",back,.15f,ready,frame.action/2,open,speak) }
             )) { (line,gear,ask,ways),constraints ->
-                val p=fold.value.coerceIn(0f,1f); val w=constraints.maxWidth
+                val p=open(); val w=constraints.maxWidth
                 fun Dp.n()=roundToPx()
                 val free=constraints.copy(minWidth=0,minHeight=0)
                 val top=(frame.top+8.dp).n(); val small=48.dp.n()
                 val l=line.map { it.measure(free) }; val g=gear.map { it.measure(free) }; val q=ask.map { it.measure(free) }
                 val head=max(small,l.maxOf { it.height })
-                q.firstOrNull()?.let { way?.set(1,it.height.toFloat()) }
-                val asked=q.firstOrNull()?.height?.toFloat() ?: way?.get(1) ?: 0f
+                q.firstOrNull()?.let { kept[0]=it.height.toFloat() }
+                val asked=q.firstOrNull()?.height?.toFloat() ?: kept[0]
                 val high=frame.action.n(); val hug=frame.hug.n(); val gap=10.dp.n(); val half=(w-2*hug-gap)/2
                 val full=top+head+asked+high+hug; val low=(top+head+10.dp.n()).toFloat()
-                way?.set(0,full-low)
+                tell(full.toFloat(),full-low)
                 val size=mix(small.toFloat(),high.toFloat(),p).roundToInt(); val broad=mix(small.toFloat(),half.toFloat(),p).roundToInt()
                 val b=ways.map { it.measure(Constraints.fixed(broad,size)) }
                 val right=w-frame.margin.n()-small

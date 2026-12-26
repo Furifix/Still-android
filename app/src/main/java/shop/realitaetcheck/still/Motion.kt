@@ -280,19 +280,19 @@ internal fun Modifier.laid(value: ()->Float): Modifier = composed {
     graphicsLayer { val away=(1f-value()).coerceIn(0f,1f); if(calm) alpha=1f-away else translationX=away*size.width }.background(Ground)
 }
 /** Scrolling down first folds what stands above the list, from 1 to 0. Pulling at the top of the list opens it again. */
-internal fun folding(fold: Animatable<Float,AnimationVector1D>,scope: CoroutineScope,look: Look,travel: ()->Float,may: ()->Boolean={ true })=object : NestedScrollConnection {
+internal fun folding(fold: Animatable<Float,AnimationVector1D>,scope: CoroutineScope,look: Look,travel: ()->Float)=object : NestedScrollConnection {
     private fun move(by: Float): Offset {
         val far=travel(); if(far<=0f) return Offset.Zero
         val next=(fold.value+by/far).coerceIn(0f,1f); val used=(next-fold.value)*far
         scope.launch(start=CoroutineStart.UNDISPATCHED) { fold.snapTo(next) }
         return Offset(0f,used)
     }
-    override fun onPreScroll(available: Offset,source: NestedScrollSource)=if(available.y>=0 || fold.value<=0f || fold.value>=1f && !may()) Offset.Zero else move(available.y)
+    override fun onPreScroll(available: Offset,source: NestedScrollSource)=if(available.y>=0 || fold.value<=0f) Offset.Zero else move(available.y)
     override fun onPostScroll(consumed: Offset,available: Offset,source: NestedScrollSource)=if(available.y<=0 || fold.value>=1f) Offset.Zero else move(available.y)
-    override suspend fun onPreFling(available: Velocity): Velocity {
-        if(fold.value<=0f || fold.value>=1f) return Velocity.Zero
-        fold.animateTo(if(available.y<-300) 0f else if(available.y>300) 1f else if(fold.value<.5f) 0f else 1f,look.of(Springs.day))
-        return available
+    // A flick runs through the fold and on into the list. Only what comes to rest half way finds its end.
+    override suspend fun onPostFling(consumed: Velocity,available: Velocity): Velocity {
+        if(fold.value>0f && fold.value<1f) fold.animateTo(if(available.y+consumed.y<-300) 0f else if(available.y+consumed.y>300) 1f else if(fold.value<.5f) 0f else 1f,look.of(Springs.day))
+        return Velocity.Zero
     }
 }
 internal val easeOut=CubicBezierEasing(.16f,.72f,.22f,1f)
