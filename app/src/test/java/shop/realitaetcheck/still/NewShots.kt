@@ -121,15 +121,42 @@ class TourShots {
     @Test fun tour() {
         Sample.plant(); s.start(); s.tap("Einstellungen",1200); s.scrollEnd(); s.tap("So geht Still",1600); s.shot("new-tour-0")
         s.touch("Wisch zur nächsten",0) { }; s.tap("Weiter",3400); s.shot("new-tour-1"); s.run(2200); s.shot("new-tour-1b"); s.tap("Weiter",1200); s.shot("new-tour-2"); s.tap("Monat zeigen",1500); s.shot("new-tour-2b")
-        s.tap("Weiter",1500); s.shot("new-tour-3"); s.run(4200); s.shot("new-tour-3b"); s.tap("Weiter",900); s.shot("new-tour-4"); s.run(2600); s.shot("new-tour-4b"); s.tap("Still öffnen",1500); assertFalse(s.vm.touring); s.shot("new-tour-end")
+        s.tap("Weiter",1500); s.shot("new-tour-3"); s.run(4200); s.shot("new-tour-3b"); s.tap("Weiter",4000); s.shot("new-tour-4"); s.tap("Wasser, in 4 Träumen",900); s.shot("new-tour-4b"); s.tap("Weiter",900); s.shot("new-tour-5"); s.run(2600); s.shot("new-tour-5b"); s.tap("Still öffnen",1500); assertFalse(s.vm.touring); s.shot("new-tour-end")
     }
     @Test fun tourMoves() {
         Sample.plant(); s.start(); s.vm.touring=true; s.run(1500); listOf(200L,250,250,250,250,300).forEachIndexed { i,t -> s.run(t); s.shot("way-tour-swipe-$i") }
         s.tap("Weiter",0); listOf(80L,120,160,900,700,700,700,500,250,250).forEachIndexed { i,t -> s.run(t); s.shot("way-tour-speak-$i") }
     }
     @Test @Config(qualifiers="w1280dp-h800dp-land-mdpi") fun tourTablet() { Sample.plant(); s.start(); s.vm.touring=true; s.run(1500); s.shot("tab-tour-0"); s.tap("Weiter",1500); s.tap("Weiter",1500); s.tap("Monat zeigen",1500); s.shot("tab-tour-2"); s.tap("Weiter",2500); s.shot("tab-tour-3") }
-    @Test fun tourLarge() { Sample.plant(); s.start(2f); s.vm.touring=true; s.run(1500); for(i in 0..4) { s.shot("big-tour-$i"); s.tap(if(i<4) "Weiter" else "Still öffnen",2600) } }
-    @Test @Config(qualifiers="w360dp-h640dp-xhdpi") fun tourSmallBright() { Sample.plant(); s.start(bright=true); s.vm.touring=true; s.run(1500); for(i in 0..4) { s.shot("small-tour-$i"); s.tap(if(i<4) "Weiter" else "Still öffnen",2600) } }
+    @Test fun tourLarge() { Sample.plant(); s.start(2f); s.vm.touring=true; s.run(1500); for(i in 0..5) { s.shot("big-tour-$i"); s.tap(if(i<5) "Weiter" else "Still öffnen",2600) } }
+    @Test @Config(qualifiers="w360dp-h640dp-xhdpi") fun tourSmallBright() { Sample.plant(); s.start(bright=true); s.vm.touring=true; s.run(1500); for(i in 0..5) { s.shot("small-tour-$i"); if(i==2) { s.tap("Monat zeigen",1500); s.shot("small-tour-2b") }; s.tap(if(i<5) "Weiter" else "Still öffnen",2600) } }
+}
+
+/** The page of the dreams: how its picture comes together, and how its head makes room for the nights. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk=[35],qualifiers="w390dp-h844dp-xhdpi")
+class DreamHeadShots {
+    @get:Rule val rule=createAndroidComposeRule<ComponentActivity>()
+    @Before fun keys() { MemoryKeys.install(); Sample.plant(entries=Sample.notes+dreamSample()) }
+    private val s by lazy { Stage(rule) }
+    private fun size(label: String)=rule.onNode(hasContentDescription(label)).fetchSemanticsNode().let { n -> n.boundsInRoot.let { androidx.compose.ui.geometry.Rect(it.left/n.layoutInfo.density.density,it.top/n.layoutInfo.density.density,it.right/n.layoutInfo.density.density,it.bottom/n.layoutInfo.density.density) } }
+    @Test fun comesTogether() { s.start(); s.tap("Träume",0); listOf(150L,350,400,400,400,400,500,600,900).forEachIndexed { i,t -> s.run(t); s.shot("way-sky-$i") } }
+    private fun drag(by: Float) { rule.onAllNodes(isRoot()).onFirst().performTouchInput { down(androidx.compose.ui.geometry.Offset(width*.5f,height*.82f)); repeat(12) { moveBy(androidx.compose.ui.geometry.Offset(0f,by*density/12),16) }; repeat(6) { advanceEventTime(40); move() } }; s.run(48) }
+    private fun lift() { rule.onAllNodes(isRoot()).onFirst().performTouchInput { up() }; s.run(700) }
+    private fun fold(name: String) {
+        s.tap("Träume",3900); s.shot("$name-open"); val open=size("Traum aufschreiben"); assertTrue(s.says("Andere Frage"))
+        drag(-70f); s.shot("$name-1"); lift(); assertTrue("$open",size("Traum aufschreiben").top>=open.top-1f)
+        drag(-150f); s.shot("$name-2"); lift(); drag(-420f); lift(); s.shot("$name-closed")
+        for(l in listOf("Traum aufschreiben","Traum erzählen","Einstellungen")) { val r=size(l); assertTrue("$l $r",r.width>=47.5f && r.height>=47.5f) }
+        assertFalse(s.says("Andere Frage")); assertTrue(size("Traum aufschreiben").top<open.top-60f)
+        s.scrollEnd(); s.shot("$name-end")
+        repeat(5) { rule.onAllNodes(isRoot()).onFirst().performTouchInput { swipeDown(top+height*.35f,bottom-height*.15f,120) }; s.run(600) }
+        assertEquals(open,size("Traum aufschreiben")); assertTrue(s.says("Andere Frage"))
+    }
+    @Test fun folds() { s.start(); fold("fold"); s.scrollEnd(); s.tap("Traum aufschreiben",1400); assertNotNull(s.vm.draft); assertEquals(Mode.DREAM,s.vm.draft!!.mode) }
+    @Test @Config(qualifiers="w360dp-h720dp-xhdpi") fun foldsSmallBright() { s.start(1.3f,bright=true); fold("foldsmall") }
+    @Test @Config(qualifiers="w800dp-h1280dp-port-mdpi") fun foldsTall() { Sample.plant(entries=Sample.notes+(0..3).flatMap { k -> dreamSample().map { it.copy(id=it.id.dropLast(1)+"${'a'+k}",day=java.time.LocalDate.parse(it.day).minusDays(k*40L).toString()) } }); s.start(); fold("foldtall") }
+    @Test @Config(qualifiers="w360dp-h640dp-xhdpi") fun small() { s.start(); s.shot("room-today"); s.touch("Monat",900) { }; s.tap("Einträge",1200); s.shot("room-journal"); s.tap("Träume",3900); s.shot("room-dreams"); s.scrollEnd(); s.shot("room-dreams-end") }
 }
 
 /** A photo gives its colours to a day, and a month becomes a picture. */

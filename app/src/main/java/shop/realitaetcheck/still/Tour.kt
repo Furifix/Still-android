@@ -30,7 +30,7 @@ import java.time.LocalTime
 import java.time.YearMonth
 import kotlin.math.*
 
-private const val PAGES=5
+private const val PAGES=6
 
 /** How Still is used, tried out instead of explained: every page is a small working piece of the app. */
 @Composable internal fun Tour(vm: JournalModel,now: LocalTime) {
@@ -39,24 +39,27 @@ private const val PAGES=5
     val hears=LocalContext.current.let { c -> remember { Voice.supported(c) } }
     var hour by remember { mutableFloatStateOf(7.5f) }
     fun close() { feel.performHapticFeedback(HapticFeedbackType.Confirm); vm.touring=false }
-    val light=when(page) { 0 -> lightAt(now.hour*60+now.minute).labs(); 1 -> labsOf(6); 2 -> labsOf(8); 3 -> lightAt((hour*60).toInt()).labs(); else -> labsOf(2) }
+    val light=when(page) { 0 -> lightAt(now.hour*60+now.minute).labs(); 1 -> labsOf(6); 2 -> labsOf(8); 3 -> lightAt((hour*60).toInt()).labs(); 4 -> labsOf(4); else -> labsOf(2) }
     Guide(page,PAGES,light,{ when(it) {
         0 -> tr("Wisch zur nächsten Frage.")
         1 -> tr("Sprich einfach los.")
         2 -> tr("Jeder Tag bekommt Licht.")
         3 -> tr("Morgens Träume, abends dein Tag.")
+        4 -> tr("Träume finden zueinander.")
         else -> tr("Nur du kannst das lesen.")
     } },{ when(it) {
         0 -> tr("Oder schreib ganz frei.")
         1 -> tr("Ähms verschwinden von selbst.")
         2 -> tr("Zieh die Woche nach unten.")
         3 -> tr("Still öffnet, was gerade passt.")
+        4 -> tr("Tippe an, was wiederkehrt.")
         else -> tr("Verschlüsselt auf deinem Gerät, ohne Konto.")
     } },if(page==PAGES-1) tr("Still öffnen") else tr("Weiter"),if(page<PAGES-1) tr("Überspringen") else null,::close,{ to -> if(to>=PAGES) close() else if(to>=0) page=to }) { at -> when(at) {
         0 -> SwipeDemo(vm.personal)
         1 -> { SpeakDemo(); if(hears) PackLine(vm,Modifier.padding(top=16.dp)) }
         2 -> MonthDemo(vm.personal)
         3 -> HourDemo { hour=it }
+        4 -> MotifDemo()
         else -> SecretDemo()
     } }
 }
@@ -133,7 +136,11 @@ private fun mixColor(a: Color,b: Color,t: Float)=lerp(a,b,t.coerceIn(0f,1f))
     // It opens a little by itself and lets go again, until somebody pulls.
     LaunchedEffect(tried,look.calm) { if(!tried && !open && !look.calm) while(true) { delay(1300); scene.month.animateTo(.2f,tween(620,easing=FastOutSlowInEasing)); scene.month.animateTo(0f,spring(.7f,160f)); delay(900) } }
     Stagebox(Modifier.pull(true,220.dp,{ p -> tried=true; scene.month.snapTo(((if(open) 1f else 0f)+p).coerceIn(-.03f,1.05f)) }) { p,far -> set(if(far) p>0 else open) }) { Column(Modifier.padding(start=18.dp,end=18.dp,top=20.dp,bottom=8.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-        Box(Modifier.clearAndSetSemantics {}) { Calendar(YearMonth.from(date),date,date,days,personal,scene,"tour",{ scene.month.value },row=52.dp) { set(!open) } }
+        BoxWithConstraints(Modifier.clearAndSetSemantics {}) {
+            // The same air between two weeks as between two days.
+            val row=((maxWidth-48.dp)/7).coerceIn(30.dp,42.dp)*(52f/42f)+8.dp
+            Calendar(YearMonth.from(date),date,date,days,personal,scene,"tour",{ scene.month.value },row=row) { set(!open) }
+        }
         val touch=remember { MutableInteractionSource() }
         Box(Modifier.size(64.dp,48.dp).pressable(touch,pressure(touch),20.dp).clickable(touch,null,role=Role.Button) { set(!open) }.semantics { contentDescription=if(open) tr("Nur die Woche zeigen") else tr("Monat zeigen") },contentAlignment=Alignment.Center) {
             Glyph("down",Modifier.graphicsLayer { rotationZ=180f*scene.month.value.coerceIn(0f,1f) },size=24.dp)
@@ -175,6 +182,19 @@ private fun mixColor(a: Color,b: Color,t: Float)=lerp(a,b,t.coerceIn(0f,1f))
             }
         }
     } }
+}
+
+/** The sky of the dreams with a few that somebody might have had. It comes together, then shows what a touch brings forward. */
+@Composable private fun MotifDemo() {
+    val look=LocalLook.current
+    val date=remember { Clock.date() }
+    val dreams=remember { (1L..7L).map { Note(id="sky$it",day=date.minusDays(it*3).toString(),mode=Mode.DREAM,completed=true) } }
+    val again=remember { listOf(Triple(tr("Wasser"),listOf(1,3,5,7),1),Triple(tr("Garten"),listOf(1,4,7),8),Triple(tr("Zug"),listOf(2,3),6),Triple(tr("Haus"),listOf(4,6),4),Triple(tr("Katze"),listOf(2,6),9))
+        .map { (word,of,palette) -> Motif(word,of.map { "sky$it" }.toSet(),palette) } }
+    var picked by rememberSaveable { mutableStateOf("") }
+    var touched by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(touched,look.calm) { if(!touched && !look.calm) { delay(4400); while(true) for(m in again.take(3)) { picked=m.word; delay(2100); picked=""; delay(1300) } } }
+    Stagebox { Capped(1.2f) { Sky(dreams,again,picked,Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=16.dp).height(stageHeight()),false) { touched=true; picked=it } } }
 }
 
 /** One sentence as its writer sees it, and as it lies on the phone. */

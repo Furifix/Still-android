@@ -1,15 +1,21 @@
 package shop.realitaetcheck.still
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.*
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.launch
@@ -67,8 +73,10 @@ internal fun nightOf(note: Note,year: Boolean=false): String = LocalDate.parse(n
     val single=dreams.any { it.day==picked }
     BackGesture(active && (motif!=null || single) && LocalSheets.current.current==null,{ _,_ -> },{}) { picked="" }
     var nightly by rememberSaveable { mutableStateOf(false) }
+    // Each picture comes together once per visit, not every time it is scrolled back into view.
+    val met=remember { mutableSetOf<String>() }
     val shown=if(motif!=null) dreams.filter { it.id in motif.dreams } else if(single) dreams.filter { it.day==picked } else dreams
-    val hero: @Composable (Modifier)->Unit={ Night(frame,dreams,personal,date,question,active,ready,it,turn,write,speak,settings) }
+    val hero: @Composable (Modifier)->Unit={ Night(frame,dreams,personal,date,question,active,ready,it,turn,write,speak,settings,null) }
     // With very large letters the names would not fit a picture, so they stay a line of words.
     val tabs: @Composable ()->Unit={
         if(again.isNotEmpty()) Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
@@ -78,7 +86,7 @@ internal fun nightOf(note: Note,year: Boolean=false): String = LocalDate.parse(n
     // One dream is no picture yet.
     val drawn=again.isNotEmpty() || dreams.count { it.day>date.minusDays(NIGHTS.toLong()).toString() }>=2
     fun LazyListScope.nights() {
-        if(drawn) item(key="graph") { DreamGraphs(dreams,again,personal,date,nightly,{ nightly=it },if(motif!=null || single) picked else "",if(frame.low) 168.dp else if(again.size<=4) 208.dp else 252.dp) { picked=it } }
+        if(drawn) item(key="graph") { DreamGraphs(dreams,again,personal,date,nightly,{ nightly=it },if(motif!=null || single) picked else "",if(frame.low) 168.dp else if(again.size<=4) 208.dp else 252.dp,met) { picked=it } }
         if(dreams.isEmpty()) item(key="none") { Column(Modifier.padding(top=10.dp)) {
             Body(tr("Ein paar Worte nach dem Aufwachen genügen."),Modifier.padding(bottom=10.dp))
             RowLink(tr("Morgens nach dem Traum fragen"),tr("Leise, bevor er verblasst"),leading={ Glyph("clock",color=Accent) }) { settings("moment") }
@@ -113,16 +121,27 @@ internal fun nightOf(note: Note,year: Boolean=false): String = LocalDate.parse(n
             if(place.canScrollBackward) Spacer(Modifier.fillMaxWidth().height(frame.top).background(Ground.copy(alpha=.72f)))
         }
     } else Column(Modifier.fillMaxSize().padding(bottom=frame.bar),horizontalAlignment=Alignment.CenterHorizontally) {
-        hero(Modifier.fillMaxWidth())
+        val look=LocalLook.current; val scope=rememberCoroutineScope()
+        val list=rememberLazyListState()
+        // Reading on in the nights folds the question away. What stays is one line with both ways to answer.
+        val fold=remember { Animatable(if(list.firstVisibleItemIndex>0) 0f else 1f) }
+        val way=remember { floatArrayOf(0f,0f) }
+        val folding=remember(look) { folding(fold,scope,look,{ way[0] }) { list.canScrollForward } }
+        // A choice or a deleted dream can leave a list that no longer fills its room. Then nothing needs to be folded.
+        LaunchedEffect(list) { snapshotFlow { fold.value<=0f && !list.canScrollForward && !list.canScrollBackward }.collect { if(it && list.layoutInfo.totalItemsCount>0) fold.animateTo(1f,look.of(Springs.day)) } }
+        Night(frame,dreams,personal,date,question,active,ready,Modifier.fillMaxWidth(),turn,write,speak,settings,fold,way)
         Column(Modifier.weight(1f).widthIn(max=640.dp+frame.margin*2).fillMaxWidth().padding(top=6.dp)) {
-            LazyColumn(Modifier.weight(1f).faded(4.dp,20.dp),contentPadding=pad(frame.margin,frame.margin)) { nights() }
+            LazyColumn(Modifier.weight(1f).nestedScroll(folding).faded(4.dp,20.dp),list,contentPadding=pad(frame.margin,frame.margin)) { nights() }
         }
     }
 }
 
-/** The question about last night. Its light and its two actions stand exactly as on Heute. */
+/**
+ * The question about last night. Its light and its two actions stand exactly as on Heute. With a [fold] it follows the list
+ * below: from 1 to 0 the question leaves and both actions travel up into the first line. [way] takes how far that is, and how tall the question.
+ */
 @OptIn(ExperimentalLayoutApi::class)
-@Composable private fun Night(frame: Frame,dreams: List<Note>,personal: Personal,date: LocalDate,question: String,active: Boolean,ready: Boolean,modifier: Modifier,turn: (Int)->Unit,write: ()->Unit,speak: ()->Unit,settings: (String)->Unit) {
+@Composable private fun Night(frame: Frame,dreams: List<Note>,personal: Personal,date: LocalDate,question: String,active: Boolean,ready: Boolean,modifier: Modifier,turn: (Int)->Unit,write: ()->Unit,speak: ()->Unit,settings: (String)->Unit,fold: Animatable<Float,*>?,way: FloatArray?=null) {
     val back=rememberBackdrop()
     val ambient=LocalAmbient.current
     val look=LocalLook.current
@@ -135,7 +154,49 @@ internal fun nightOf(note: Note,year: Boolean=false): String = LocalDate.parse(n
     val inset=if(frame.wide) frame.inset else frame.margin
     Box(modifier) {
         LightPatch(labsOf(last?.let { personal.colorOf(it) } ?: 2),last?.let { seedOf(it.day) } ?: .62f,Modifier.matchParentSize(),if(frame.wide) frame.round else 0.dp,crop=false,center=false,bottom=frame.round,quiet=1f,bed=bed,into=back) { ambient?.time ?: 0f }
-        Column(Modifier.fillMaxWidth().then(if(frame.wide) Modifier.fillMaxHeight() else Modifier).padding(top=if(frame.wide) (if(frame.low) 6.dp else 16.dp) else frame.top+8.dp)) {
+        if(fold!=null) {
+            val open={ fold.value.coerceIn(0f,1f) }
+            val asking=whileVisible(open)
+            Layout(modifier=Modifier.fillMaxWidth().clipToBounds(),contents=listOf(
+                { Box(Modifier.fillMaxWidth().padding(start=frame.margin,end=frame.margin+56.dp).heightIn(min=48.dp),contentAlignment=Alignment.CenterStart) {
+                    val whole=tr("Nacht auf %s",date.formatDe("EEEE, d. MMMM"))
+                    if(asking) Text(if(whole.length>34) tr("Nacht auf %s",date.formatDe("EE, d. MMMM")) else whole,Modifier.seen { smooth(.45f,.85f,open()) },color=OnLight,style=Type.text(550))
+                    Text(date.formatDe("EE, d. MMMM"),Modifier.padding(end=112.dp).seen { 1f-smooth(.05f,.4f,open()) }.then(if(asking) Modifier.clearAndSetSemantics {} else Modifier.semantics { heading() }),color=OnLight,style=Type.text(550),maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                } },
+                { RoundButton("settings",tr("Einstellungen"),back) { settings("") } },
+                { if(asking) Box(Modifier.fillMaxWidth().seen { smooth(.4f,1f,open()) }.sideways(side,active) { another(it) }) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal=inset).padding(top=18.dp,bottom=14.dp).shifted(side)) {
+                        Title(question,Modifier.widthIn(max=600.dp).onGloballyPositioned { p -> if(fold.value>=1f) {
+                            val at=p.positionInRoot()-back.origin
+                            bed=Rect(-4000f,at.y-26*density,8000f,at.y+p.size.height+30*density)
+                        } },size=if(frame.roomy && !frame.low) 44 else 30)
+                        TextAction(tr("Andere Frage"),Modifier.padding(top=4.dp),icon="turn") { if(!side.fade.isRunning) another(1) }
+                    }
+                } },
+                { Way(tr("Schreiben"),tr("Traum aufschreiben"),"pen",back,.45f,ready,frame.action/2,open,write); Way(tr("Sprechen"),tr("Traum erzählen"),"mic",back,.15f,ready,frame.action/2,open,speak) }
+            )) { (line,gear,ask,ways),constraints ->
+                val p=fold.value.coerceIn(0f,1f); val w=constraints.maxWidth
+                fun Dp.n()=roundToPx()
+                val free=constraints.copy(minWidth=0,minHeight=0)
+                val top=(frame.top+8.dp).n(); val small=48.dp.n()
+                val l=line.map { it.measure(free) }; val g=gear.map { it.measure(free) }; val q=ask.map { it.measure(free) }
+                val head=max(small,l.maxOf { it.height })
+                q.firstOrNull()?.let { way?.set(1,it.height.toFloat()) }
+                val asked=q.firstOrNull()?.height?.toFloat() ?: way?.get(1) ?: 0f
+                val high=frame.action.n(); val hug=frame.hug.n(); val gap=10.dp.n(); val half=(w-2*hug-gap)/2
+                val full=top+head+asked+high+hug; val low=(top+head+10.dp.n()).toFloat()
+                way?.set(0,full-low)
+                val size=mix(small.toFloat(),high.toFloat(),p).roundToInt(); val broad=mix(small.toFloat(),half.toFloat(),p).roundToInt()
+                val b=ways.map { it.measure(Constraints.fixed(broad,size)) }
+                val right=w-frame.margin.n()-small
+                layout(w,mix(low,full,p).roundToInt()) {
+                    l.forEach { it.place(0,top+(head-it.height)/2) }
+                    q.forEach { it.place(0,top+head-((1-p)*asked*.35f).roundToInt()) }
+                    g.forEach { it.place(right,top) }
+                    b.forEachIndexed { i,it -> it.place(mix((right-(2-i)*(small+4.dp.n())).toFloat(),(hug+i*(half+gap)).toFloat(),p).roundToInt(),mix(top.toFloat(),full-hug-high,p).roundToInt()) }
+                }
+            }
+        } else Column(Modifier.fillMaxWidth().then(if(frame.wide) Modifier.fillMaxHeight() else Modifier).padding(top=if(frame.wide) (if(frame.low) 6.dp else 16.dp) else frame.top+8.dp)) {
             Row(Modifier.fillMaxWidth().padding(horizontal=inset),verticalAlignment=Alignment.CenterVertically) {
                 // Where the full weekday would break the line, its short form does.
                 val night=tr("Nacht auf %s",date.formatDe("EEEE, d. MMMM"))
@@ -153,6 +214,20 @@ internal fun nightOf(note: Note,year: Boolean=false): String = LocalDate.parse(n
                 }
             }
             Capture(back,frame,ready,write,speak)
+        }
+    }
+}
+
+/** One of the two actions while the page above the nights folds: a wide button with its name, or a round one with its sign. */
+@Composable private fun Way(label: String,said: String,icon: String,source: Backdrop,tint: Float,enabled: Boolean,round: Dp,open: ()->Float,go: ()->Unit) {
+    val touch=remember { MutableInteractionSource() }; val press=pressure(touch); val feel=LocalHapticFeedback.current; val place=rememberPlace()
+    Box(Modifier.place(place).pressable(touch,press,round).glass(source,round,if(enabled) tint else 0f) { press.value }
+        .clickable(touch,null,enabled=enabled,role=Role.Button) { place.mark(); feel.performHapticFeedback(HapticFeedbackType.ContextClick); go() }.semantics { contentDescription=said },contentAlignment=Alignment.Center) {
+        Row(verticalAlignment=Alignment.CenterVertically) {
+            val shade=if(enabled) Ink else Quiet
+            Glyph(icon,color=shade,size=20.dp)
+            Text(label,Modifier.clipToBounds().layout { m,c -> val t=m.measure(Constraints()); val k=smooth(.3f,.9f,open()); val gap=10.dp.roundToPx()
+                layout(((t.width+gap)*k).roundToInt().coerceAtMost(c.maxWidth),t.height) { t.place((gap*k).roundToInt(),0) } }.seen { smooth(.5f,.95f,open()) },color=shade,style=Type.text(620),maxLines=1,softWrap=false)
         }
     }
 }

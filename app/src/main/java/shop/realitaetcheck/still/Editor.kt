@@ -371,7 +371,7 @@ internal fun Sheets.consent(settings: ProviderSettings,length: Int,send: ()->Uni
     RowLink(tr("Tag"),day.titleDe("EEEE, d. MMMM yyyy"),leading={ Glyph("day") }) { sheets.show(tr("Zu welchem Tag gehört er?")) { shut ->
         var shown by remember { mutableStateOf(java.time.YearMonth.from(day)) }
         val today=Clock.date()
-        Calendar(shown,today,today,emptyMap(),vm.personal,scene,"details",{ 1f },row=50.dp,change={ step -> shown.plusMonths(step.toLong()).let { if(it<=java.time.YearMonth.from(today)) shown=it } }) { to -> vm.edit { it.copy(day=to) }; shut() }
+        Calendar(shown,today,today,emptyMap(),vm.personal,scene,"details",{ 1f },row=58.dp,change={ step -> shown.plusMonths(step.toLong()).let { if(it<=java.time.YearMonth.from(today)) shown=it } }) { to -> vm.edit { it.copy(day=to) }; shut() }
     } }
     SwitchRow(tr("Lesezeichen"),note.favorite) { on -> vm.edit { it.copy(favorite=on) } }
     FineLine()

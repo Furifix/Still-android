@@ -88,25 +88,7 @@ import kotlin.math.*
     val travel=with(density) { (row*4+28.dp).toPx() }
     LaunchedEffect(monthKey) { list.scrollToItem(0); if(fold.value<1f) fold.animateTo(1f,look.of(Springs.day)) }
     // Scrolling down folds the month into the week of the entry on top. Pulling at the top opens it again.
-    val folding=remember(travel) { object : NestedScrollConnection {
-        override fun onPreScroll(available: Offset,source: NestedScrollSource): Offset {
-            if(available.y>=0 || fold.value<=0f) return Offset.Zero
-            val next=(fold.value+available.y/travel).coerceAtLeast(0f); val used=(next-fold.value)*travel
-            scope.launch(start=kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { fold.snapTo(next) }
-            return Offset(0f,used)
-        }
-        override fun onPostScroll(consumed: Offset,available: Offset,source: NestedScrollSource): Offset {
-            if(available.y<=0 || fold.value>=1f) return Offset.Zero
-            val next=(fold.value+available.y/travel).coerceAtMost(1f); val used=(next-fold.value)*travel
-            scope.launch(start=kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { fold.snapTo(next) }
-            return Offset(0f,used)
-        }
-        override suspend fun onPreFling(available: Velocity): Velocity {
-            if(fold.value<=0f || fold.value>=1f) return Velocity.Zero
-            fold.animateTo(if(available.y<-300) 0f else if(available.y>300) 1f else fold.value.roundToInt().toFloat(),look.of(Springs.day))
-            return available
-        }
-    } }
+    val folding=remember(travel) { folding(fold,scope,look,{ travel }) }
     val focusDay by remember(shown,monthKey) { derivedStateOf {
         shown.getOrNull(list.firstVisibleItemIndex)?.let { LocalDate.parse(it.day) } ?: if(YearMonth.from(date)==month) date else month.atDay(1)
     } }

@@ -27,6 +27,8 @@ import androidx.compose.ui.platform.*
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.*
@@ -276,6 +278,22 @@ internal fun Modifier.grown(value: ()->Float,from: ()->Rect?,radius: Dp,lift: ()
 internal fun Modifier.laid(value: ()->Float): Modifier = composed {
     val calm=LocalLook.current.calm
     graphicsLayer { val away=(1f-value()).coerceIn(0f,1f); if(calm) alpha=1f-away else translationX=away*size.width }.background(Ground)
+}
+/** Scrolling down first folds what stands above the list, from 1 to 0. Pulling at the top of the list opens it again. */
+internal fun folding(fold: Animatable<Float,AnimationVector1D>,scope: CoroutineScope,look: Look,travel: ()->Float,may: ()->Boolean={ true })=object : NestedScrollConnection {
+    private fun move(by: Float): Offset {
+        val far=travel(); if(far<=0f) return Offset.Zero
+        val next=(fold.value+by/far).coerceIn(0f,1f); val used=(next-fold.value)*far
+        scope.launch(start=CoroutineStart.UNDISPATCHED) { fold.snapTo(next) }
+        return Offset(0f,used)
+    }
+    override fun onPreScroll(available: Offset,source: NestedScrollSource)=if(available.y>=0 || fold.value<=0f || fold.value>=1f && !may()) Offset.Zero else move(available.y)
+    override fun onPostScroll(consumed: Offset,available: Offset,source: NestedScrollSource)=if(available.y<=0 || fold.value>=1f) Offset.Zero else move(available.y)
+    override suspend fun onPreFling(available: Velocity): Velocity {
+        if(fold.value<=0f || fold.value>=1f) return Velocity.Zero
+        fold.animateTo(if(available.y<-300) 0f else if(available.y>300) 1f else if(fold.value<.5f) 0f else 1f,look.of(Springs.day))
+        return available
+    }
 }
 internal val easeOut=CubicBezierEasing(.16f,.72f,.22f,1f)
 internal val slideIn=tween<Float>(300,easing=easeOut)

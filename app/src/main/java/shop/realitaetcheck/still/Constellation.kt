@@ -84,7 +84,7 @@ private const val SMALL=13f
 private const val GAP=10f
 
 /** The page above the nights: two pictures in the same place, one tap apart. What is picked in either filters the list below. */
-@Composable internal fun DreamGraphs(dreams: List<Note>,again: List<Motif>,personal: Personal,date: LocalDate,nights: Boolean,setNights: (Boolean)->Unit,picked: String,tall: Dp,pick: (String)->Unit) {
+@Composable internal fun DreamGraphs(dreams: List<Note>,again: List<Motif>,personal: Personal,date: LocalDate,nights: Boolean,setNights: (Boolean)->Unit,picked: String,tall: Dp,seen: MutableSet<String>,pick: (String)->Unit) {
     val look=LocalLook.current
     val both=again.isNotEmpty()
     Column(Modifier.fillMaxWidth()) {
@@ -95,7 +95,7 @@ private const val GAP=10f
             AnimatedVisibility(picked.isNotEmpty(),enter=fadeIn(tween(200)),exit=fadeOut(tween(140))) { TextAction(tr("Alle zeigen"),color=Accent) { pick("") } }
         }
         AnimatedContent(nights || !both,transitionSpec={ fadeIn(tween(if(look.calm) 160 else 280,60)) togetherWith fadeOut(tween(120)) using SizeTransform(clip=false) },label="graph") { second ->
-            if(second) Horizon(dreams,personal,date,picked,Modifier.fillMaxWidth().height(tall),pick) else Sky(dreams,again,picked,Modifier.fillMaxWidth().height(tall),pick)
+            if(second) Horizon(dreams,personal,date,picked,Modifier.fillMaxWidth().height(tall),!seen.add("nights"),pick) else Sky(dreams,again,picked,Modifier.fillMaxWidth().height(tall),!seen.add("sky"),pick)
         }
     }
 }
@@ -143,15 +143,19 @@ private fun bend(a: Offset,b: Offset,k: Int): Offset { val d=b-a; val side=if(k%
 /**
  * The sky. The big lights are what returns, the small stars are the dreams themselves, and smoke with sand in it
  * drifts from every light to the dreams it appeared in. A touch on a light or a star brings forward what belongs to it.
+ * It comes in one thing after the other, so the picture explains itself: first the lights, then the dreams between them,
+ * then smoke wells up at every light, grows thicker and finds the dreams. [settled] it simply stands there.
  */
-@Composable private fun Sky(dreams: List<Note>,again: List<Motif>,picked: String,modifier: Modifier,pick: (String)->Unit) {
+@Composable internal fun Sky(dreams: List<Note>,again: List<Motif>,picked: String,modifier: Modifier,settled: Boolean,pick: (String)->Unit) {
     val look=LocalLook.current; val feel=LocalHapticFeedback.current
     val ambient=LocalAmbient.current
     val measure=rememberTextMeasurer()
-    val rise=remember { Animatable(0f) }
-    LaunchedEffect(Unit) { rise.animateTo(1f,tween(if(look.calm) 200 else 2100,easing=LinearEasing)) }
+    val rise=remember { Animatable(if(settled) 1f else 0f) }
+    LaunchedEffect(Unit) { rise.animateTo(1f,tween(if(look.calm) 200 else 3600,easing=LinearEasing)) }
     fun part(from: Float,long: Float)=if(look.calm) rise.value else easeOut.transform(((rise.value-from)/long).coerceIn(0f,1f))
-    fun up(i: Int)=part(i*.045f,.40f)
+    fun up(i: Int)=part(i*.026f,.16f)
+    /** How far the smoke of a light has come. It starts at the largest one. */
+    fun smoke(i: Int)=if(look.calm) rise.value else smooth(.34f+.026f*i,.82f+.026f*i,rise.value)
     BoxWithConstraints(modifier.semantics { contentDescription=tr("Was wiederkehrt") }) {
         val density=androidx.compose.ui.platform.LocalDensity.current
         val style=Type.small(620)
@@ -175,7 +179,6 @@ private fun bend(a: Offset,b: Offset,k: Int): Offset { val d=b-a; val side=if(k%
         }) {
             val u=density.density; val t=time()
             val c=stars.mapIndexed { i,s -> Offset(s.x,s.y)*u+sway(i,t,u) }
-            val drawn=part(.30f,.55f)
             // Smoke leaves a light in its colour and reaches the dream in the colours of whatever else was in it.
             val trails=buildList { small.forEachIndexed { k,d ->
                 val to=Offset(d.x,d.y)*u+sway(k+9,t,u*.7f)
@@ -183,14 +186,16 @@ private fun bend(a: Offset,b: Offset,k: Int): Offset { val d=b-a; val side=if(k%
                     val whole=to-c[i]; val long=whole.getDistance(); if(long<1f) return@forEachIndexed
                     val from=c[i]+whole*((stars[i].r*.86f)*u/long).coerceAtMost(.9f); val other=d.of[(n+1)%d.of.size]
                     val meant=shine[k].value*(if(star>=0 || at<0) 1f else mix(1f,if(i==at) 1f else .62f,chosen))
-                    add(Trail(from,bend(from,to,k+i),to,labsOf(again[i].palette),labsOf(again[other].palette),mix(.07f,mix(.80f,1.15f,chosen),meant),drawn))
+                    add(Trail(from,bend(from,to,k+i),to,labsOf(again[i].palette),labsOf(again[other].palette),mix(.07f,mix(.80f,1.15f,chosen),meant),smoke(i)))
                 }
             } }
-            nebula(stars.mapIndexed { i,s -> Orb(c[i],s.r*u*(1f+.13f*grown[i].value),labsOf(again[i].palette),up(i),lights[i].value,names[i]/2*u) },trails,t,look.grain)
+            nebula(stars.mapIndexed { i,s -> Orb(c[i],s.r*u*(1f+.13f*grown[i].value),labsOf(again[i].palette),up(i),lights[i].value,names[i]/2*u) },trails,t,look.grain,if(look.calm) rise.value else smooth(.34f,.90f,rise.value))
             small.forEachIndexed { k,d ->
-                val p=Offset(d.x,d.y)*u+sway(k+9,t,u*.7f); val on=part(.46f+.012f*k,.30f); if(on<=.01f) return@forEachIndexed
+                val p=Offset(d.x,d.y)*u+sway(k+9,t,u*.7f); val on=part(.16f+.18f*k/small.size,.10f); if(on<=.01f) return@forEachIndexed
                 val twinkle=if(look.calm) 1f else .86f+.14f*sin(t*1.3f+k*2.1f)
-                val a=mix(.28f,1f,shine[k].value)*on*twinkle; val r=(if(k==star) 3.4f else 2.1f+.35f*min(d.of.size,3))*u*on
+                // Where the smoke arrives, the dream lights up for a moment.
+                val met=d.of.maxOf { smoke(it) }; val flash=if(look.calm) 0f else sin(PI.toFloat()*smooth(.55f,1f,met))
+                val a=(mix(.28f,1f,shine[k].value)*on*twinkle*mix(.62f,1f,smooth(.4f,.8f,met))).coerceIn(0f,1f); val r=(1f+.55f*flash)*(if(k==star) 3.4f else 2.1f+.35f*min(d.of.size,3))*u*on
                 val halo=r*4.6f; drawCircle(Brush.radialGradient(listOf(Ink.copy(alpha=.34f*a),Color.Transparent),p,halo),halo,p)
                 drawCircle(Ink.copy(alpha=a),r,p); if(k==star) drawCircle(Ink,8.5f*u,p,style=Stroke(1.5f*u))
             }
@@ -224,10 +229,10 @@ internal fun fullness(dreams: List<Note>,date: LocalDate): List<Pair<Note,Float>
 }
 
 /** Thirty nights side by side, as northern lights. A curtain is as tall as the dream was long and has the colours of its mood. */
-@Composable private fun Horizon(dreams: List<Note>,personal: Personal,date: LocalDate,picked: String,modifier: Modifier,pick: (String)->Unit) {
+@Composable private fun Horizon(dreams: List<Note>,personal: Personal,date: LocalDate,picked: String,modifier: Modifier,settled: Boolean,pick: (String)->Unit) {
     val look=LocalLook.current; val feel=LocalHapticFeedback.current; val ambient=LocalAmbient.current
     val nights=remember(dreams,date) { fullness(dreams,date) }
-    val rise=remember { Animatable(0f) }
+    val rise=remember { Animatable(if(settled) 1f else 0f) }
     LaunchedEffect(Unit) { rise.animateTo(1f,tween(if(look.calm) 200 else 1200,easing=LinearEasing)) }
     val now by rememberUpdatedState(picked); val choose by rememberUpdatedState(pick)
     Column(modifier) {

@@ -26,6 +26,7 @@ uniform float density;
 uniform float T;
 uniform float grain;
 uniform float day;
+uniform float fog;
 uniform float3 paper;
 uniform float4 orb[7];
 uniform float lit[7];
@@ -117,15 +118,17 @@ half4 main(float2 xy) {
                 float free = 4.0*t*(1.0-t);
                 // It wavers to and fro, in waves that wander from the light to the dream.
                 float lane = float(i)*13.7; float s1 = t*s0; float2 along = (end[i].xy-way[i].xy)/max(s0*density,.001);
-                float waver = 4.6*sin(s1*.050-T*.88+lane)+2.2*sin(s1*.092-T*1.37+lane*1.7);
+                // Fresh smoke is thin and strays further. It thickens where it has been for a while.
+                float fresh = smoothstep(end[i].w-.5,end[i].w,t);
+                float waver = (4.6*sin(s1*.050-T*.88+lane)+2.2*sin(s1*.092-T*1.37+lane*1.7))*(1.0+1.1*fresh);
                 k = nearest(xy+(curl*min(28.0,s0*.22)+float2(-along.y,along.x)*waver*min(1.0,s0/60.0))*density*free,way[i].xy,way[i].zw,end[i].xy); t = k.z;
                 float2 dir = normalize(mix(way[i].zw-way[i].xy,end[i].xy-way[i].zw,t)+.0001);
                 float side = (k.x*dir.y-k.y*dir.x)/density; float off = length(k.xy)/density;
                 float s = t*s0;
-                float wide = mix(4.2,7.6,free)*(1.0+.20*sin(s*.045-T*.62+lane));
+                float born = 1.0-smoothstep(end[i].w-.5,end[i].w,t);
+                float wide = mix(4.2,7.6,free)*(1.0+.20*sin(s*.045-T*.62+lane))*mix(.38,1.0,born);
                 float body2 = exp(-off*off/(wide*wide)); float veil2 = exp(-off*off/(wide*wide*6.5));
                 float strand = .5+.27*sin(side*.62+sin(s*.030-T*.66+lane)*1.9+lane)+.23*sin(side*.31-s*.022+T*.52+lane*1.7);
-                float born = 1.0-smoothstep(end[i].w-.12,end[i].w+.02,t);
                 float g = (body2*mix(.66,1.10,strand)+veil2*.30)*str*born*mix(1.0,.55,smoothstep(.72,1.0,t));
                 haze += mix(dyeA[i],dyeB[i],smoothstep(.15,.95,t+(strand-.5)*.18))*g; thick += g;
                 float2 cell = float2(s*1.15-T*8.0+lane*7.0,side*1.15); float2 id = floor(cell); float2 in2 = fract(cell)-.5;
@@ -147,7 +150,7 @@ half4 main(float2 xy) {
     if (sum > .004) {
         float3 L = acc/sum;
         float veil = 1.0+.45*current(u*.018+3.0,T*.14).x;
-        mist = (1.0-exp(-strong*.95*veil))*fade; float halo = min(near,1.0);
+        mist = (1.0-exp(-strong*.95*veil))*fade*fog; float halo = min(near,1.0);
         // Names lie on the mist, so it never grows brighter than they can bear.
         c = day > 0.0 ? toRgb(float3(.86,L.yz*.62)) : toRgb(float3(min(L.x,.50)*(mix(.52,.80,mist)+.34*halo),L.yz*(.92+.25*halo)));
     }
@@ -175,12 +178,12 @@ private class NebulaPainter {
     private val place=FloatArray(LIGHTS*4); private val lit=FloatArray(LIGHTS)
     private val tones=Array(4) { FloatArray(LIGHTS*3) }; private val name=FloatArray(LIGHTS)
     private val way=FloatArray(WAYS*4); private val end=FloatArray(WAYS*4); private val dyeA=FloatArray(WAYS*3); private val dyeB=FloatArray(WAYS*3)
-    fun draw(scope: DrawScope,orbs: List<Orb>,trails: List<Trail>,time: Float,grain: Float) {
+    fun draw(scope: DrawScope,orbs: List<Orb>,trails: List<Trail>,time: Float,grain: Float,fog: Float) {
         // It draws past its own sides, so no trail is cut there.
         val past=PAST*scope.density; val wide=scope.size.width+2*past
         place.fill(0f); end.fill(0f)
         trails.take(WAYS).forEachIndexed { i,t ->
-            way[i*4]=t.a.x+past; way[i*4+1]=t.a.y; way[i*4+2]=t.mid.x+past; way[i*4+3]=t.mid.y; end[i*4]=t.b.x+past; end[i*4+1]=t.b.y; end[i*4+2]=t.strength; end[i*4+3]=t.drawn*1.14f
+            way[i*4]=t.a.x+past; way[i*4+1]=t.a.y; way[i*4+2]=t.mid.x+past; way[i*4+3]=t.mid.y; end[i*4]=t.b.x+past; end[i*4+1]=t.b.y; end[i*4+2]=t.strength; end[i*4+3]=t.drawn*1.5f
             for(c in 0..2) { dyeA[i*3+c]=t.from.v[9+c]; dyeB[i*3+c]=t.to.v[9+c] }
         }
         shader.setFloatUniform("way",way); shader.setFloatUniform("end",end); shader.setFloatUniform("dyeA",dyeA); shader.setFloatUniform("dyeB",dyeB)
@@ -194,7 +197,7 @@ private class NebulaPainter {
         shader.setFloatUniform("grain",grain)
         shader.setFloatUniform("day",if(tone.bright) 1f else 0f)
         shader.setFloatUniform("paper",Ground.red,Ground.green,Ground.blue)
-        shader.setFloatUniform("orb",place); shader.setFloatUniform("lit",lit); shader.setFloatUniform("name",name)
+        shader.setFloatUniform("fog",fog); shader.setFloatUniform("orb",place); shader.setFloatUniform("lit",lit); shader.setFloatUniform("name",name)
         shader.setFloatUniform("deep",tones[0]); shader.setFloatUniform("mid",tones[1]); shader.setFloatUniform("warm",tones[2]); shader.setFloatUniform("high",tones[3])
         paint.shader=shader
         val c=scope.drawContext.canvas.nativeCanvas; val back=c.save(); c.translate(-past,0f); c.drawRect(0f,0f,wide,scope.size.height,paint); c.restoreToCount(back)
@@ -206,19 +209,19 @@ private val nebula: Any? by lazy {
 internal fun Labs.color(i: Int)=Color(v[i*3],v[i*3+1],v[i*3+2],1f,androidx.compose.ui.graphics.colorspace.ColorSpaces.Oklab).convert(androidx.compose.ui.graphics.colorspace.ColorSpaces.Srgb)
 
 /** Below Android 13 plain gradients stand in: no mist, the same places and colours. */
-internal fun DrawScope.nebula(orbs: List<Orb>,trails: List<Trail>,time: Float,grain: Float) {
+internal fun DrawScope.nebula(orbs: List<Orb>,trails: List<Trail>,time: Float,grain: Float,fog: Float=1f) {
     val p=nebula
-    if(Build.VERSION.SDK_INT>=33 && p is NebulaPainter) return p.draw(this,orbs,trails,time,grain)
+    if(Build.VERSION.SDK_INT>=33 && p is NebulaPainter) return p.draw(this,orbs,trails,time,grain,fog)
     for(o in orbs) if(o.on>.01f) {
         val far=o.r*1.7f+38*density
-        drawCircle(Brush.radialGradient(listOf(o.labs.glow().copy(alpha=(if(tone.bright) .20f else .46f)*o.on*o.lit),Color.Transparent),o.at,far),far,o.at)
+        drawCircle(Brush.radialGradient(listOf(o.labs.glow().copy(alpha=(if(tone.bright) .20f else .46f)*o.on*o.lit*fog),Color.Transparent),o.at,far),far,o.at)
     }
     val path=Path()
     for(t in trails) if(t.strength>.01f && t.drawn>.01f) {
         val far=t.b-t.a; val sway=.07f*sin(time*.8f+t.mid.x*.03f); val mid=t.mid+Offset(-far.y,far.x)*sway
         val q=t.a+(mid-t.a)*t.drawn; val k=t.drawn; val e=t.a*((1-k)*(1-k))+mid*(2*k*(1-k))+t.b*(k*k)
         path.reset(); path.moveTo(t.a.x,t.a.y); path.quadraticTo(q.x,q.y,e.x,e.y)
-        for((wide,a) in listOf(15f to .10f,8f to .18f,3f to .46f)) drawPath(path,Brush.linearGradient(listOf(t.from.color(3),t.to.color(3)),t.a,t.b),alpha=a*t.strength,style=androidx.compose.ui.graphics.drawscope.Stroke(wide*density,cap=StrokeCap.Round))
+        for((wide,a) in listOf(15f to .10f,8f to .18f,3f to .46f)) drawPath(path,Brush.linearGradient(listOf(t.from.color(3),t.to.color(3)),t.a,t.b),alpha=(a*t.strength*smooth(0f,.9f,t.drawn)).coerceIn(0f,1f),style=androidx.compose.ui.graphics.drawscope.Stroke(wide*density,cap=StrokeCap.Round))
     }
     for(o in orbs) if(o.on>.01f) {
         val r=o.r*o.on; val low=o.at+Offset(r*.30f,r*.62f)

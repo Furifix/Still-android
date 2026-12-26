@@ -89,19 +89,21 @@ internal fun earlierOf(notes: List<Note>,date: LocalDate,personal: Personal): Pa
 @Composable private fun Weekdays(names: List<String>,today: Int,onLight: Boolean,broad: Boolean,modifier: Modifier) = Capped(1.3f) {
     Days7(broad,modifier.clearAndSetSemantics {}) { i,_ -> Text(names[i],Modifier.fillMaxWidth(),color=if(i==today) Ink else if(onLight) Softened else Muted,style=Type.small(550),textAlign=TextAlign.Center,maxLines=1) }
 }
-/** Seven columns whose outer windows sit flush with the margins. Broad windows share the width, 10 dp apart. */
+/** Seven columns whose outer windows sit flush with the margins. Broad windows share the width, 10 dp apart. Where it is narrow, windows shrink before they touch. */
 @Composable private fun Days7(broad: Boolean,modifier: Modifier=Modifier,cell: @Composable (Int,Dp)->Unit) {
     BoxWithConstraints(modifier.fillMaxWidth()) {
-        val window=if(broad) max(42.dp,(maxWidth-60.dp)/7) else 42.dp
+        val window=if(broad) max(34.dp,(maxWidth-60.dp)/7) else ((maxWidth-48.dp)/7).coerceIn(30.dp,42.dp)
         val step=(maxWidth-window)/6
         repeat(7) { i -> Box(Modifier.offset(x=step*i-(step-window)/2).width(step)) { cell(i,window) } }
     }
 }
 @OptIn(ExperimentalFoundationApi::class)
 @Composable private fun Week(index: Int,start: LocalDate,month: YearMonth,date: LocalDate,days: Map<String,List<Note>>,personal: Personal,scene: Scene,page: String,onLight: Boolean,tile: Dp?,alpha: ()->Float,progress: ()->Float,hold: ((String)->Unit)?,ahead: Boolean,picked: LocalDate?,openDay: (String)->Unit) {
-    val high=tile ?: 52.dp
+    // The finger always finds 52 dp. The window keeps its shape and may be a little smaller.
+    val cell=tile ?: 52.dp
     Days7(tile!=null,Modifier.seen(alpha).semantics { traversalIndex=index.toFloat() }) { i,window ->
-        val round=if(tile==null) 14.dp else min(window,high)/3.4f
+        val high=tile ?: window*(52f/42f)
+        val round=if(tile==null) window/3f else min(window,high)/3.4f
         val day=start.plusDays(i.toLong())
         val note=days[day.toString()]?.firstOrNull()
         val inside=YearMonth.from(day)==month
@@ -110,7 +112,7 @@ internal fun earlierOf(notes: List<Note>,date: LocalDate,personal: Personal): Pa
         val said=day.formatDe("d. MMMM")+(if(now) tr(", heute") else "")+(note?.let { ", "+(if(it.mood.isBlank()) tr("Eintrag") else personal.nameOf(it.mood).lowercase(Tongue.locale)) } ?: if(ahead) "" else tr(", kein Eintrag"))
         // Days that have come can still be written, days to come cannot.
         val live=if(ahead) day.isAfter(date) else !day.isAfter(date)
-        Box(Modifier.fillMaxWidth().height(high).graphicsLayer { if(!inside) this.alpha=1f-.72f*progress().coerceIn(0f,1f) }
+        Box(Modifier.fillMaxWidth().height(cell).graphicsLayer { if(!inside) this.alpha=1f-.72f*progress().coerceIn(0f,1f) }
             .then(if(live) Modifier.pressable(touch,pressure(touch),round).combinedClickable(touch,null,role=Role.Button,onClickLabel=if(ahead) tr("Diesen Tag wählen") else if(note!=null) tr("Eintrag lesen") else tr("Eintrag schreiben"),
                 onLongClickLabel=if(hold==null) null else tr("Weitere Aktionen"),onLongClick=hold?.let { act -> { act(day.toString()) } }) { openDay(day.toString()) } else Modifier)
             .semantics(mergeDescendants=true) { contentDescription=said },contentAlignment=Alignment.Center) {
@@ -137,7 +139,7 @@ internal fun earlierOf(notes: List<Note>,date: LocalDate,personal: Personal): Pa
     LaunchedEffect(folded,date) { if(folded) shown=YearMonth.from(date).toString() }
     val calendar=!frame.large && !frame.low
     val memory=remember(notes,date,personal) { earlierOf(notes,date,personal) }
-    val row=if(frame.height<740.dp) 54.dp else 60.dp
+    val row=if(frame.height<740.dp) 57.dp else 60.dp
     fun another(step: Int) { scope.launch { scene.side.turn(step,density,look) { turn(step) } } }
 
     Box(Modifier.fillMaxSize().pull(active,220.dp,{ p ->
@@ -203,7 +205,7 @@ internal fun earlierOf(notes: List<Note>,date: LocalDate,personal: Personal): Pa
     var shown by rememberSaveable { mutableStateOf(YearMonth.from(date).toString()) }
     val month=YearMonth.parse(shown)
     Column(Modifier.align(Alignment.TopEnd).width(frame.aside).fillMaxHeight().padding(start=36.dp,end=36.dp+frame.right,top=frame.lintel+16.dp,bottom=frame.sill+8.dp)) {
-        Calendar(month,date,date,days,personal,scene,"today",{ 1f },row=if(frame.height<760.dp) 54.dp else 57.dp,hold=holdDay,change={ step -> shown=month.plusMonths(step.toLong()).toString() },openDay=openDay)
+        Calendar(month,date,date,days,personal,scene,"today",{ 1f },row=57.dp,hold=holdDay,change={ step -> shown=month.plusMonths(step.toLong()).toString() },openDay=openDay)
         Spacer(Modifier.height(if(frame.height<760.dp) 16.dp else 26.dp))
         if(notes.isEmpty()) {
             Text(tr("Jeder Tag bekommt das Licht seiner Stimmung."),Modifier.padding(bottom=10.dp),color=Ink,style=Type.text(620))
