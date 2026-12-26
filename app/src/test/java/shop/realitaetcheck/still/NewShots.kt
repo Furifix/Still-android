@@ -155,8 +155,8 @@ class DreamHeadShots {
     }
     @Test fun folds() { s.start(); fold("fold"); s.scrollEnd(); s.tap("Traum aufschreiben",1400); assertNotNull(s.vm.draft); assertEquals(Mode.DREAM,s.vm.draft!!.mode) }
     @Test @Config(qualifiers="w360dp-h720dp-xhdpi") fun foldsSmallBright() { s.start(1.3f,bright=true); fold("foldsmall") }
-    @Test @Config(qualifiers="w800dp-h1280dp-port-mdpi") fun foldsTall() { Sample.plant(entries=Sample.notes+(0..3).flatMap { k -> dreamSample().map { it.copy(id=it.id.dropLast(1)+"${'a'+k}",day=java.time.LocalDate.parse(it.day).minusDays(k*40L).toString()) } }); s.start(); fold("foldtall") }
-    @Test @Config(qualifiers="w360dp-h640dp-xhdpi") fun small() { s.start(); s.shot("room-today"); s.touch("Monat",900) { }; s.tap("Einträge",1200); s.shot("room-journal"); s.tap("Träume",3900); s.shot("room-dreams"); s.scrollEnd(); s.shot("room-dreams-end") }
+    @Test @Config(qualifiers="w800dp-h1280dp-port-mdpi") fun foldsTall() { Sample.plant(entries=Sample.notes+(0..3).flatMap { k -> dreamSample().map { it.copy(id=java.util.UUID(20L+k,java.util.UUID.fromString(it.id).leastSignificantBits).toString(),day=java.time.LocalDate.parse(it.day).minusDays(k*40L).toString()) } }); s.start(); fold("foldtall") }
+    @Test @Config(qualifiers="w360dp-h640dp-xhdpi") fun small() { s.start(); s.shot("room-today"); s.tap("Einträge",1200); s.shot("room-journal"); s.tap("Träume",3900); s.shot("room-dreams"); s.scrollEnd(); s.shot("room-dreams-end") }
 }
 
 /** A photo gives its colours to a day, and a month becomes a picture. */
