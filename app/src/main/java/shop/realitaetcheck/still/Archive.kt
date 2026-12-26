@@ -112,9 +112,9 @@ import kotlin.math.*
         }
         Spacer(Modifier.height(if(frame.low) 4.dp else 18.dp))
         Column(Modifier.weight(1f).nestedScroll(folding).shifted(side)) {
-            if(!whole && !frame.low) Calendar(month,focusDay,date,days,personal,scene,"journal",{ fold.value },Modifier.sideways(side) { turn(it) }.semantics {
+            if(!whole && !frame.low) Following({ focusDay }) { focus -> Calendar(month,focus,date,days,personal,scene,"journal",{ fold.value },Modifier.sideways(side) { turn(it) }.semantics {
                 customActions=listOf(CustomAccessibilityAction(tr("Voriger Monat")) { turn(-1); true },CustomAccessibilityAction(tr("Nächster Monat")) { turn(1); true })
-            },row,tile=if(first) row-10.dp else null,hold=holdDay,openDay=openDay)
+            },row,tile=if(first) row-10.dp else null,hold=holdDay,openDay=openDay) }
             if(dayFilter!=null && !whole) TextAction(LocalDate.parse(dayFilter).titleDe("EEEE, d. MMMM"),Modifier.padding(top=8.dp),icon="close",color=Accent) { setDayFilter(null) }
             if(shown.isEmpty()) Column(Modifier.padding(top=26.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
                 val fresh=notes.isEmpty() && !searching && !marked
@@ -164,6 +164,9 @@ import kotlin.math.*
         page(Modifier.weight(1f).fillMaxHeight().padding(start=frame.gap,end=frame.gap+frame.right,bottom=frame.bottom))
     } else page(Modifier.fillMaxSize().padding(start=if(frame.wide) frame.rail+12.dp else 0.dp,bottom=if(frame.wide) 0.dp else frame.bar).wrapContentWidth().widthIn(max=if(first) 748.dp else 560.dp).fillMaxWidth().padding(horizontal=frame.margin.coerceAtMost(24.dp)))
 }
+
+/** Only what is inside is built again when the day changes, not the page around it. */
+@Composable private fun Following(day: ()->LocalDate,content: @Composable (LocalDate)->Unit)=content(day())
 
 /** Beside a month that has the room to itself. */
 private val beginnings=356.dp

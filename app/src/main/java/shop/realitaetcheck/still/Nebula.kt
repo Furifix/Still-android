@@ -5,8 +5,10 @@ import android.graphics.RuntimeShader
 import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.translate
 import kotlin.math.*
 
 // The sky over the dreams: every motif is a light, and lights that share dreams run into one another like mist.
@@ -27,6 +29,7 @@ uniform float T;
 uniform float grain;
 uniform float day;
 uniform float fog;
+uniform float part;
 uniform float3 paper;
 uniform float4 orb[7];
 uniform float lit[7];
@@ -79,13 +82,15 @@ half4 main(float2 xy) {
     for (int i = 0; i < 7; i++) {
         float r = orb[i].z; float on = orb[i].w;
         if (on > .001) {
+            if (part < 1.5) {
             float2 d = (q-orb[i].xy)/(r*1.25+30.0*density);
             float g = exp(-dot(d,d)*1.15)*on;
             acc += mix(mid[i],warm[i],.30*g)*g; sum += g; strong += g*lit[i];
             float2 a = (xy-orb[i].xy)/(r*on); near += exp(-max(length(a)-1.0,0.0)*2.6)*on*mix(.15,1.0,lit[i]);
+            }
             float2 e = (xy-orb[i].xy)/(r*on); float dd = dot(e,e);
             float edge = 1.0-smoothstep(1.0-2.4/(r*on),1.0,sqrt(dd));
-            if (edge > 0.0) {
+            if (edge > 0.0 && (part < .5 || part > 1.5)) {
                 float z = sqrt(max(0.0,1.0-dd)); float seed = float(i)*3.7;
                 float turn = seed+T*.10; float2 s = float2(cos(turn),sin(turn));
                 float swirl = vn(e*1.7+z*.9+seed+T*.07)-.5;
@@ -103,6 +108,12 @@ half4 main(float2 xy) {
                 body = mix(body,p,edge); cover = max(cover,edge*smoothstep(0.0,.4,on)*mix(.30,1.0,lit[i]));
             }
         }
+    }
+    if (part > 1.5) {
+        if (cover <= 0.0) return half4(0.0);
+        float n0 = (h2(floor(xy*2.0/density))+h2(floor(xy*2.0/density)+57.0)-1.0)*.60+(vn(xy*2.0/density/2.6+3.0)-.5)*.55;
+        float3 o0 = body*cover; o0 += o0*n0*grain*mix(1.0,.55*smoothstep(0.0,.5,cover),day);
+        return half4(half3(clamp(o0,0.0,1.0)),max(cover,max(o0.r,max(o0.g,o0.b))));
     }
     // Smoke runs between the lights, with sand in it that streams from the light to the dream.
     float3 haze = float3(0.0); float thick = 0.0; float sand = 0.0;
@@ -178,21 +189,20 @@ private class NebulaPainter {
     private val place=FloatArray(LIGHTS*4); private val lit=FloatArray(LIGHTS)
     private val tones=Array(4) { FloatArray(LIGHTS*3) }; private val name=FloatArray(LIGHTS)
     private val way=FloatArray(WAYS*4); private val end=FloatArray(WAYS*4); private val dyeA=FloatArray(WAYS*3); private val dyeB=FloatArray(WAYS*3)
-    fun draw(scope: DrawScope,orbs: List<Orb>,trails: List<Trail>,time: Float,grain: Float,fog: Float) {
-        // It draws past its own sides, so no trail is cut there.
-        val past=PAST*scope.density; val wide=scope.size.width+2*past
+    /** [k] shrinks everything. [part] 0 paints all, 1 only mist and smoke, 2 only the lights themselves. */
+    fun draw(canvas: android.graphics.Canvas,density: Float,wide: Float,high: Float,past: Float,k: Float,part: Int,orbs: List<Orb>,trails: List<Trail>,time: Float,grain: Float,fog: Float) {
         place.fill(0f); end.fill(0f)
         trails.take(WAYS).forEachIndexed { i,t ->
-            way[i*4]=t.a.x+past; way[i*4+1]=t.a.y; way[i*4+2]=t.mid.x+past; way[i*4+3]=t.mid.y; end[i*4]=t.b.x+past; end[i*4+1]=t.b.y; end[i*4+2]=t.strength; end[i*4+3]=t.drawn*1.5f
+            way[i*4]=(t.a.x+past)*k; way[i*4+1]=t.a.y*k; way[i*4+2]=(t.mid.x+past)*k; way[i*4+3]=t.mid.y*k; end[i*4]=(t.b.x+past)*k; end[i*4+1]=t.b.y*k; end[i*4+2]=t.strength; end[i*4+3]=t.drawn*1.5f
             for(c in 0..2) { dyeA[i*3+c]=t.from.v[9+c]; dyeB[i*3+c]=t.to.v[9+c] }
         }
         shader.setFloatUniform("way",way); shader.setFloatUniform("end",end); shader.setFloatUniform("dyeA",dyeA); shader.setFloatUniform("dyeB",dyeB)
         orbs.take(LIGHTS).forEachIndexed { i,o ->
-            place[i*4]=o.at.x+past; place[i*4+1]=o.at.y; place[i*4+2]=o.r; place[i*4+3]=o.on; lit[i]=o.lit; name[i]=o.name
+            place[i*4]=(o.at.x+past)*k; place[i*4+1]=o.at.y*k; place[i*4+2]=o.r*k; place[i*4+3]=o.on; lit[i]=o.lit; name[i]=o.name*k
             for(t in 0..3) for(c in 0..2) tones[t][i*3+c]=o.labs.v[(t+1)*3+c]
         }
-        shader.setFloatUniform("ext",wide,scope.size.height)
-        shader.setFloatUniform("density",scope.density)
+        shader.setFloatUniform("ext",wide*k,high*k); shader.setFloatUniform("part",part.toFloat())
+        shader.setFloatUniform("density",density*k)
         shader.setFloatUniform("T",time)
         shader.setFloatUniform("grain",grain)
         shader.setFloatUniform("day",if(tone.bright) 1f else 0f)
@@ -200,7 +210,8 @@ private class NebulaPainter {
         shader.setFloatUniform("fog",fog); shader.setFloatUniform("orb",place); shader.setFloatUniform("lit",lit); shader.setFloatUniform("name",name)
         shader.setFloatUniform("deep",tones[0]); shader.setFloatUniform("mid",tones[1]); shader.setFloatUniform("warm",tones[2]); shader.setFloatUniform("high",tones[3])
         paint.shader=shader
-        val c=scope.drawContext.canvas.nativeCanvas; val back=c.save(); c.translate(-past,0f); c.drawRect(0f,0f,wide,scope.size.height,paint); c.restoreToCount(back)
+        if(part<2) canvas.drawRect(0f,0f,wide*k,high*k,paint)
+        else orbs.take(LIGHTS).forEach { o -> val r=(o.r*o.on+1.5f)*k; if(o.on>.001f) canvas.drawRect((o.at.x+past)*k-r,o.at.y*k-r,(o.at.x+past)*k+r,o.at.y*k+r,paint) }
     }
 }
 private val nebula: Any? by lazy {
@@ -209,9 +220,15 @@ private val nebula: Any? by lazy {
 internal fun Labs.color(i: Int)=Color(v[i*3],v[i*3+1],v[i*3+2],1f,androidx.compose.ui.graphics.colorspace.ColorSpaces.Oklab).convert(androidx.compose.ui.graphics.colorspace.ColorSpaces.Srgb)
 
 /** Below Android 13 plain gradients stand in: no mist, the same places and colours. */
-internal fun DrawScope.nebula(orbs: List<Orb>,trails: List<Trail>,time: Float,grain: Float,fog: Float=1f) {
+internal fun DrawScope.nebula(into: Coarse,orbs: List<Orb>,trails: List<Trail>,time: Float,grain: Float,fog: Float=1f) {
     val p=nebula
-    if(Build.VERSION.SDK_INT>=33 && p is NebulaPainter) return p.draw(this,orbs,trails,time,grain,fog)
+    if(Build.VERSION.SDK_INT>=33 && p is NebulaPainter) {
+        // It draws past its own sides, so no trail is cut there. Smoke is soft and needs few pixels, the lights keep their sharp rim.
+        val past=PAST*density; val whole=density; val area=Rect(-past,0f,size.width+past,size.height)
+        coarse(into,area,null) { k -> p.draw(drawContext.canvas.nativeCanvas,whole,area.width,area.height,past,k,if(k<1f) 1 else 0,orbs,trails,time,grain,fog) }
+        if(density>FINE) translate(-past,0f) { p.draw(drawContext.canvas.nativeCanvas,whole,area.width,area.height,past,1f,2,orbs,trails,time,grain,fog) }
+        return
+    }
     for(o in orbs) if(o.on>.01f) {
         val far=o.r*1.7f+38*density
         drawCircle(Brush.radialGradient(listOf(o.labs.glow().copy(alpha=(if(tone.bright) .20f else .46f)*o.on*o.lit*fog),Color.Transparent),o.at,far),far,o.at)
@@ -295,24 +312,26 @@ internal class Curtain(val x: Float,val tall: Float,val labs: Labs,val on: Float
 private class AuroraPainter {
     private val shader=RuntimeShader(AURORA_SHADER); private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
     private val place=FloatArray(CURTAINS*4); private val tones=Array(3) { FloatArray(CURTAINS*3) }
-    fun draw(scope: DrawScope,all: List<Curtain>,time: Float,grain: Float) {
+    fun draw(scope: DrawScope,wide: Float,high: Float,all: List<Curtain>,time: Float,grain: Float) {
         all.take(CURTAINS).forEachIndexed { i,n ->
             place[i*4]=n.x+PAST; place[i*4+1]=n.tall; place[i*4+2]=n.on; place[i*4+3]=n.lit
             for(t in 0..2) for(c in 0..2) tones[t][i*3+c]=n.labs.v[(4-t)*3+c]
         }
-        val past=PAST*scope.density; val wide=scope.size.width+2*past
-        shader.setFloatUniform("ext",wide,scope.size.height); shader.setFloatUniform("density",scope.density); shader.setFloatUniform("T",time)
+        shader.setFloatUniform("ext",wide,high); shader.setFloatUniform("density",scope.density); shader.setFloatUniform("T",time)
         shader.setFloatUniform("grain",grain); shader.setFloatUniform("day",if(tone.bright) 1f else 0f); shader.setFloatUniform("count",min(all.size,CURTAINS).toFloat())
         shader.setFloatUniform("night",place); shader.setFloatUniform("foot",tones[0]); shader.setFloatUniform("body",tones[1]); shader.setFloatUniform("head",tones[2])
-        paint.shader=shader; val c=scope.drawContext.canvas.nativeCanvas; val back=c.save(); c.translate(-past,0f); c.drawRect(0f,0f,wide,scope.size.height,paint); c.restoreToCount(back)
+        paint.shader=shader; scope.drawContext.canvas.nativeCanvas.drawRect(0f,0f,wide,high,paint)
     }
 }
 private val aurora: Any? by lazy {
     if(Build.VERSION.SDK_INT>=33) runCatching { AuroraPainter() }.onFailure { android.util.Log.w("StillOptics","AGSL aurora unavailable",it) }.getOrNull() else null
 }
-internal fun DrawScope.aurora(all: List<Curtain>,time: Float,grain: Float) {
+internal fun DrawScope.aurora(into: Coarse,all: List<Curtain>,time: Float,grain: Float) {
     val p=aurora
-    if(Build.VERSION.SDK_INT>=33 && p is AuroraPainter) return p.draw(this,all,time,grain) // it draws past its own edges, so no curtain is cut
+    if(Build.VERSION.SDK_INT>=33 && p is AuroraPainter) { // it draws past its own edges, so no curtain is cut
+        val past=PAST*density; val area=Rect(-past,0f,size.width+past,size.height)
+        return coarse(into,area,null) { k -> p.draw(this,area.width*k,area.height*k,all,time,grain) }
+    }
     for(n in all) for((wide,a) in listOf(34f to .22f,9f to .85f)) {
         val tall=n.tall*n.on*density; val w=wide*density
         drawRoundRect(Brush.verticalGradient(listOf(Color.Transparent,n.labs.color(2),n.labs.color(3),n.labs.color(4)),size.height-tall,size.height),Offset((n.x+2.4f*sin(time*.8f+n.x*.05f))*density-w/2,size.height-tall),

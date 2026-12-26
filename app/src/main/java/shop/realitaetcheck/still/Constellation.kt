@@ -100,6 +100,14 @@ private const val GAP=10f
     }
 }
 
+/** Keeps the last result, so coming back to a page does not work it out once more. */
+internal class Once<T: Any> {
+    @Volatile private var kept: Pair<List<Any?>,T>?=null
+    fun of(vararg from: Any?,make: ()->T): T { val key=from.toList(); kept?.let { if(it.first==key) return it.second }; return make().also { kept=key to it } }
+}
+private val skies=Once<List<Star>>()
+private val nightsBetween=Once<List<Spark>>()
+
 private fun sway(i: Int,time: Float,unit: Float)=Offset(sin(time*.55f+i*1.7f)*2.4f*unit,cos(time*.43f+i*2.3f)*2f*unit)
 
 /** One dream as a small star. [of] are the lights whose motifs it holds, and it stands between them. */
@@ -150,6 +158,7 @@ private fun bend(a: Offset,b: Offset,k: Int): Offset { val d=b-a; val side=if(k%
     val look=LocalLook.current; val feel=LocalHapticFeedback.current
     val ambient=LocalAmbient.current
     val measure=rememberTextMeasurer()
+    val mist=rememberCoarse()
     val rise=remember { Animatable(if(settled) 1f else 0f) }
     LaunchedEffect(Unit) { rise.animateTo(1f,tween(if(look.calm) 200 else 3600,easing=LinearEasing)) }
     fun part(from: Float,long: Float)=if(look.calm) rise.value else easeOut.transform(((rise.value-from)/long).coerceIn(0f,1f))
@@ -160,8 +169,8 @@ private fun bend(a: Offset,b: Offset,k: Int): Offset { val d=b-a; val side=if(k%
         val density=androidx.compose.ui.platform.LocalDensity.current
         val style=Type.small(620)
         val names=remember(again,density) { again.map { with(density) { measure.measure("${it.word} ${it.dreams.size}",style,maxLines=1).size.width.toDp().value }.coerceAtMost(124f) } }
-        val stars=remember(again,names,maxWidth,maxHeight) { constellation(again,names,maxWidth.value,maxHeight.value) }
-        val small=remember(dreams,again,stars) { sparks(dreams,again,stars,names,maxWidth.value,maxHeight.value) }
+        val stars=remember(again,names,maxWidth,maxHeight) { skies.of(again,names,maxWidth,maxHeight) { constellation(again,names,maxWidth.value,maxHeight.value) } }
+        val small=remember(dreams,again,stars) { nightsBetween.of(dreams,again,stars) { sparks(dreams,again,stars,names,maxWidth.value,maxHeight.value) } }
         val at=again.indexOfFirst { it.word==picked }.let { if(it<stars.size) it else -1 }; val star=small.indexOfFirst { it.day==picked }
         // What belongs to the choice. Without one everything does.
         fun lightMeant(i: Int)=when { at>=0 -> i==at || small.any { at in it.of && i in it.of }; star>=0 -> i in small[star].of; else -> true }
@@ -189,7 +198,7 @@ private fun bend(a: Offset,b: Offset,k: Int): Offset { val d=b-a; val side=if(k%
                     add(Trail(from,bend(from,to,k+i),to,labsOf(again[i].palette),labsOf(again[other].palette),mix(.07f,mix(.80f,1.15f,chosen),meant),smoke(i)))
                 }
             } }
-            nebula(stars.mapIndexed { i,s -> Orb(c[i],s.r*u*(1f+.13f*grown[i].value),labsOf(again[i].palette),up(i),lights[i].value,names[i]/2*u) },trails,t,look.grain,if(look.calm) rise.value else smooth(.34f,.90f,rise.value))
+            nebula(mist,stars.mapIndexed { i,s -> Orb(c[i],s.r*u*(1f+.13f*grown[i].value),labsOf(again[i].palette),up(i),lights[i].value,names[i]/2*u) },trails,t,look.grain,if(look.calm) rise.value else smooth(.34f,.90f,rise.value))
             small.forEachIndexed { k,d ->
                 val p=Offset(d.x,d.y)*u+sway(k+9,t,u*.7f); val on=part(.16f+.18f*k/small.size,.10f); if(on<=.01f) return@forEachIndexed
                 val twinkle=if(look.calm) 1f else .86f+.14f*sin(t*1.3f+k*2.1f)
@@ -232,6 +241,7 @@ internal fun fullness(dreams: List<Note>,date: LocalDate): List<Pair<Note,Float>
 @Composable private fun Horizon(dreams: List<Note>,personal: Personal,date: LocalDate,picked: String,modifier: Modifier,settled: Boolean,pick: (String)->Unit) {
     val look=LocalLook.current; val feel=LocalHapticFeedback.current; val ambient=LocalAmbient.current
     val nights=remember(dreams,date) { fullness(dreams,date) }
+    val mist=rememberCoarse()
     val rise=remember { Animatable(if(settled) 1f else 0f) }
     LaunchedEffect(Unit) { rise.animateTo(1f,tween(if(look.calm) 200 else 1200,easing=LinearEasing)) }
     val now by rememberUpdatedState(picked); val choose by rememberUpdatedState(pick)
@@ -252,7 +262,7 @@ internal fun fullness(dreams: List<Note>,date: LocalDate): List<Pair<Note,Float>
             }) {
                 Canvas(Modifier.fillMaxSize()) {
                     val unit=size.width/NIGHTS
-                    aurora(kept.mapIndexed { k,i -> val (note,full)=nights[i]!!; Curtain((i+.5f)*unit/density,max(18f,high.value*full)*mix(.3f,1f,up(i)),labsOf(personal.colorOf(note)),up(i),lights[k].value) },if(look.flow) ambient?.time ?: 0f else 0f,look.grain)
+                    aurora(mist,kept.mapIndexed { k,i -> val (note,full)=nights[i]!!; Curtain((i+.5f)*unit/density,max(18f,high.value*full)*mix(.3f,1f,up(i)),labsOf(personal.colorOf(note)),up(i),lights[k].value) },if(look.flow) ambient?.time ?: 0f else 0f,look.grain)
                     drawLine(Brush.horizontalGradient(listOf(Color.Transparent,Ink.copy(alpha=.34f),Ink.copy(alpha=.34f),Color.Transparent)),Offset(0f,size.height),Offset(size.width,size.height),density)
                     nights.forEachIndexed { i,n -> if(n==null) drawCircle(Quiet.copy(alpha=.75f*rise.value),1.7f*density,Offset((i+.5f)*unit,size.height)) }
                 }

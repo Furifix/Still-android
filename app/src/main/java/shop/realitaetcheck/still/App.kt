@@ -204,13 +204,15 @@ private fun Unlocked(vm: JournalModel,options: Options,notes: List<Note>,date: L
     val daylight=lightAt(now.hour*60+now.minute)
     val ambient=if(options.automatic) daylight.labs() else labsOf(options.palette)
     val ambientPalette=if(options.automatic) (if(daylight.mix>.5f) daylight.to else daylight.from) else options.palette
+    // Reading all dreams takes a moment. It happens aside, before anybody opens the page.
+    LaunchedEffect(dreams,personal) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { again(dreams,personal) } }
     val today=notes.filter { it.day==date.toString() }
     val pool=personal.questions()
     val daily=tr(questionOf(pool,date,turned))
     val question=when(mode) { Mode.FREE -> tr("Schreib, was da ist."); Mode.QUICK -> tr("Wie geht es dir gerade?"); else -> daily }
 
     // Motion follows the page, never the other way round.
-    LaunchedEffect(writing) { scene.open.animateTo(if(writing) 1f else 0f,look.of(if(writing) Springs.action else Springs.action)) }
+    LaunchedEffect(writing) { scene.open.enter(writing,look.of(Springs.action)) }
     LaunchedEffect(base) {
         val to=if(base=="today") 1f else 0f
         if(scene.home.value!=to) {
@@ -241,9 +243,9 @@ private fun Unlocked(vm: JournalModel,options: Options,notes: List<Note>,date: L
     }
     LaunchedEffect(scribe.recording) { scene.record.animateTo(if(scribe.recording) 1f else 0f,look.of(Springs.record)) }
     LaunchedEffect(monthOpen) { scene.month.animateTo(if(monthOpen) 1f else 0f,look.of(Springs.day)) }
-    LaunchedEffect(page=="settings") { scene.settings.animateTo(if(page=="settings") 1f else 0f,look.of(if(page=="settings") Springs.grow else Springs.shrink)) }
-    LaunchedEffect(settingsPage.isNotEmpty()) { scene.sub.animateTo(if(settingsPage.isNotEmpty()) 1f else 0f,look.of(slideIn)) }
-    LaunchedEffect(readingId!=null) { scene.day.animateTo(if(readingId!=null) 1f else 0f,look.of(Springs.day)) }
+    LaunchedEffect(page=="settings") { scene.settings.enter(page=="settings",look.of(if(page=="settings") Springs.grow else Springs.shrink)) }
+    LaunchedEffect(settingsPage.isNotEmpty()) { scene.sub.enter(settingsPage.isNotEmpty(),look.of(slideIn)) }
+    LaunchedEffect(readingId!=null) { scene.day.enter(readingId!=null,look.of(Springs.day)) }
 
     val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         vm.message=if(granted) tr("Mikrofon ist bereit. Tippe oder halte Sprechen.") else tr("Still darf das Mikrofon nicht nutzen.")
@@ -362,14 +364,15 @@ private fun Unlocked(vm: JournalModel,options: Options,notes: List<Note>,date: L
         SideEffect { pane0=pane }
         val ime=WindowInsets.ime
         val stage=rememberBackdrop()
-        val light=rememberLight()
+        val light=rememberLight(); val headLight=rememberLight()
         val draft=if(writing) vm.draft else lastDraft
         val moodPalette=draft?.let { if(it.ownColor) it.palette else personal.colorOf(it.mood) }
         val labs=animateLabs(if(writing && moodPalette!=null) labsOf(moodPalette) else ambient,look.calm)
         val level=scribe.speech.levels.lastOrNull() ?: 0f
         val voice=animateFloatAsState(if(!scribe.speech.active) 0f else if(look.calm) .35f else .30f+level*.70f,Springs.voice,label="voice")
         val seed by animateFloatAsState(if(draft?.mode==Mode.QUICK && writing) .47f else .81f,snap(),label="seed")
-        Flowing(scene,look.flow)
+        // Over the settings nobody sees the light flow, and every step of it would draw their pages again.
+        Flowing(scene,look.flow && page!="settings")
         val glow=remember(labs) { Ambient(labs) { scene.time } }
 
         val under=Modifier.graphicsLayer {
@@ -395,7 +398,7 @@ private fun Unlocked(vm: JournalModel,options: Options,notes: List<Note>,date: L
                 val chip=if(cc>.9f && r<.1f) scene.chip else Rect.Zero
                 // Einträge keeps a last glow of the same light at its head. Träume has a light of its own.
                 val rest=(if(beside=="dreams" || pane && notes.isNotEmpty()) 0f else 1f)*(1f-h)*(1f-cc)*scene.swap.value*beneath(scene.day.value)
-                if(rest>.01f) glowAtHead(light,labs.value,scene.time,rest,look)
+                if(rest>.01f) glowAtHead(headLight,labs.value,scene.time,rest,look)
                 light(Rect(left,above,right,bottom),Beam(labs.value,seed,strength,sink,voice=voice.value*r,time=scene.time,grain=look.grain,top=if(frame.wide) radius else 0f,bottom=radius,bed=chip,contrast=look.contrast))
                 // Whatever way the light takes, the question keeps a calm ground.
                 val calm=h*(1f-cc)*(1f-m)

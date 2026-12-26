@@ -12,7 +12,9 @@ import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.layer.*
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.*
@@ -57,6 +59,9 @@ internal fun motifs(dreams: List<Note>,personal: Personal=Personal(),most: Int=7
         Motif(word.replaceFirstChar(Char::uppercase),ids,ids.mapNotNull { light[it] }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key ?: 2)
     }
 }
+private val returning=Once<List<Motif>>()
+/** The motifs of these dreams, worked out only when something changed. */
+internal fun again(dreams: List<Note>,personal: Personal)=returning.of(dreams,personal,Tongue.code) { motifs(dreams,personal) }
 /** The night a dream belongs to, named after the morning it ended with. */
 internal fun nightOf(note: Note,year: Boolean=false): String = LocalDate.parse(note.day).let { tr("Nacht auf %s",it.formatDe(if(year || it.year!=Clock.date().year) "EEEE, d. MMMM yyyy" else "EEEE, d. MMMM")) }
 
@@ -70,7 +75,7 @@ internal fun nightOf(note: Note,year: Boolean=false): String = LocalDate.parse(n
 ) {
     val calm=LocalLook.current.calm
     var picked by rememberSaveable { mutableStateOf("") }
-    val again=remember(dreams,personal) { motifs(dreams,personal) }
+    val again=remember(dreams,personal) { again(dreams,personal) }
     val motif=again.firstOrNull { it.word==picked }
     val single=dreams.any { it.day==picked }
     BackGesture(active && (motif!=null || single) && LocalSheets.current.current==null,{ _,_ -> },{}) { picked="" }
@@ -152,10 +157,11 @@ private fun DrawScope.hem(page: GraphicsLayer,soft: GraphicsLayer,low: Float,rou
     fun shape(canvas: Canvas,down: Float,blur: Float,color: Color) = canvas.nativeCanvas.drawRoundRect(-6*u,-round*2,size.width+6*u,low+down,round,round,
         android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { this.color=color.toArgb(); maskFilter=android.graphics.BlurMaskFilter(blur,android.graphics.BlurMaskFilter.Blur.NORMAL) })
     if(android.os.Build.VERSION.SDK_INT>=31) {
-        soft.renderEffect=BlurEffect(3.2f*u,3.2f*u,TileMode.Decal)
-        soft.record(size=IntSize(size.width.roundToInt(),area.height.roundToInt())) { drawRect(Ground); drawLayer(page) }
+        // Half the pixels each way: what is blurred does not need more.
+        soft.renderEffect=BlurEffect(1.6f*u,1.6f*u,TileMode.Decal)
+        soft.record(size=IntSize((size.width/2).roundToInt(),(area.height/2).roundToInt())) { drawRect(Ground); scale(.5f,.5f,Offset.Zero) { drawLayer(page) } }
         val canvas=drawContext.canvas
-        canvas.saveLayer(area,Paint().apply { alpha=much }); drawLayer(soft)
+        canvas.saveLayer(area,Paint().apply { alpha=much }); scale(2f,2f,Offset.Zero) { drawLayer(soft) }
         canvas.saveLayer(area,Paint().apply { blendMode=BlendMode.DstIn }); shape(canvas,8*u,7*u,Color.Black); canvas.restore(); canvas.restore()
     }
     shape(drawContext.canvas,5*u,11*u,Ground.copy(alpha=.72f*much))

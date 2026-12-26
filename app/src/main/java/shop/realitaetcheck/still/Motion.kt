@@ -295,6 +295,11 @@ internal fun folding(fold: Animatable<Float,AnimationVector1D>,scope: CoroutineS
         return Velocity.Zero
     }
 }
+/** A page is built and measured while it is still out of sight. Built on the way, it would swallow the first steps of its own movement. */
+internal suspend fun Animatable<Float,AnimationVector1D>.enter(open: Boolean,spec: AnimationSpec<Float>) {
+    if(open && value<.005f) { snapTo(.005f); repeat(2) { withFrameNanos {} } }
+    animateTo(if(open) 1f else 0f,spec)
+}
 internal val easeOut=CubicBezierEasing(.16f,.72f,.22f,1f)
 internal val slideIn=tween<Float>(300,easing=easeOut)
 

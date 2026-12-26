@@ -457,16 +457,44 @@ internal object SoftLight {
     }
 }
 
+/** How many pixels a dp gets where there is nothing but soft light or smoke. A dense screen has twice as many, and nobody could tell. */
+internal const val FINE=1.5f
+/** A picture painted with fewer pixels and kept until something in it changes. Scrolling only moves it. */
+internal class Coarse(val layer: GraphicsLayer) { var key: Any?=null }
+@Composable internal fun rememberCoarse(): Coarse {
+    val layer=rememberGraphicsLayer()
+    return remember(layer) { layer.compositingStrategy=androidx.compose.ui.graphics.layer.CompositingStrategy.Offscreen; Coarse(layer) }
+}
+/** [paint] gets the measure everything has to shrink by. It starts at the corner of [area]. Without a [key] it is painted anew each time. */
+internal fun DrawScope.coarse(into: Coarse,area: Rect,key: Any?,paint: DrawScope.(Float)->Unit) {
+    val k=min(1f,FINE/density); val size=IntSize(ceil(area.width*k).toInt().coerceAtLeast(1),ceil(area.height*k).toInt().coerceAtLeast(1))
+    val now=if(key==null) null else listOf(key,size,k,tone.bright)
+    if(now==null || now!=into.key) { into.layer.record(Density(density*k),layoutDirection,size) { paint(k) }; into.key=now }
+    withTransform({ translate(area.left,area.top); scale(1/k,1/k,Offset.Zero) }) { drawLayer(into.layer) }
+}
+@RequiresApi(33)
+private fun DrawScope.wide(into: Coarse,rect: Rect,b: Beam,p: BeamPainter) {
+    val soft=b.copy(top=0f,bottom=0f,bed=Rect.Zero)
+    fun put() = coarse(into,rect,soft to b.bed.translate(-rect.left,-rect.top)) { k ->
+        val bed=if(b.bed.width<=0f) Rect.Zero else b.bed.translate(-rect.left,-rect.top).let { Rect(it.left*k,it.top*k,it.right*k,it.bottom*k) }
+        p.draw(this,Rect(0f,0f,rect.width*k,rect.height*k),soft.copy(bed=bed))
+    }
+    // The round corners stay as sharp as the screen.
+    if(b.top<=0f && b.bottom<=0f) clipRect(rect.left,rect.top,rect.right,rect.bottom) { put() }
+    else clipPath(Path().apply { addRoundRect(RoundRect(rect,CornerRadius(b.top),CornerRadius(b.top),CornerRadius(b.bottom),CornerRadius(b.bottom))) }) { put() }
+}
+
 /** One compiled program for all patches. Every draw call keeps its own copy of the uniforms. */
 private val painter: Any? by lazy {
     if(Build.VERSION.SDK_INT>=33) runCatching { BeamPainter() }.onFailure { android.util.Log.w("StillOptics","AGSL light unavailable",it) }.getOrNull() else null
 }
 @Composable internal fun rememberLight(): DrawScope.(Rect,Beam)->Unit {
     val cache=remember { arrayOfNulls<Any>(4) }
+    val coarse=rememberCoarse()
     return remember { { rect: Rect,beam: Beam ->
         if(beam.level>.004f && rect.width>1f && rect.height>1f) {
             val p=painter
-            if(Build.VERSION.SDK_INT>=33 && p is BeamPainter) p.draw(this,rect,beam) else SoftLight.draw(this,rect,beam,cache)
+            if(Build.VERSION.SDK_INT>=33 && p is BeamPainter) { if(min(rect.width,rect.height)>120*density && density>FINE) wide(coarse,rect,beam,p) else p.draw(this,rect,beam) } else SoftLight.draw(this,rect,beam,cache)
         }
     } }
 }
@@ -557,10 +585,11 @@ internal fun Modifier.glass(source: Backdrop?,radius: Dp,tint: Float,lit: Float=
     val glow=rememberLight()
     var position by remember { mutableStateOf(Offset.Zero) }
     val mine=remember { arrayOfNulls<LayoutCoordinates>(1) }
-    onGloballyPositioned { mine[0]=it; position=it.positionInRoot() }.drawBehind {
+    // Moving together with what lies behind it changes nothing for the glass, so only the way between them counts.
+    onGloballyPositioned { mine[0]=it; val there=source?.where; position=if(source==null) Offset.Zero else if(there!=null && there.isAttached) there.localPositionOf(it,Offset.Zero) else it.positionInRoot() }.drawBehind {
         // Asked for relative to each other, so a page that is still growing out of its icon does not matter.
         val apart=if(source==null) Offset.Zero else { val here=mine[0]; val there=source.where
-            if(here!=null && there!=null && here.isAttached && there.isAttached) { position; there.localPositionOf(here,Offset.Zero)*-1f } else source.origin-position }
+            if(here!=null && there!=null && here.isAttached && there.isAttached) { position; there.localPositionOf(here,Offset.Zero)*-1f } else source.origin-(here?.takeIf { it.isAttached }?.positionInRoot() ?: position) }
         val r=min(radius.toPx(),size.minDimension/2)
         val shader=lensProgram
         if(Build.VERSION.SDK_INT>=33 && shader is RuntimeShader) {

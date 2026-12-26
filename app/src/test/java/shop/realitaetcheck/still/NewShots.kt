@@ -155,6 +155,9 @@ class DreamHeadShots {
     }
     /** Seen again and again while the finger moves: the page never stands still, and older weeks come from below. */
     @Test fun weeksTurn() { s.start(); s.tap("Einträge",1200); drag(-420f); lift(); s.shot("way-week-a"); drag(-160f); listOf(16L,48,64,300).forEachIndexed { i,t -> s.run(t); s.shot("way-week-$i") }; lift() }
+    /** On a dense screen soft light and smoke are painted with fewer pixels. Nothing may look different for it. */
+    @Test @Config(qualifiers="w360dp-h780dp-xxhdpi") fun dense() { s.start(); s.shot("dense-today"); s.tap("Träume",1200); s.run(4200); s.shot("dense-dreams"); s.tap("Nächte",2600); s.shot("dense-nights"); drag(-420f); lift(); s.shot("dense-under") }
+    @Test @Config(qualifiers="w360dp-h780dp-xxhdpi") fun denseBright() { s.start(bright=true); s.shot("denseday-today"); s.tap("Träume",1200); s.run(4200); s.shot("denseday-dreams") }
     @Test fun folds() { s.start(); fold("fold"); s.scrollEnd(); s.tap("Traum aufschreiben",1400); assertNotNull(s.vm.draft); assertEquals(Mode.DREAM,s.vm.draft!!.mode) }
     @Test @Config(qualifiers="w360dp-h720dp-xhdpi") fun foldsSmallBright() { s.start(1.3f,bright=true); fold("foldsmall") }
     @Test @Config(qualifiers="w800dp-h1280dp-port-mdpi") fun foldsTall() { Sample.plant(entries=Sample.notes+(0..3).flatMap { k -> dreamSample().map { it.copy(id=java.util.UUID(20L+k,java.util.UUID.fromString(it.id).leastSignificantBits).toString(),day=java.time.LocalDate.parse(it.day).minusDays(k*40L).toString()) } }); s.start(); fold("foldtall") }

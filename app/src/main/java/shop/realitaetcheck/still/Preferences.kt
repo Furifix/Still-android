@@ -106,7 +106,7 @@ internal fun momentLine(plan: ReminderPlan): String {
     val deep=remember { Animatable(0f) }
     val leaf=leaves.current
     DisposableEffect(Unit) { onDispose { leaves.drop() } }
-    LaunchedEffect(leaf) { if(leaf!=null) deep.animateTo(1f,look.of(slideIn)) }
+    LaunchedEffect(leaf) { if(leaf!=null) deep.enter(true,look.of(slideIn)) }
     fun shut() { val spec=leaves.current ?: return; keyboard?.hide(); scope.launch { deep.animateTo(0f,look.of(slideIn)); leaves.gone(spec) } }
     fun leave() { if(leaves.current?.dirty?.invoke()==true && !leaves.asking) { leaves.asking=true; scope.launch { deep.animateTo(1f,look.of(slideIn)) } } else shut() }
     val third: @Composable (SheetSpec,Modifier)->Unit={ spec,m -> Scrolling(frame,m.semantics { paneTitle=spec.title }) { key(spec) {

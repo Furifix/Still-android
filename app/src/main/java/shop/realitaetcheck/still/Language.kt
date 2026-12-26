@@ -38,12 +38,15 @@ internal fun tr(german: String,vararg values: Any?): String {
     val text=Tongue.word(german)
     return if(values.isEmpty()) text else runCatching { String.format(Tongue.locale,text,*values) }.getOrDefault(text)
 }
+private val formats=java.util.concurrent.ConcurrentHashMap<Triple<String,Locale,String>,DateTimeFormatter>()
 /** Dates in the order each language knows. The patterns are written the German way. */
 internal fun LocalDate.formatDe(pattern: String): String {
-    val locale=Tongue.locale
+    val locale=Tongue.locale; val key=Triple(Tongue.code,locale,pattern)
+    // Reading a pattern is slow, and a list asks for the same few again and again while it scrolls.
+    formats[key]?.let { return format(it) }
     val own=if(Tongue.code=="de" || pattern.length<5 && !pattern.contains('d')) pattern.replace("MMMM",if(pattern.contains('d') || Tongue.code=="de") "MMMM" else "LLLL")
         else DateFormat.getBestDateTimePattern(locale,pattern.filter(Char::isLetter))
-    return format(DateTimeFormatter.ofPattern(own,locale))
+    return format(DateTimeFormatter.ofPattern(own,locale).also { formats[key]=it })
 }
 /** The same date at the start of a line or as a title: many languages write months and days small, a title never. */
 internal fun LocalDate.titleDe(pattern: String)=formatDe(pattern).replaceFirstChar { it.titlecase(Tongue.locale) }
