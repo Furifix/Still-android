@@ -39,6 +39,7 @@ private const val PAGES=6
     val hears=LocalContext.current.let { c -> remember { Voice.supported(c) } }
     var hour by remember { mutableFloatStateOf(7.5f) }
     fun close(skipped: Boolean=false) { feel.performHapticFeedback(HapticFeedbackType.Confirm); if(skipped) vm.firstWords=null; vm.option(Preference.toured,true); vm.touring=false }
+    // The questions before have their own way past a page at the same spot. One tap too many there must not skip all of this, so the first page has none.
     // Right after the welcome the last page leads to the first sentence.
     val last=if(vm.firstWords==null) tr("Still öffnen") else if(vm.personal.speaks) tr("Ersten Satz sprechen") else tr("Ersten Satz schreiben")
     val light=when(page) { 0 -> lightAt(now.hour*60+now.minute).labs(); 1 -> labsOf(6); 2 -> labsOf(8); 3 -> lightAt((hour*60).toInt()).labs(); 4 -> labsOf(4); else -> labsOf(2) }
@@ -56,7 +57,7 @@ private const val PAGES=6
         3 -> tr("Still öffnet, was gerade passt.")
         4 -> tr("Tippe an, was wiederkehrt.")
         else -> tr("Verschlüsselt auf deinem Gerät, ohne Konto.")
-    } },if(page==PAGES-1) last else tr("Weiter"),if(page<PAGES-1) tr("Überspringen") else null,{ close(true) },{ to -> if(to>=PAGES) close() else if(to>=0) page=to }) { at -> when(at) {
+    } },if(page==PAGES-1) last else tr("Weiter"),if(page<PAGES-1 && (page>0 || vm.firstWords==null)) tr("Überspringen") else null,{ close(true) },{ to -> if(to>=PAGES) close() else if(to>=0) page=to }) { at -> when(at) {
         0 -> SwipeDemo(vm.personal)
         1 -> { SpeakDemo(); if(hears) PackLine(vm,Modifier.padding(top=16.dp)) }
         2 -> MonthDemo(vm.personal)

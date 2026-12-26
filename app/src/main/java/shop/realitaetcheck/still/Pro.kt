@@ -123,5 +123,5 @@ private tailrec fun Context.activity(): Activity?=when(this) { is Activity -> th
     Body(tr("Schreiben, Sprechen, Kalender, Sperre und Export bleiben frei."),Modifier.padding(bottom=12.dp))
     Gains()
     if(options.walled) Buy(vm,options)
-    if(BuildConfig.TESTER) { Section(tr("Zum Testen")); SwitchRow(tr("Bezahlschranke"),options.paywall,sub=if(options.paywall) tr("An: Pro-Funktionen sind gesperrt, bis sie gekauft sind") else tr("Aus: alles ist offen")) { vm.option(Preference.paywall,it) } }
+    if(BuildConfig.TESTER) { Section(tr("Beta")); SwitchRow(tr("Bezahlschranke"),options.paywall,sub=if(options.paywall) tr("An: Pro-Funktionen sind gesperrt, bis sie gekauft sind") else tr("Aus: alles ist offen")) { vm.option(Preference.paywall,it) } }
 }

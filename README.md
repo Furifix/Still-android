@@ -8,7 +8,7 @@
 
 Ein ruhiges Tagebuch für Android. Verschlüsselt auf deinem Gerät, ohne Konto, in neun Sprachen.
 
-[**Testversion 2.4.0 laden**](https://github.com/Furifix/Still-android/releases) · [Stabile Version 1.1.0](https://github.com/Furifix/Still-android/releases/tag/v1.1.0) · [Selbst bauen](#selbst-bauen)
+[**Beta 2.4.0 laden**](https://github.com/Furifix/Still-android/releases) · [Stabile Version 1.1.0](https://github.com/Furifix/Still-android/releases/tag/v1.1.0) · [Selbst bauen](#selbst-bauen)
 
 <br>
 
@@ -134,7 +134,7 @@ In einer kleinen Messung auf einem Server lag die Wortfehlerrate je nach Sprache
 | Traumdeutung als eine mögliche Lesart | | ✓ |
 | Titel, Zusammenfassung und Rückblick von der KI | | ✓ |
 
-Pro wird ein Abo über Google Play, monatlich oder jährlich, weil jede Antwort der KI Geld kostet. Es ist noch nicht erhältlich. In der Testversion sperrt oder öffnet ein Schalter unter **Einstellungen → Still Pro** die Funktionen. Für die KI trägst du einen eigenen Schlüssel ein, zum Beispiel von Google Gemini, Groq oder NVIDIA. Mehr dazu unter [KI-Anbieter](docs/PROVIDERS.md).
+Pro wird ein Abo über Google Play, monatlich oder jährlich, weil jede Antwort der KI Geld kostet. Es ist noch nicht erhältlich. In der Beta sperrt oder öffnet ein Schalter unter **Einstellungen → Still Pro** die Funktionen. Für die KI trägst du einen eigenen Schlüssel ein, zum Beispiel von Google Gemini, Groq oder NVIDIA. Mehr dazu unter [KI-Anbieter](docs/PROVIDERS.md).
 
 ## Installieren
 
@@ -143,7 +143,7 @@ Still läuft ab Android 10. Das volle Licht und das echte Glas brauchen Android 
 1. Lade die APK aus der [Vorabversion 2.4.0](https://github.com/Furifix/Still-android/releases).
 2. Öffne sie auf dem Gerät. Android fragt beim ersten Mal, ob du Apps aus dieser Quelle erlaubst.
 
-**Das ist eine Testversion.** Sie heißt „Still Test“, ist mit einem Debug-Schlüssel signiert und liegt neben einer installierten Version 1.1.0, ohne deren Einträge zu sehen. Auf echten Geräten wurde sie noch nicht geprüft. Nimm sie zum Ausprobieren, nicht als einziges Tagebuch.
+**Das ist eine Beta.** Sie heißt „Still Beta“, im bisherigen Download noch „Still Test“, ist mit einem Debug-Schlüssel signiert und liegt neben einer installierten Version 1.1.0, ohne deren Einträge zu sehen. Auf echten Geräten wurde sie noch nicht geprüft. Nimm sie zum Ausprobieren, nicht als einziges Tagebuch.
 
 ## Selbst bauen
 

@@ -80,7 +80,7 @@ internal fun momentLine(plan: ReminderPlan): String {
                 Row(Modifier.clearAndSetSemantics {},horizontalArrangement=Arrangement.spacedBy(6.dp)) { moods.take(3).forEachIndexed { k,m -> MoodDot(personal.colorOf(m) ?: 2,.3f+.09f*k,22.dp) } }
             })) { setPage(id) }
         } }
-        if(BuildConfig.TESTER) { Section(tr("Zum Testen")); SwitchRow(tr("Demo-Modus"),vm.demo,sub=if(vm.demo) tr("An: Du siehst Beispieldaten. Deine eigenen Einträge sind sicher und warten.") else tr("Füllt Still mit Beispieldaten. Deine eigenen Einträge bleiben unberührt.")) { vm.demo(it) } }
+        if(BuildConfig.TESTER) { Section(tr("Beta")); SwitchRow(tr("Demo-Modus"),vm.demo,sub=if(vm.demo) tr("An: Du siehst Beispieldaten. Deine eigenen Einträge sind sicher und warten.") else tr("Füllt Still mit Beispieldaten. Deine eigenen Einträge bleiben unberührt.")) { vm.demo(it) } }
         Spacer(Modifier.height(22.dp))
         TextAction(tr("So geht Still"),icon="question") { vm.navigate("today"); vm.touring=true }
         TextAction(tr("Noch einmal einrichten"),icon="turn",color=Muted) { vm.navigate("today"); vm.welcoming=true }

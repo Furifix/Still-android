@@ -91,8 +91,8 @@ android {
         debug {
             // Installs beside the published app and keeps its own data.
             applicationIdSuffix '.debug'
-            versionNameSuffix '-test'
-            resValue 'string', 'app_name', 'Still Test'
+            versionNameSuffix '-beta'
+            resValue 'string', 'app_name', 'Still Beta'
         }
         // The test app as somebody holds it: same name and data as debug, without the brakes of a debuggable build.
         preview {

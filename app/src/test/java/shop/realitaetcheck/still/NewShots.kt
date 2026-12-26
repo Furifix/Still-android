@@ -67,13 +67,20 @@ class NewShots {
     @Test fun followUp() { s.start(); s.tap("Schreiben",1400); s.write(SONG); s.tap("Frag mich etwas dazu"); s.shot("new-followup"); assertTrue(s.vm.draft!!.body.startsWith(SONG)) }
     @Test fun welcome() {
         Sample.plant(entries=emptyList()); s.start(welcomed=false); s.shot("new-welcome-0"); s.write("Mika"); s.tap("Los geht’s"); s.shot("new-welcome-1"); s.tap("Familie"); s.tap("Mut"); s.shot("new-welcome-1b"); s.tap("Weiter"); s.touch("Ich spreche") { click() }; s.shot("new-welcome-2")
-        s.tap("Weiter"); s.tap("Leicht"); s.shot("new-welcome-3"); s.back(); assertTrue(s.says("Schritt 3 von 4")); s.tap("Weiter"); assertTrue(s.says("Dunkel")); assertFalse(s.says("Wie das Handy")); s.tap("Weiter",1800); s.shot("new-welcome-tour"); assertTrue(s.vm.touring); s.tap("Überspringen",2600); s.shot("new-welcome-done")
+        s.tap("Weiter"); s.tap("Leicht"); s.shot("new-welcome-3"); s.back(); assertTrue(s.says("Schritt 3 von 4")); s.tap("Weiter"); assertTrue(s.says("Dunkel")); assertFalse(s.says("Wie das Handy")); s.tap("Weiter",1800); s.shot("new-welcome-tour"); assertTrue(s.vm.touring); assertFalse(s.says("Überspringen")); s.tap("Weiter",1600); s.tap("Überspringen",2600); s.shot("new-welcome-done")
         assertTrue(s.vm.options.value.toured); assertNull(s.vm.draft); assertEquals("Mika",s.vm.personal.called); assertEquals(setOf("Familie","Mut"),s.vm.personal.themes); assertTrue(s.vm.personal.speaks); assertTrue(s.vm.options.value.welcomed); assertTrue(s.says("Schreiben"))
+    }
+    /** Entries from an older version skip the questions, never the explanation. */
+    @Test fun tourWithEntries() {
+        s.start(welcomed=false); assertTrue(s.says("Wisch zur nächsten Frage.")); assertFalse(s.says("Schön, dass du da bist.")); s.shot("new-tour-entries")
+        s.tap("Überspringen",2600); assertTrue(s.vm.options.value.toured); assertTrue(s.says("Schreiben"))
     }
     /** From the first page to the first sentence, and only then the question about reminders. */
     @Test fun firstEntry() {
         Sample.plant(entries=emptyList()); s.start(welcomed=false); s.tap("Los geht’s"); s.tap("Von allem etwas"); s.tap("Weiter"); s.tap("Leicht"); repeat(6) { s.tap("Weiter",1600) }; s.shot("new-first-last"); s.tap("Ersten Satz schreiben",2600); s.shot("new-first-words")
         assertFalse(s.vm.touring); assertEquals("Leicht",s.vm.draft!!.mood); s.write("Zum ersten Mal hier."); s.tap("Für heute fertig",3200); s.shot("new-first-kept")
+        // The entry is written on real threads, which may take longer than the clock of the test.
+        repeat(20) { if(!s.says("Wann hast du einen Moment nur für dich?")) { Thread.sleep(50); s.run(300) } }
         assertTrue(s.says("Wann hast du einen Moment nur für dich?")); s.touch("Abends") { click() }; assertFalse(s.says("Wann hast du einen Moment nur für dich?")); assertEquals("Leicht",s.vm.entries.value.single().mood)
     }
     private fun page(title: String,name: String) { s.start(); s.tap("Einstellungen",1200); s.tap(title,1200); s.shot(name) }
