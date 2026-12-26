@@ -31,14 +31,17 @@ private const val STEPS=4
 @Composable internal fun Guide(step: Int,steps: Int,light: Labs,title: (Int)->String,text: (Int)->String,next: String,skip: String?,onSkip: ()->Unit,go: (Int)->Unit,body: @Composable ColumnScope.(Int)->Unit) {
     val look=LocalLook.current
     val scope=rememberCoroutineScope()
+    // The light flows here as it does in the rest of the app.
+    val scene=remember { Scene() }; val tide=remember(scene) { { scene.time } }
+    Flowing(scene,look.flow)
     val pull=remember { androidx.compose.animation.core.Animatable(0f) }
     BackGesture(step>0,{ q,_ -> pull.snapTo(q) },{ pull.animateTo(0f,tween(180)) }) { go(step-1); scope.launch { pull.animateTo(0f,tween(180)) } }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide=maxWidth>=720.dp && maxWidth>maxHeight*1.15f
         val low=maxHeight<480.dp; val tight=maxHeight<720.dp; val large=maxWidth>=600.dp
         val back=rememberBackdrop()
-        LightPatch(light,.31f,Modifier.fillMaxSize(),radius=0.dp,crop=false,center=false,quiet=1f,into=back)
-        Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal=if(large) 40.dp else 22.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+        LightPatch(light,.31f,Modifier.fillMaxSize(),radius=0.dp,crop=false,center=false,quiet=1f,into=back,time=tide)
+        CompositionLocalProvider(LocalTide provides tide) { Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal=if(large) 40.dp else 22.dp),horizontalAlignment=Alignment.CenterHorizontally) {
             val dots: @Composable ()->Unit={
                 Row(Modifier.semantics(mergeDescendants=true) { contentDescription=tr("Schritt %s von %s",step+1,steps) },horizontalArrangement=Arrangement.spacedBy(7.dp)) {
                     repeat(steps) { i ->
@@ -73,7 +76,7 @@ private const val STEPS=4
                 }
             }
             GlassAction(next,Modifier.padding(vertical=if(low) 8.dp else 18.dp).widthIn(max=480.dp).fillMaxWidth(),source=back,tint=.55f,height=if(low) 52.dp else 64.dp) { go(step+1) }
-        }
+        } }
     }
 }
 

@@ -3,7 +3,8 @@ package shop.realitaetcheck.still
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,6 +27,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.collectLatest
 import java.time.LocalTime
 import java.time.YearMonth
 import kotlin.math.*
@@ -84,7 +86,7 @@ private const val PAGES=6
     LaunchedEffect(at,look.calm) { hint.snapTo(0f); if(at==0 && !look.calm) { delay(900); while(true) { hint.snapTo(0f); hint.animateTo(1f,tween(1500,easing=FastOutSlowInEasing)); delay(1100) } } }
     val shades=listOf(2,4,9,1,6,11)
     Box(Modifier.fillMaxWidth().height(stageHeight()).clip(RoundedCornerShape(32.dp)).sideways(side) { turn(it) }.semantics { customActions=listOf(CustomAccessibilityAction(tr("Andere Frage")) { turn(1); true }) }) {
-        LightPatch(labsOf(shades[Math.floorMod(at,shades.size)]),.81f,Modifier.matchParentSize(),32.dp,crop=false,center=false,quiet=.8f)
+        LightPatch(labsOf(shades[Math.floorMod(at,shades.size)]),.81f,Modifier.matchParentSize(),32.dp,crop=false,center=false,quiet=.8f,time=LocalTide.current)
         Box(Modifier.matchParentSize().padding(24.dp).graphicsLayer { if(at==0 && !side.x.isRunning && side.x.value==0f) translationX=-18*density*sin(hint.value*PI.toFloat()) }.shifted(side)) { Title(tr(pool[Math.floorMod(at,pool.size)]),size=30) }
         if(at==0 && !look.calm) Canvas(Modifier.matchParentSize()) {
             val t=hint.value; val seen=smooth(0f,.18f,t)*(1f-smooth(.72f,1f,t))
@@ -156,30 +158,48 @@ private fun mixColor(a: Color,b: Color,t: Float)=lerp(a,b,t.coerceIn(0f,1f))
     val look=LocalLook.current; val feel=LocalHapticFeedback.current
     var t by remember { mutableFloatStateOf(if(look.calm) .08f else 0f) }
     var held by remember { mutableStateOf(false) }
-    LaunchedEffect(held,look.calm) { if(!held && !look.calm) { var last=0L; while(true) withFrameNanos { n -> if(last!=0L) t=(t+(n-last)/8.5e9f)%1.12f; last=n } } }
+    // It moves by itself until somebody takes it. From then on it stays where it was put.
+    var touched by rememberSaveable { mutableStateOf(false) }
+    var goal by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(touched,look.calm) { if(!touched && !look.calm) { var last=0L; while(true) withFrameNanos { n -> if(last!=0L) t=(t+(n-last)/8.5e9f)%1.12f; last=n } } }
+    // Runs after the finger so closely that nobody notices, and glides over when the touch is far away.
+    LaunchedEffect(touched) { if(touched) snapshotFlow { goal }.collectLatest { to ->
+        if(look.calm) t=to else { var last=0L; while(abs(to-t)>.0005f) withFrameNanos { n -> val dt=if(last==0L) .008f else ((n-last)/1e9f).coerceAtMost(.05f); last=n; t+=(to-t)*(1f-exp(-dt*28f)) }; t=to }
+    } }
+    val lift by animateFloatAsState(if(held) 1f else 0f,look.of(Springs.day),label="lift")
+    fun take(to: Float) { t=t.coerceIn(0f,1f); goal=to.coerceIn(0f,1f); touched=true }
     val x=t.coerceIn(0f,1f); val hour=6f+16.5f*x
     val dreams=hour<11f
     LaunchedEffect((hour*2).toInt()) { tell(hour) }
     LaunchedEffect(dreams,held) { if(held) feel.performHapticFeedback(HapticFeedbackType.SegmentTick) }
     val palette=labsOf(if(hour<9.5f) MORNING else if(hour<16) NOON else if(hour<20.5f) EVENING else NIGHT)
-    Stagebox(Modifier.pointerInput(Unit) { detectHorizontalDragGestures({ held=true },{ held=false },{ held=false }) { c,_ -> c.consume(); t=(c.position.x/size.width).coerceIn(0f,1f) } }
+    Stagebox(Modifier
         .clearAndSetSemantics { contentDescription=tr("Morgens öffnet Still deine Träume, danach dein Tagebuch.") }) { Column(Modifier.padding(22.dp)) {
-        BoxWithConstraints(Modifier.fillMaxWidth().height(stageHeight()-110.dp)) {
-            val w=maxWidth; val h=maxHeight; val dot=52.dp
+        // The whole sky takes the finger at once. Waiting for a sideways move would leave the way up the arc to the scrolling page.
+        BoxWithConstraints(Modifier.fillMaxWidth().height(stageHeight()-110.dp).pointerInput(Unit) { awaitEachGesture {
+            val down=awaitFirstDown(); down.consume()
+            val ball=64.dp.toPx(); val way=size.width-ball
+            fun at(x: Float)=(x-ball/2)/way
+            // Taken near the ball, it keeps its place under the finger. Elsewhere it comes to it.
+            val now=t.coerceIn(0f,1f); val off=if(abs(at(down.position.x)-now)*way<ball*.75f) at(down.position.x)-now else 0f
+            held=true; feel.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate); take(at(down.position.x)-off)
+            try { while(true) { val c=awaitPointerEvent().changes.firstOrNull { it.id==down.id } ?: break; if(!c.pressed) { c.consume(); break }; c.consume(); take(at(c.position.x)-off) } } finally { held=false }
+        } }) {
+            val w=maxWidth; val h=maxHeight; val dot=64.dp
             fun place(v: Float)=DpOffset((w-dot)*v,(h-dot)*(1f-sin(PI.toFloat()*v)*.86f))
             Canvas(Modifier.fillMaxSize()) {
                 val path=Path(); for(i in 0..60) { val p=place(i/60f); val px=(p.x+dot/2).toPx(); val py=(p.y+dot/2).toPx(); if(i==0) path.moveTo(px,py) else path.lineTo(px,py) }
                 drawPath(path,Ink.copy(alpha=.28f),style=Stroke(1.6f*density,cap=StrokeCap.Round,pathEffect=PathEffect.dashPathEffect(floatArrayOf(1f*density,8*density))))
                 val c=place(x).let { Offset((it.x+dot/2).toPx(),(it.y+dot/2).toPx()) }
-                drawCircle(Brush.radialGradient(listOf(palette.glow().copy(alpha=.5f),Color.Transparent),c,70*density),70*density,c)
+                val r=(78+22*lift)*density; drawCircle(Brush.radialGradient(listOf(palette.glow().copy(alpha=(.5f+.2f*lift).coerceIn(0f,1f)),Color.Transparent),c,r),r,c)
             }
-            LightPatch(palette,.42f,Modifier.offset { val p=place(x); IntOffset(p.x.roundToPx(),p.y.roundToPx()) }.size(dot),dot/2,center=false,level=1.05f)
+            LightPatch(palette,.42f,Modifier.offset { val p=place(x); IntOffset(p.x.roundToPx(),p.y.roundToPx()) }.size(dot).graphicsLayer { scaleX=1f+.14f*lift; scaleY=scaleX },dot/2,center=false,level=1.05f,time=LocalTide.current)
             Text("%02d:%02d".format(java.util.Locale.ROOT,hour.toInt(),((hour%1)*4).toInt()*15),Modifier.align(Alignment.BottomCenter),color=Ink,style=Type.quote().copy(fontFeatureSettings="tnum"))
         }
         Row(Modifier.padding(top=18.dp).fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
             listOf(Triple("dreams",tr("Träume"),dreams),Triple("today",tr("Heute"),!dreams)).forEach { (icon,label,on) ->
                 val lit by animateFloatAsState(if(on) 1f else 0f,look.of(Springs.day),label="lit")
-                Row(Modifier.weight(1f).heightIn(min=56.dp).background(lerp(Recess.copy(alpha=.7f),Ink,lit.coerceIn(0f,1f)),RoundedCornerShape(28.dp)).padding(horizontal=12.dp,vertical=12.dp),horizontalArrangement=Arrangement.spacedBy(10.dp,Alignment.CenterHorizontally),verticalAlignment=Alignment.CenterVertically) {
+                Row(Modifier.weight(1f).heightIn(min=56.dp).clip(RoundedCornerShape(28.dp)).clickable(null,null) { take(if(icon=="dreams") .1f else .62f) }.background(lerp(Recess.copy(alpha=.7f),Ink,lit.coerceIn(0f,1f)),RoundedCornerShape(28.dp)).padding(horizontal=12.dp,vertical=12.dp),horizontalArrangement=Arrangement.spacedBy(10.dp,Alignment.CenterHorizontally),verticalAlignment=Alignment.CenterVertically) {
                     val shade=if(lit>.5f) Ground else Ink; if(LocalDensity.current.fontScale<1.4f) Glyph(icon,color=shade,size=20.dp,filled=true); Text(label,color=shade,style=Type.text(620),maxLines=1)
                 }
             }

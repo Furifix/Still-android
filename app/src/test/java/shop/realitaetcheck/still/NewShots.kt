@@ -139,6 +139,33 @@ class TourShots {
     @Test @Config(qualifiers="w360dp-h640dp-xhdpi") fun tourSmallBright() { Sample.plant(); s.start(bright=true); s.vm.touring=true; s.run(1500); for(i in 0..5) { s.shot("small-tour-$i"); if(i==2) { s.tap("Monat zeigen",1500); s.shot("small-tour-2b") }; s.tap(if(i<5) "Weiter" else "Still öffnen",2600) } }
 }
 
+/** The setup under a finger, with the light flowing as on a phone. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk=[35],qualifiers="w390dp-h844dp-xhdpi")
+class GuideMoves {
+    @get:Rule val rule=createAndroidComposeRule<ComponentActivity>(object : androidx.compose.ui.platform.InfiniteAnimationPolicy { override suspend fun <R> onInfiniteOperation(block: suspend ()->R): R=block() })
+    @Before fun keys() { MemoryKeys.install(); Sample.plant() }
+    private val s by lazy { Stage(rule) }
+    private fun picture(name: String): android.graphics.Bitmap { s.shot(name); return android.graphics.BitmapFactory.decodeFile("${System.getProperty("still.shots") ?: "build/shots"}/$name.png") }
+    /** How much of a strip below the stage has changed. */
+    private fun apart(a: android.graphics.Bitmap,b: android.graphics.Bitmap): Double { var d=0.0; var n=0; for(y in 1220..1420 step 8) for(x in 20..760 step 8) { val p=a.getPixel(x,y); val q=b.getPixel(x,y); d+=Math.abs((p and 255)-(q and 255))+Math.abs((p shr 8 and 255)-(q shr 8 and 255))+Math.abs((p shr 16 and 255)-(q shr 16 and 255)); n++ }; return d/n }
+    @Test fun lightFlows() {
+        Sample.plant(entries=emptyList()); s.start(welcomed=false); val a=picture("guide-flow-0"); s.run(6000); val b=picture("guide-flow-1"); println("flow ${apart(a,b)}"); assertTrue(apart(a,b)>1.5)
+    }
+    @Test fun sunFollows() {
+        s.start(); s.vm.touring=true; s.run(1500); repeat(3) { s.tap("Weiter",900) }
+        val sky="Morgens öffnet Still deine Träume"
+        // Straight up first, as somebody follows the arc. The page must not take that for scrolling.
+        s.touch(sky,120) { down(androidx.compose.ui.geometry.Offset(width*.25f,height*.5f)) }
+        s.touch(sky,200) { moveTo(androidx.compose.ui.geometry.Offset(width*.25f,height*.25f)) }; s.shot("guide-sun-0")
+        listOf(.4f,.55f,.7f).forEach { x -> s.touch(sky,60) { moveTo(androidx.compose.ui.geometry.Offset(width*x,height*.2f)) } }; s.run(300); s.shot("guide-sun-1")
+        s.touch(sky,100) { up() }; val a=s.run(300).let { picture("guide-sun-2") }; s.run(3000); val b=picture("guide-sun-3")
+        // The clock below the arc stays as it was left.
+        var same=0; var all=0; for(y in 860..930 step 3) for(x in 300..480 step 3) { all++; if(Math.abs((a.getPixel(x,y) and 255)-(b.getPixel(x,y) and 255))<40) same++ }; assertTrue("$same of $all",same>all*.97)
+        s.touch(sky,900) { click(androidx.compose.ui.geometry.Offset(width*.25f,height*.9f)) }; s.shot("guide-sun-4")
+    }
+}
+
 /** The page of the dreams: how its picture comes together, and how its head makes room for the nights. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk=[35],qualifiers="w390dp-h844dp-xhdpi")

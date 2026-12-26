@@ -80,7 +80,7 @@ private val destinations = listOf(Destination("today","Heute"),Destination("jour
 }
 
 /** Ambient flow, only while somebody can see it. */
-@Composable private fun Flowing(scene: Scene,active: Boolean) {
+@Composable internal fun Flowing(scene: Scene,active: Boolean) {
     val context=LocalContext.current
     val owner=LocalLifecycleOwner.current
     var awake by remember { mutableStateOf(false) }

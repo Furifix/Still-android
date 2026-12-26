@@ -520,6 +520,8 @@ internal fun Modifier.seenThrough(target: Backdrop)=
     }
 /** The light of the hour. Glass without anything behind it takes its colour from here. */
 @Stable internal class Ambient(private val labs: State<Labs>,private val clock: ()->Float) { val light get()=labs.value; val time get()=clock() }
+/** How far the light of a guide has flowed, for the small pieces of the app inside it. */
+internal val LocalTide=staticCompositionLocalOf<()->Float> { { 0f } }
 internal val LocalAmbient=staticCompositionLocalOf<Ambient?> { null }
 /** A pool of the same light at the head of a black page. It gives the glass up there something to bend. */
 @Composable internal fun PageLight(height: Dp,modifier: Modifier=Modifier,from: Float=0f) {
