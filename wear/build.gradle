@@ -38,7 +38,7 @@ android {
         }
     }
     buildTypes {
-        debug { applicationIdSuffix '.debug'; versionNameSuffix '-beta'; resValue 'string', 'app_name', 'Still Beta' }
+        debug { applicationIdSuffix '.debug'; versionNameSuffix '-alpha'; resValue 'string', 'app_name', 'Still Alpha' }
         preview { initWith debug; debuggable false; minifyEnabled true; shrinkResources true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'); signingConfig signingConfigs.debug; matchingFallbacks = ['release'] }
         release {
             minifyEnabled true; shrinkResources true
