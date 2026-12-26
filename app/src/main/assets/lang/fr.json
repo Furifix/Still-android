@@ -779,5 +779,13 @@
 "Was stimmt mit der Antwort nicht?": "Qu'est-ce qui ne va pas dans la réponse ?",
 "Wenn es dir nicht gut geht": "Si tu ne vas pas bien",
 "Ersten Satz schreiben": "Écrire la première phrase",
-"Ersten Satz sprechen": "Dire la première phrase"
+"Ersten Satz sprechen": "Dire la première phrase",
+"Demo-Modus": "Mode démo",
+"An: Du siehst Beispieldaten. Deine eigenen Einträge sind sicher und warten.": "Activé : tu vois des données d'exemple. Tes propres entrées sont en sécurité et t'attendent.",
+"Füllt Still mit Beispieldaten. Deine eigenen Einträge bleiben unberührt.": "Remplit Still de données d'exemple. Tes propres entrées restent intactes.",
+"Demo-Modus ist an. Deine eigenen Einträge kommen zurück, sobald du ihn ausschaltest.": "Le mode démo est activé. Tes propres entrées reviendront dès que tu le désactiveras.",
+"Demo-Modus ist aus. Deine eigenen Einträge sind wieder da.": "Le mode démo est désactivé. Tes propres entrées sont de retour.",
+"Im Demo-Modus geht das nicht. Schalte ihn zuerst aus.": "Impossible en mode démo. Désactive-le d'abord.",
+"Demo-Modus: Dieser Eintrag wird nicht behalten.": "Mode démo : cette entrée ne sera pas conservée.",
+"Der Demo-Modus ließ sich nicht umschalten.": "Le mode démo n'a pas pu être changé."
 }

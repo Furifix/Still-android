@@ -94,7 +94,7 @@ private const val GAP=10f
             Spacer(Modifier.weight(1f))
             AnimatedVisibility(picked.isNotEmpty(),enter=fadeIn(tween(200)),exit=fadeOut(tween(140))) { TextAction(tr("Alle zeigen"),color=Accent) { pick("") } }
         }
-        AnimatedContent(nights || !both,transitionSpec={ fadeIn(tween(if(look.calm) 160 else 280,60)) togetherWith fadeOut(tween(120)) },label="graph") { second ->
+        AnimatedContent(nights || !both,transitionSpec={ fadeIn(tween(if(look.calm) 160 else 280,60)) togetherWith fadeOut(tween(120)) using SizeTransform(clip=false) },label="graph") { second ->
             if(second) Horizon(dreams,personal,date,picked,Modifier.fillMaxWidth().height(tall),pick) else Sky(dreams,again,picked,Modifier.fillMaxWidth().height(tall),pick)
         }
     }
@@ -109,6 +109,8 @@ internal const val SPARKS=36
 /** Places the latest dreams between the motifs they hold, clear of every light, of every name and of each other as far as there is room. */
 internal fun sparks(dreams: List<Note>,all: List<Motif>,stars: List<Star>,names: List<Float>,width: Float,height: Float): List<Spark> {
     val found=dreams.map { d -> d to stars.indices.filter { d.id in all[it].dreams } }.filter { it.second.isNotEmpty() }.take(SPARKS)
+        // Every star hangs on its smoke. The latest dreams come first, until all ways are taken.
+        .let { all -> var ways=0; all.takeWhile { ways+=it.second.size; ways<=WAYS } }
     val n=found.size; val x=FloatArray(n); val y=FloatArray(n)
     found.forEachIndexed { k,(d,of) ->
         val turn=((d.id.hashCode() and 0xFFFF)/65535f+k*.381966f)*2*PI.toFloat()
@@ -120,9 +122,13 @@ internal fun sparks(dreams: List<Note>,all: List<Motif>,stars: List<Star>,names:
             for(i in stars.indices) {
                 val s=stars[i]; val dx=x[k]-s.x; val dy=y[k]-s.y; val d=max(.01f,hypot(dx,dy)); val free=s.r+11f
                 if(d<free) { x[k]+=dx/d*(free-d); y[k]+=dy/d*(free-d) }
-                // Out of the name on the shortest way.
+                // Out of the name on the shortest way that does not lead out of the picture.
                 val half=names[i]/2+11f; val top=s.y+s.r; val low=top+LABEL+8f
-                if(abs(x[k]-s.x)<half && y[k]>top && y[k]<low) { val side=half-abs(x[k]-s.x); if(low-y[k]<side) y[k]=low+.5f else x[k]+=(side+.5f)*(if(x[k]>=s.x) 1 else -1) }
+                if(abs(x[k]-s.x)<half && y[k]>top && y[k]<low) {
+                    val left=s.x-half-.5f; val right=s.x+half+.5f
+                    val ways=listOf(left to (if(left>=12f) x[k]-left else 9e3f),right to (if(right<=width-12f) right-x[k] else 9e3f)).minBy { it.second }
+                    if(low<=height-8f && low-y[k]<ways.second || ways.second>=9e3f) y[k]=low+.5f else x[k]=ways.first
+                }
             }
             for(j in k+1 until n) { val dx=x[j]-x[k]; val dy=y[j]-y[k]; val d=max(.01f,hypot(dx,dy)); if(d<13f) { val m=(13f-d)/2/d; x[k]-=dx*m; y[k]-=dy*m; x[j]+=dx*m; y[j]+=dy*m } }
             x[k]=x[k].coerceIn(12f,width-12f); y[k]=y[k].coerceIn(8f,height-8f)

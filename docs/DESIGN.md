@@ -6,7 +6,8 @@ Still zeigt eine Frage, ein Licht und wenig dazwischen. Das Licht gehört zum In
 
 - Eine Stimmung ist immer ein Kreis.
 - Ein Tag ist immer ein rundes Fenster (42 × 52 dp, Radius 14). Im Rückblick wird es zur Kapsel (42 × 68 dp).
-- Geräuchertes Glas liegt nur auf Handlungen: Schreiben, Sprechen, Abschluss und runde Knöpfe. Text, Listen und die Leiste mit Mit Frage, Frei und Stimmung stehen ohne Glas.
+- Geräuchertes Glas liegt nur auf Handlungen: Schreiben, Sprechen, Abschluss und runde Knöpfe. Es hat keine eigene Farbe: Es bricht, verwischt und dunkelt, was dahinter liegt, und auch die Lichtkanten tragen diese Farbe. Keine Farbsäume. Text, Listen und die Leiste mit Mit Frage, Frei und Stimmung stehen ohne Glas.
+- Der Rauch in beiden Traumbildern wabert langsam hin und her, eine Welle dauert fünf bis sieben Sekunden. An Lichtern und Träumen ist er festgemacht, an den Seiten läuft er weich aus. Bei „Ruhig“, „Aus“, abgeschalteten Systemanimationen und im Energiesparmodus steht er.
 - Der eigene Schalter trägt eine ruhige Farbe. Die Lichtverläufe der Regler unterscheiden sich voneinander.
 
 ## Schrift

@@ -71,7 +71,7 @@ float2 current(float2 p,float t) {
 }
 half4 main(float2 xy) {
     float2 u = xy/density;
-    float2 w = current(u*.021,T*.07);
+    float2 w = current(u*.021,T*.16);
     float2 q = xy+w*62.0*density;
     float3 acc = float3(0.0); float sum = 0.0; float strong = 0.0; float near = 0.0;
     float3 body = float3(0.0); float cover = 0.0;
@@ -105,28 +105,30 @@ half4 main(float2 xy) {
     }
     // Smoke runs between the lights, with sand in it that streams from the light to the dream.
     float3 haze = float3(0.0); float thick = 0.0; float sand = 0.0;
-    float2 curl = current(u*.024+9.0,T*.12);
+    float2 curl = current(u*.024+9.0,T*.46);
     for (int i = 0; i < 28; i++) {
         float str = end[i].z;
         if (str > .004) {
             float2 lo = min(min(way[i].xy,way[i].zw),end[i].xy); float2 hi = max(max(way[i].xy,way[i].zw),end[i].xy);
             float2 out2 = max(lo-xy,xy-hi);
-            if (max(out2.x,out2.y) < 46.0*density) {
+            if (max(out2.x,out2.y) < 54.0*density) {
                 float3 k = nearest(xy,way[i].xy,way[i].zw,end[i].xy); float t = k.z; float s0 = length(end[i].xy-way[i].xy)/density;
                 // Loose in the middle, tied at both ends.
                 float free = 4.0*t*(1.0-t);
-                k = nearest(xy+curl*density*min(26.0,s0*.20)*free,way[i].xy,way[i].zw,end[i].xy); t = k.z;
+                // It wavers to and fro, in waves that wander from the light to the dream.
+                float lane = float(i)*13.7; float s1 = t*s0; float2 along = (end[i].xy-way[i].xy)/max(s0*density,.001);
+                float waver = 4.6*sin(s1*.050-T*.88+lane)+2.2*sin(s1*.092-T*1.37+lane*1.7);
+                k = nearest(xy+(curl*min(28.0,s0*.22)+float2(-along.y,along.x)*waver*min(1.0,s0/60.0))*density*free,way[i].xy,way[i].zw,end[i].xy); t = k.z;
                 float2 dir = normalize(mix(way[i].zw-way[i].xy,end[i].xy-way[i].zw,t)+.0001);
                 float side = (k.x*dir.y-k.y*dir.x)/density; float off = length(k.xy)/density;
                 float s = t*s0;
-                float lane = float(i)*13.7;
-                float wide = mix(4.2,7.6,free)*(1.0+.20*sin(s*.045-T*.30+lane));
+                float wide = mix(4.2,7.6,free)*(1.0+.20*sin(s*.045-T*.62+lane));
                 float body2 = exp(-off*off/(wide*wide)); float veil2 = exp(-off*off/(wide*wide*6.5));
-                float strand = .5+.27*sin(side*.62+sin(s*.030-T*.34+lane)*1.9+lane)+.23*sin(side*.31-s*.022+T*.26+lane*1.7);
+                float strand = .5+.27*sin(side*.62+sin(s*.030-T*.66+lane)*1.9+lane)+.23*sin(side*.31-s*.022+T*.52+lane*1.7);
                 float born = 1.0-smoothstep(end[i].w-.12,end[i].w+.02,t);
                 float g = (body2*mix(.66,1.10,strand)+veil2*.30)*str*born*mix(1.0,.55,smoothstep(.72,1.0,t));
                 haze += mix(dyeA[i],dyeB[i],smoothstep(.15,.95,t+(strand-.5)*.18))*g; thick += g;
-                float2 cell = float2(s*1.15-T*6.5+lane*7.0,side*1.15); float2 id = floor(cell); float2 in2 = fract(cell)-.5;
+                float2 cell = float2(s*1.15-T*8.0+lane*7.0,side*1.15); float2 id = floor(cell); float2 in2 = fract(cell)-.5;
                 float pick2 = h2(id+lane); sand += .55*smoothstep(.89,.99,pick2)*(1.0-smoothstep(.06,.46,length(in2)))*(body2+veil2*.45)*str*born;
             }
         }
@@ -136,13 +138,15 @@ half4 main(float2 xy) {
         float2 b = abs(xy-orb[i].xy-float2(0.0,orb[i].z+13.0*density))-float2(name[i],8.0*density);
         calm2 = min(calm2,mix(1.0,smoothstep(-2.0,9.0,max(b.x,b.y)/density)*.80+.20,orb[i].w));
     }
+    // Smoke that drifts out of the picture thins out before its edge.
+    float2 rim = min(xy,ext-xy)/density; calm2 *= smoothstep(0.0,18.0,rim.x)*smoothstep(0.0,8.0,rim.y);
     thick *= calm2; sand *= calm2; haze *= calm2;
     float2 e = abs(xy/ext-.5)*2.0+w*.10; float2 e3 = e*e*max(e,0.0);
     float fade = 1.0-smoothstep(.50,1.0,pow(max(e3.x+e3.y,0.0),.3333));
     float mist = 0.0; float3 c = float3(0.0);
     if (sum > .004) {
         float3 L = acc/sum;
-        float veil = 1.0+.45*current(u*.018+3.0,T*.05).x;
+        float veil = 1.0+.45*current(u*.018+3.0,T*.14).x;
         mist = (1.0-exp(-strong*.95*veil))*fade; float halo = min(near,1.0);
         // Names lie on the mist, so it never grows brighter than they can bear.
         c = day > 0.0 ? toRgb(float3(.86,L.yz*.62)) : toRgb(float3(min(L.x,.50)*(mix(.52,.80,mist)+.34*halo),L.yz*(.92+.25*halo)));
@@ -172,17 +176,19 @@ private class NebulaPainter {
     private val tones=Array(4) { FloatArray(LIGHTS*3) }; private val name=FloatArray(LIGHTS)
     private val way=FloatArray(WAYS*4); private val end=FloatArray(WAYS*4); private val dyeA=FloatArray(WAYS*3); private val dyeB=FloatArray(WAYS*3)
     fun draw(scope: DrawScope,orbs: List<Orb>,trails: List<Trail>,time: Float,grain: Float) {
+        // It draws past its own sides, so no trail is cut there.
+        val past=PAST*scope.density; val wide=scope.size.width+2*past
         place.fill(0f); end.fill(0f)
         trails.take(WAYS).forEachIndexed { i,t ->
-            way[i*4]=t.a.x; way[i*4+1]=t.a.y; way[i*4+2]=t.mid.x; way[i*4+3]=t.mid.y; end[i*4]=t.b.x; end[i*4+1]=t.b.y; end[i*4+2]=t.strength; end[i*4+3]=t.drawn*1.14f
+            way[i*4]=t.a.x+past; way[i*4+1]=t.a.y; way[i*4+2]=t.mid.x+past; way[i*4+3]=t.mid.y; end[i*4]=t.b.x+past; end[i*4+1]=t.b.y; end[i*4+2]=t.strength; end[i*4+3]=t.drawn*1.14f
             for(c in 0..2) { dyeA[i*3+c]=t.from.v[9+c]; dyeB[i*3+c]=t.to.v[9+c] }
         }
         shader.setFloatUniform("way",way); shader.setFloatUniform("end",end); shader.setFloatUniform("dyeA",dyeA); shader.setFloatUniform("dyeB",dyeB)
         orbs.take(LIGHTS).forEachIndexed { i,o ->
-            place[i*4]=o.at.x; place[i*4+1]=o.at.y; place[i*4+2]=o.r; place[i*4+3]=o.on; lit[i]=o.lit; name[i]=o.name
+            place[i*4]=o.at.x+past; place[i*4+1]=o.at.y; place[i*4+2]=o.r; place[i*4+3]=o.on; lit[i]=o.lit; name[i]=o.name
             for(t in 0..3) for(c in 0..2) tones[t][i*3+c]=o.labs.v[(t+1)*3+c]
         }
-        shader.setFloatUniform("ext",scope.size.width,scope.size.height)
+        shader.setFloatUniform("ext",wide,scope.size.height)
         shader.setFloatUniform("density",scope.density)
         shader.setFloatUniform("T",time)
         shader.setFloatUniform("grain",grain)
@@ -191,7 +197,7 @@ private class NebulaPainter {
         shader.setFloatUniform("orb",place); shader.setFloatUniform("lit",lit); shader.setFloatUniform("name",name)
         shader.setFloatUniform("deep",tones[0]); shader.setFloatUniform("mid",tones[1]); shader.setFloatUniform("warm",tones[2]); shader.setFloatUniform("high",tones[3])
         paint.shader=shader
-        scope.drawContext.canvas.nativeCanvas.drawRect(0f,0f,scope.size.width,scope.size.height,paint)
+        val c=scope.drawContext.canvas.nativeCanvas; val back=c.save(); c.translate(-past,0f); c.drawRect(0f,0f,wide,scope.size.height,paint); c.restoreToCount(back)
     }
 }
 private val nebula: Any? by lazy {
@@ -199,7 +205,7 @@ private val nebula: Any? by lazy {
 }
 internal fun Labs.color(i: Int)=Color(v[i*3],v[i*3+1],v[i*3+2],1f,androidx.compose.ui.graphics.colorspace.ColorSpaces.Oklab).convert(androidx.compose.ui.graphics.colorspace.ColorSpaces.Srgb)
 
-/** Below Android 13 plain gradients stand in: no drifting mist, the same places and colours. */
+/** Below Android 13 plain gradients stand in: no mist, the same places and colours. */
 internal fun DrawScope.nebula(orbs: List<Orb>,trails: List<Trail>,time: Float,grain: Float) {
     val p=nebula
     if(Build.VERSION.SDK_INT>=33 && p is NebulaPainter) return p.draw(this,orbs,trails,time,grain)
@@ -209,7 +215,8 @@ internal fun DrawScope.nebula(orbs: List<Orb>,trails: List<Trail>,time: Float,gr
     }
     val path=Path()
     for(t in trails) if(t.strength>.01f && t.drawn>.01f) {
-        val q=t.a+(t.mid-t.a)*t.drawn; val k=t.drawn; val e=t.a*((1-k)*(1-k))+t.mid*(2*k*(1-k))+t.b*(k*k)
+        val far=t.b-t.a; val sway=.07f*sin(time*.8f+t.mid.x*.03f); val mid=t.mid+Offset(-far.y,far.x)*sway
+        val q=t.a+(mid-t.a)*t.drawn; val k=t.drawn; val e=t.a*((1-k)*(1-k))+mid*(2*k*(1-k))+t.b*(k*k)
         path.reset(); path.moveTo(t.a.x,t.a.y); path.quadraticTo(q.x,q.y,e.x,e.y)
         for((wide,a) in listOf(15f to .10f,8f to .18f,3f to .46f)) drawPath(path,Brush.linearGradient(listOf(t.from.color(3),t.to.color(3)),t.a,t.b),alpha=a*t.strength,style=androidx.compose.ui.graphics.drawscope.Stroke(wide*density,cap=StrokeCap.Round))
     }
@@ -221,7 +228,7 @@ internal fun DrawScope.nebula(orbs: List<Orb>,trails: List<Trail>,time: Float,gr
 }
 
 internal const val CURTAINS=30
-private const val PAST=22f
+private const val PAST=20f
 
 /** Northern lights over a horizon: each kept night is a curtain, as tall as the dream was long, in the colours of its mood. */
 internal const val AURORA_SHADER = """
@@ -249,18 +256,21 @@ float3 toRgb(float3 L) {
 }
 half4 main(float2 xy) {
     float2 u = xy/density; float up = (ext.y-xy.y)/density; float high = ext.y/density;
-    // The curtains sway more the higher they hang.
-    float sway = (vn(float2(up*.018-T*.10,u.x*.012+4.0))-.5)*26.0*smoothstep(0.0,high,up);
-    float ray = .66+.55*vn(float2((u.x+sway)*.34,T*.16+up*.004));
+    // The curtains waver to and fro in waves that climb with the smoke, wider the higher they hang.
+    float sway = (vn(float2(up*.018-T*.14,u.x*.012+4.0))-.5)*20.0*smoothstep(0.0,high,up)
+        +(5.6*sin(up*.034-T*.88+u.x*.021)+2.8*sin(up*.061-T*1.31+u.x*.013+2.0))*smoothstep(0.0,78.0,up);
+    float ray = .66+.55*vn(float2((u.x+sway)*.34,T*.34+up*.004));
     float3 acc = float3(0.0); float sum = 0.0;
     for (int i = 0; i < 30; i++) {
         if (float(i) < count) {
-            float d = u.x+sway-night[i].x; float tall = night[i].y;
-            float across = .92*exp(-d*d/30.0)+.30*exp(-d*d/420.0);
+            float d = u.x+sway-night[i].x; float tall = night[i].y*(.95+.05*sin(T*.57+float(i)*2.1));
+            float core = exp(-d*d/30.0); float across = .92*core+.30*exp(-d*d/420.0);
+            // Rays belong to the curtain. The shine around it stays soft.
+            float beam = mix(.92,ray,core);
             float t = up/max(tall,1.0);
             float g = across*night[i].z*mix(.16,1.0,night[i].w);
             if (g > .002) {
-                g *= (1.0-smoothstep(.52,1.10,t+(ray-.9)*.16))*mix(1.0,ray,smoothstep(0.0,.5,t));
+                g *= (1.0-smoothstep(.52,1.10,t+(beam-.9)*.16))*mix(1.0,beam,smoothstep(0.0,.5,t));
                 float3 c = mix(foot[i],body[i],smoothstep(.02,.42,t)); c = mix(c,head[i],smoothstep(.40,1.0,t));
                 acc += c*g; sum += g;
             }
@@ -302,7 +312,7 @@ internal fun DrawScope.aurora(all: List<Curtain>,time: Float,grain: Float) {
     if(Build.VERSION.SDK_INT>=33 && p is AuroraPainter) return p.draw(this,all,time,grain) // it draws past its own edges, so no curtain is cut
     for(n in all) for((wide,a) in listOf(34f to .22f,9f to .85f)) {
         val tall=n.tall*n.on*density; val w=wide*density
-        drawRoundRect(Brush.verticalGradient(listOf(Color.Transparent,n.labs.color(2),n.labs.color(3),n.labs.color(4)),size.height-tall,size.height),Offset(n.x*density-w/2,size.height-tall),
+        drawRoundRect(Brush.verticalGradient(listOf(Color.Transparent,n.labs.color(2),n.labs.color(3),n.labs.color(4)),size.height-tall,size.height),Offset((n.x+2.4f*sin(time*.8f+n.x*.05f))*density-w/2,size.height-tall),
             androidx.compose.ui.geometry.Size(w,tall),androidx.compose.ui.geometry.CornerRadius(w/2),alpha=a*mix(.2f,1f,n.lit))
     }
 }

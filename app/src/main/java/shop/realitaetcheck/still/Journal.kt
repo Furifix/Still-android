@@ -195,6 +195,8 @@ internal object Preference {
     /** 0 never asked, 1 the pack of the language shall be here, 2 it shall not. */
     val ear = intPreferencesKey("ear")
     val byHour = booleanPreferencesKey("start_by_hour")
+    /** Shows [Demo] in place of the journal. Only in builds for testing. */
+    val demo = booleanPreferencesKey("demo")
 }
 internal val bodySizes = listOf(16,17,18,20,23,26)
 internal val bodyNames = listOf("Klein","Eher klein","Mittel","Eher groß","Groß","Sehr groß")
@@ -289,6 +291,47 @@ internal class JournalModel(private val app: Application) : AndroidViewModel(app
     var ai by mutableStateOf(ProviderSettings())
         private set
 
+    /** What the pages show: the real journal, or the invented one of the demo. Null until that is known, so neither flashes up in place of the other. */
+    private class Shown(val notes: List<Note>?)
+    private val stage = MutableStateFlow<Shown?>(null)
+    private val latest = compareByDescending<Note> { it.day }.thenByDescending { it.updated }
+    /** While the demo is on, nothing that is sealed on the device is read or changed, except the way to the AI. */
+    private val staged get() = stage.value?.notes != null
+    private val props = java.util.concurrent.ConcurrentHashMap<String,String>()
+    var demo by mutableStateOf(false)
+        private set
+    private fun play(on: Boolean,own: Personal) {
+        props.clear()
+        if (on) { props["personal"] = own.json().toString(); props["retrospectives"] = JSONObject(Demo.reviews(Clock.date())).toString() }
+        stage.value = Shown(if(on) Demo.notes(Clock.date()).sortedWith(latest) else null)
+        demo = on
+    }
+    /** Changes the invented journal. False when the real one is shown. */
+    private fun played(change: (List<Note>)->List<Note>): Boolean {
+        if (!staged) return false
+        stage.update { s -> Shown(s?.notes?.let(change)?.sortedWith(latest)) }
+        return true
+    }
+    /** Turns the demo on or off. The real journal stays sealed where it is and is simply shown again afterwards. */
+    fun demo(on: Boolean) {
+        if (busy || !storageReady || on == demo || !BuildConfig.TESTER) return
+        busy = true
+        stopAi()
+        viewModelScope.launch {
+            // Whatever is still being written gets written first, into the journal it belongs to.
+            writes.lock()
+            try {
+                app.settingsStore.edit { it[Preference.demo]=on }
+                play(on,personal)
+                draft = null; needsSave = false; recovery = false
+                recall()
+                message = if(on) tr("Demo-Modus ist an. Deine eigenen Einträge kommen zurück, sobald du ihn ausschaltest.") else tr("Demo-Modus ist aus. Deine eigenen Einträge sind wieder da.")
+            } catch(e: CancellationException) { throw e }
+            catch (_: Exception) { message = tr("Der Demo-Modus ließ sich nicht umschalten.") }
+            finally { busy = false; writes.unlock() }
+        }
+    }
+
     val options = app.settingsStore.data.map {
         Options(it[Preference.palette]?:DEFAULT_PALETTE,it[Preference.reduced]?:false,it[Preference.contrast]?:false,it[Preference.lock]?:false,true,
             // Whoever picked a palette before 2.0 keeps it until they choose otherwise.
@@ -299,10 +342,9 @@ internal class JournalModel(private val app: Application) : AndroidViewModel(app
     }.stateIn(viewModelScope,SharingStarted.Eagerly,Options())
 
     /** Everything that is kept, dreams included. */
-    private val all = dao.observe().map { rows ->
-        rows.map { Note.read(JSONObject(vault.open(it.payload,"entry:${it.id}").decodeToString())) }
-            .sortedWith(compareByDescending<Note> { it.day }.thenByDescending { it.updated })
-    }.flowOn(Dispatchers.IO).catch { message = tr("Das Journal konnte nicht geöffnet werden.") }
+    private val all = combine(dao.observe().map { rows ->
+        rows.map { Note.read(JSONObject(vault.open(it.payload,"entry:${it.id}").decodeToString())) }.sortedWith(latest)
+    }.flowOn(Dispatchers.IO).catch { message = tr("Das Journal konnte nicht geöffnet werden.") },stage.filterNotNull()) { real,shown -> shown.notes ?: real }
         .onEach { seen = it; entriesReady = true }
         .stateIn(viewModelScope,SharingStarted.Eagerly,emptyList())
     val entries = all.map { rows -> rows.filterNot(Note::dream) }.stateIn(viewModelScope,SharingStarted.Eagerly,emptyList())
@@ -311,25 +353,31 @@ internal class JournalModel(private val app: Application) : AndroidViewModel(app
     init {
         viewModelScope.launch {
             try {
-                personal = withContext(Dispatchers.IO) { readPersonal() }
-                val restored = withContext(Dispatchers.IO) {
-                    readSecret(DRAFT)?.let { Note.read(JSONObject(it)) } to
-                        (readSecret("provider")?.let { ProviderSettings.read(JSONObject(it)) } ?: ProviderSettings())
-                }
-                draft = restored.first
-                ai = restored.second
-                retrospectives = withContext(Dispatchers.IO) { readRetrospectives() }
-                recovery = draft != null
-                needsSave = recovery
+                val on = BuildConfig.TESTER && runCatching { app.settingsStore.data.first()[Preference.demo] }.getOrNull() == true
+                if (on) play(true,runCatching { withContext(Dispatchers.IO) { readPersonal() } }.getOrDefault(Personal())) else stage.value = Shown(null)
+                recall()
                 storageReady = true
             } catch (_: Exception) { message = tr("Der lokale Speicher konnte nicht geöffnet werden.") }
         }
     }
+    private suspend fun recall() {
+        personal = withContext(Dispatchers.IO) { readPersonal() }
+        val restored = withContext(Dispatchers.IO) {
+            readSecret(DRAFT)?.let { Note.read(JSONObject(it)) } to
+                (readSecret("provider")?.let { ProviderSettings.read(JSONObject(it)) } ?: ProviderSettings())
+        }
+        draft = restored.first
+        ai = restored.second
+        retrospectives = withContext(Dispatchers.IO) { readRetrospectives() }
+        recovery = draft != null
+        needsSave = recovery
+    }
 
-    private fun readSecret(name: String): String? = secrets.getString(name,null)?.let {
+    private fun readSecret(name: String): String? = if (staged && name != "provider") props[name] else secrets.getString(name,null)?.let {
         vault.open(android.util.Base64.decode(it,android.util.Base64.NO_WRAP),name).decodeToString()
     }
     private fun setSecret(name: String,value: String?): Boolean {
+        if (staged && name != "provider") { if (value == null) props.remove(name) else props[name] = value; return true }
         val edit = secrets.edit()
         if (value == null) edit.remove(name) else edit.putString(name,android.util.Base64.encodeToString(
             vault.seal(value.toByteArray(),name),android.util.Base64.NO_WRAP))
@@ -391,7 +439,7 @@ internal class JournalModel(private val app: Application) : AndroidViewModel(app
                 withContext(Dispatchers.IO) {
                     if (current.hasContent) {
                         val note = current.copy(completed=current.completed || completed)
-                        dao.upsert(encrypt(note))
+                        if (!played { all -> all.filter { it.id != note.id }+note }) dao.upsert(encrypt(note))
                     }
                     check(setSecret(DRAFT,null))
                 }
@@ -399,7 +447,8 @@ internal class JournalModel(private val app: Application) : AndroidViewModel(app
                 recovery = false
                 draft=null
                 page=target
-                if (completed) message = kept(current,entries.value.isEmpty())
+                if (staged && current.hasContent) message = tr("Demo-Modus: Dieser Eintrag wird nicht behalten.")
+                else if (completed) message = kept(current,entries.value.isEmpty())
                 busy = false
                 after?.invoke()
             } catch (_: Exception) { message=tr("Speichern fehlgeschlagen. Dein Entwurf bleibt geöffnet.") }
@@ -410,6 +459,7 @@ internal class JournalModel(private val app: Application) : AndroidViewModel(app
     private fun encrypt(note: Note) = SealedEntry(note.id,vault.seal(note.json().toString().toByteArray(),"entry:${note.id}"))
 
     fun updateEntry(note: Note) {
+        if (played { all -> all.map { if(it.id == note.id) note else it } }) return
         viewModelScope.launch {
             try { withContext(Dispatchers.IO) { dao.upsert(encrypt(note)) } }
             catch (_: Exception) { message=tr("Änderung konnte nicht gespeichert werden.") }
@@ -422,7 +472,7 @@ internal class JournalModel(private val app: Application) : AndroidViewModel(app
             try {
                 withContext(Dispatchers.IO) {
                     if (draft?.id == note.id) check(setSecret(DRAFT,null))
-                    dao.delete(note.id)
+                    if (!played { all -> all.filter { it.id != note.id } }) dao.delete(note.id)
                 }
                 if(draft?.id == note.id) { draft=null; needsSave=false; recovery=false }
                 message = if(note.dream) tr("Traum gelöscht") else tr("Eintrag gelöscht")
@@ -572,6 +622,7 @@ internal class JournalModel(private val app: Application) : AndroidViewModel(app
 
     /** Everything in one file. With a [password] only Still can open it, without one every browser can. */
     suspend fun export(password: CharArray?): ByteArray = withContext(Dispatchers.IO) {
+        check(!staged)
         val rows = dao.all().map { Note.read(JSONObject(vault.open(it.payload,"entry:${it.id}").decodeToString())) }.toMutableList()
         readSecret(DRAFT)?.let { Note.read(JSONObject(it)) }?.takeIf { it.hasContent }?.let { live ->
             rows.removeAll { it.id == live.id }
@@ -586,6 +637,7 @@ internal class JournalModel(private val app: Application) : AndroidViewModel(app
     }
 
     suspend fun restore(bytes: ByteArray,password: CharArray): Int {
+        check(!staged)
         val restored = withContext(Dispatchers.IO) {
             val raw = if(Backup.sealed(bytes)) Backup.decrypt(bytes,password) else Keepsake.data(bytes).toByteArray()
             try {

@@ -129,6 +129,12 @@ class SkyTest {
             assertTrue(found.isNotEmpty()); assertEquals(found,sparks(notes,motifs,stars,names,w,h))
             found.forEach { d -> assertTrue("$w $d",d.x in 0f..w && d.y in 0f..h); stars.forEach { assertTrue("$w $d $it",kotlin.math.hypot(d.x-it.x,d.y-it.y)>=it.r-1f) } } }
     }
+    /** No dream lies on a name, and each one that stands in the sky has all its smoke. */
+    @Test fun dreamsKeepOffTheNames() { val dreams=Demo.notes(java.time.LocalDate.of(2026,12,25)).filter(Note::dream); val motifs=motifs(dreams)
+        for((w,h) in listOf(300f to 252f,350f to 252f,372f to 252f,520f to 252f)) for(label in listOf(44f,62f)) { val names=List(motifs.size) { label }; val stars=constellation(motifs,names,w,h); val found=sparks(dreams,motifs,stars,names,w,h)
+            assertTrue(found.isNotEmpty() && found.sumOf { it.of.size }<=WAYS)
+            found.forEach { d -> stars.forEachIndexed { i,s -> assertFalse("$w $label $d $s",kotlin.math.abs(d.x-s.x)<names[i]/2+1 && d.y>s.y+s.r+2 && d.y<s.y+s.r+LABEL) } } }
+    }
     @Test fun moreDreamsMakeABiggerLight() { val s=constellation(m(6),List(6) { 70f },340f,224f); assertTrue(s.first().r>s.last().r) }
 }
 

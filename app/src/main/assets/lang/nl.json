@@ -779,5 +779,13 @@
 "Was stimmt mit der Antwort nicht?": "Wat klopt er niet aan het antwoord?",
 "Wenn es dir nicht gut geht": "Als het niet goed met je gaat",
 "Ersten Satz schreiben": "Eerste zin schrijven",
-"Ersten Satz sprechen": "Eerste zin inspreken"
+"Ersten Satz sprechen": "Eerste zin inspreken",
+"Demo-Modus": "Demomodus",
+"An: Du siehst Beispieldaten. Deine eigenen Einträge sind sicher und warten.": "Aan: je ziet voorbeeldgegevens. Je eigen notities zijn veilig en wachten op je.",
+"Füllt Still mit Beispieldaten. Deine eigenen Einträge bleiben unberührt.": "Vult Still met voorbeeldgegevens. Je eigen notities blijven onaangeroerd.",
+"Demo-Modus ist an. Deine eigenen Einträge kommen zurück, sobald du ihn ausschaltest.": "Demomodus staat aan. Je eigen notities komen terug zodra je hem uitzet.",
+"Demo-Modus ist aus. Deine eigenen Einträge sind wieder da.": "Demomodus staat uit. Je eigen notities zijn er weer.",
+"Im Demo-Modus geht das nicht. Schalte ihn zuerst aus.": "Dat kan niet in de demomodus. Zet hem eerst uit.",
+"Demo-Modus: Dieser Eintrag wird nicht behalten.": "Demomodus: deze notitie wordt niet bewaard.",
+"Der Demo-Modus ließ sich nicht umschalten.": "De demomodus kon niet worden omgeschakeld."
 }

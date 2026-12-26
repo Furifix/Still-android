@@ -117,3 +117,15 @@ Offen ohne Gerät: alles, was bei 2.3.0 als offen steht, dazu der automatische D
 - Neu geprüft: Datenschutzerklärung in der App, Alles löschen, KI-Antwort melden, Einwilligung vor jedem Senden, Schlüssel entfernen.
 - Die verkleinerte Test-APK ist 32,7 MB statt 34,9 MB groß. Die Sprachbibliothek ist dafür fest eingebunden (sherpa-onnx, statische Fassung). Sie wurde nicht auf einem Gerät gestartet.
 - Das Profil für einen schnelleren Start ist eingebaut. Ob der Start schneller wird, ist nicht gemessen.
+
+### Nachtrag: Glas ohne eigene Farbe
+
+- Der Regenbogenrand und die rosa Tönung sind weg. Das Glas zeigt nur noch die Farben, die dahinter liegen. Verglichen wurden Bilder vorher und nachher: Heute, Schreiben, Träume, hell und Tablet.
+
+### Nachtrag: Rauch und Demo-Modus
+
+- 210 Tests in der App, kein Fehler. 12 davon nehmen Filme auf und laufen nur mit `STILL_FILM`, hier also nicht. Zwei Demo-Tests kamen nach dem vollen Durchlauf dazu und liefen einzeln.
+- Der Rauch in Motive und Nächte wabert. Ein Test vergleicht zwei Bilder im Abstand von zwei Sekunden, ein zweiter prüft, dass der Rauch bei „Ruhig“ steht. Die Bewegung wurde auf Bildfolgen angesehen, nicht auf einem Handy. Wie flüssig sie dort läuft, ist nicht gemessen.
+- Der Rauch läuft an den Seiten weich aus, vorher war er dort abgeschnitten. Kein Traum liegt mehr auf einem Namen.
+- Der Demo-Modus füllt Heute, Einträge, Rückblick und Träume, auf Handy und Tablet angesehen. Ein Test legt echte Einträge und einen Entwurf an, schreibt, ändert und löscht in der Demo, startet neu und schaltet aus: Datenbank und versiegelter Speicher sind danach Byte für Byte gleich.
+- Export, Import und Alles löschen sind in der Demo gesperrt. Im Release-Build fehlt der Schalter.

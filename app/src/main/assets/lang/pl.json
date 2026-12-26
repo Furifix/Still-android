@@ -779,5 +779,13 @@
 "Was stimmt mit der Antwort nicht?": "Co jest nie tak z odpowiedzią?",
 "Wenn es dir nicht gut geht": "Jeśli źle się czujesz",
 "Ersten Satz schreiben": "Napisz pierwsze zdanie",
-"Ersten Satz sprechen": "Powiedz pierwsze zdanie"
+"Ersten Satz sprechen": "Powiedz pierwsze zdanie",
+"Demo-Modus": "Tryb demo",
+"An: Du siehst Beispieldaten. Deine eigenen Einträge sind sicher und warten.": "Włączony: widzisz przykładowe dane. Twoje własne wpisy są bezpieczne i czekają.",
+"Füllt Still mit Beispieldaten. Deine eigenen Einträge bleiben unberührt.": "Wypełnia Still przykładowymi danymi. Twoje własne wpisy pozostają nietknięte.",
+"Demo-Modus ist an. Deine eigenen Einträge kommen zurück, sobald du ihn ausschaltest.": "Tryb demo jest włączony. Twoje własne wpisy wrócą, gdy go wyłączysz.",
+"Demo-Modus ist aus. Deine eigenen Einträge sind wieder da.": "Tryb demo jest wyłączony. Twoje własne wpisy są z powrotem.",
+"Im Demo-Modus geht das nicht. Schalte ihn zuerst aus.": "W trybie demo to nie działa. Najpierw go wyłącz.",
+"Demo-Modus: Dieser Eintrag wird nicht behalten.": "Tryb demo: ten wpis nie zostanie zachowany.",
+"Der Demo-Modus ließ sich nicht umschalten.": "Nie udało się przełączyć trybu demo."
 }

@@ -779,5 +779,13 @@
 "Was stimmt mit der Antwort nicht?": "Yanıtta ne yanlış?",
 "Wenn es dir nicht gut geht": "İyi hissetmiyorsan",
 "Ersten Satz schreiben": "İlk cümleyi yaz",
-"Ersten Satz sprechen": "İlk cümleyi söyle"
+"Ersten Satz sprechen": "İlk cümleyi söyle",
+"Demo-Modus": "Demo modu",
+"An: Du siehst Beispieldaten. Deine eigenen Einträge sind sicher und warten.": "Açık: örnek verileri görüyorsun. Kendi kayıtların güvende ve seni bekliyor.",
+"Füllt Still mit Beispieldaten. Deine eigenen Einträge bleiben unberührt.": "Still'i örnek verilerle doldurur. Kendi kayıtların olduğu gibi kalır.",
+"Demo-Modus ist an. Deine eigenen Einträge kommen zurück, sobald du ihn ausschaltest.": "Demo modu açık. Kapattığında kendi kayıtların geri gelecek.",
+"Demo-Modus ist aus. Deine eigenen Einträge sind wieder da.": "Demo modu kapalı. Kendi kayıtların yeniden burada.",
+"Im Demo-Modus geht das nicht. Schalte ihn zuerst aus.": "Demo modunda bu yapılamaz. Önce onu kapat.",
+"Demo-Modus: Dieser Eintrag wird nicht behalten.": "Demo modu: Bu kayıt saklanmayacak.",
+"Der Demo-Modus ließ sich nicht umschalten.": "Demo modu değiştirilemedi."
 }

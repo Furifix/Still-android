@@ -160,6 +160,8 @@ Du brauchst JDK 17, Android SDK Platform 36 und Build Tools 36.0.0. Setze `ANDRO
 | `preview` | `shop.realitaetcheck.still.debug` | Verkleinert wie ein Release, zum Testen |
 | `release` | `shop.realitaetcheck.still` | Veröffentlichen, Bildschirmaufnahmen gesperrt |
 
+In `debug` und `preview` gibt es ganz unten in den Einstellungen einen **Demo-Modus**. Er füllt alle Seiten mit erfundenen Einträgen und Träumen. Sie liegen nur im Arbeitsspeicher, das eigene Journal bleibt verschlüsselt und unverändert.
+
 <details>
 <summary><b>Signiertes Release und Updates</b></summary>
 <br>

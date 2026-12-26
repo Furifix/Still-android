@@ -779,5 +779,13 @@
 "Was stimmt mit der Antwort nicht?": "Cosa non va nella risposta?",
 "Wenn es dir nicht gut geht": "Se non stai bene",
 "Ersten Satz schreiben": "Scrivi la prima frase",
-"Ersten Satz sprechen": "Di’ la prima frase"
+"Ersten Satz sprechen": "Di’ la prima frase",
+"Demo-Modus": "Modalità demo",
+"An: Du siehst Beispieldaten. Deine eigenen Einträge sind sicher und warten.": "Attiva: stai vedendo dati di esempio. Le tue voci sono al sicuro e ti aspettano.",
+"Füllt Still mit Beispieldaten. Deine eigenen Einträge bleiben unberührt.": "Riempie Still con dati di esempio. Le tue voci restano intatte.",
+"Demo-Modus ist an. Deine eigenen Einträge kommen zurück, sobald du ihn ausschaltest.": "La modalità demo è attiva. Le tue voci torneranno non appena la disattiverai.",
+"Demo-Modus ist aus. Deine eigenen Einträge sind wieder da.": "La modalità demo è disattivata. Le tue voci sono di nuovo qui.",
+"Im Demo-Modus geht das nicht. Schalte ihn zuerst aus.": "In modalità demo non è possibile. Disattivala prima.",
+"Demo-Modus: Dieser Eintrag wird nicht behalten.": "Modalità demo: questa voce non verrà conservata.",
+"Der Demo-Modus ließ sich nicht umschalten.": "Non è stato possibile cambiare la modalità demo."
 }

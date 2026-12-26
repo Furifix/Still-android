@@ -779,5 +779,13 @@
 "Was stimmt mit der Antwort nicht?": "¿Qué no está bien en la respuesta?",
 "Wenn es dir nicht gut geht": "Si no te encuentras bien",
 "Ersten Satz schreiben": "Escribir la primera frase",
-"Ersten Satz sprechen": "Decir la primera frase"
+"Ersten Satz sprechen": "Decir la primera frase",
+"Demo-Modus": "Modo demo",
+"An: Du siehst Beispieldaten. Deine eigenen Einträge sind sicher und warten.": "Activado: estás viendo datos de ejemplo. Tus propias entradas están a salvo y esperan.",
+"Füllt Still mit Beispieldaten. Deine eigenen Einträge bleiben unberührt.": "Llena Still con datos de ejemplo. Tus propias entradas no se tocan.",
+"Demo-Modus ist an. Deine eigenen Einträge kommen zurück, sobald du ihn ausschaltest.": "El modo demo está activado. Tus propias entradas volverán en cuanto lo desactives.",
+"Demo-Modus ist aus. Deine eigenen Einträge sind wieder da.": "El modo demo está desactivado. Tus propias entradas están de vuelta.",
+"Im Demo-Modus geht das nicht. Schalte ihn zuerst aus.": "Eso no se puede hacer en el modo demo. Desactívalo primero.",
+"Demo-Modus: Dieser Eintrag wird nicht behalten.": "Modo demo: esta entrada no se guardará.",
+"Der Demo-Modus ließ sich nicht umschalten.": "No se pudo cambiar el modo demo."
 }

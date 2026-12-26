@@ -1,9 +1,11 @@
 package shop.realitaetcheck.still
 
+import kotlin.math.max
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import org.junit.*
+import org.junit.Assert.assertTrue
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -165,6 +167,19 @@ class WayShots {
     @Test fun menu() { s.start(); s.tap("24. Dezember, ruhig",1400); film("menu",30,90,160,240,360,600) { s.touch("Weitere Aktionen",0) { click() } }; film("menuback",40,110,200,320) { s.back(0) } }
     @Test fun tabs() { s.start(); film("tabs",60,120,180,240,320,420) { s.tap("Einträge",0) }; film("tabs2",60,120,180,240,320,420) { s.tap("Träume",0) } }
     @Test fun light() { s.start(); film("light",100,3000,6000,9000,12000) {} }
+    /** How many of a hundred points in the picture of the dreams have changed visibly after two seconds. */
+    private fun stir(name: String): Int {
+        fun picture(k: Int): android.graphics.Bitmap { s.shot("way-$name-$k"); return android.graphics.BitmapFactory.decodeFile("${System.getProperty("still.shots") ?: "build/shots"}/way-$name-$k.png") }
+        val a=picture(0); s.run(2000); val b=picture(1); var moved=0; var all=0
+        for(y in 400 until 600 step 4) for(x in 24 until 366 step 4) {
+            fun sum(i: android.graphics.Bitmap): Int { var n=0; for(v in 0..3) for(u in 0..3) { val c=i.getPixel(x+u,y+v); n+=(c shr 16 and 255)+(c shr 8 and 255)+(c and 255) }; return n/16 }
+            val p=sum(a); val q=sum(b); if(max(p,q)>90) { all++; if(kotlin.math.abs(p-q)>24) moved++ }
+        }
+        return if(all==0) -1 else moved*100/all
+    }
+    private fun dreaming() { Sample.plant(entries=Sample.notes+dreamSample()); s.start() }
+    @Test fun theSmokeWavers() { dreaming(); s.tap("Träume",3200); val sky=stir("sky"); s.tap("Nächte",2600); val nights=stir("nights"); println("smoke $sky $nights"); assertTrue("$sky $nights",sky>=25 && nights>=25) }
+    @Test fun theSmokeRestsWhenAsked() { dreaming(); s.vm.option(Preference.still,true); s.tap("Träume",3200); val sky=stir("restsky"); s.tap("Nächte",2600); val nights=stir("restnights"); assertTrue("$sky $nights",sky==0 && nights==0); s.vm.option(Preference.still,false); s.run(200) }
     @Test @Config(qualifiers="w1280dp-h800dp-land-mdpi") fun tablet() {
         s.start(); film("tabsettings",60,160,300,600) { s.touch("Einstellungen",0) { click() } }; film("tabchapter",30,100,180,320) { s.tap("Darstellung und Sprache",0) }
         s.tap("Zurück"); s.tap("Einträge"); film("tabmenu",60,160,300,600) { s.touch("Weitere Aktionen",0) { click() } }

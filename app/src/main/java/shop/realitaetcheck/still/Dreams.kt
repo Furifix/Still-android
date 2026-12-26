@@ -90,18 +90,19 @@ internal fun nightOf(note: Note,year: Boolean=false): String = LocalDate.parse(n
             itemsIndexed(all,{ _,it -> it.id }) { i,note -> NoteRow(note,personal,i>0,if(calm) Modifier else Modifier.animateItem(),window=true,hold={ hold(note) }) { open(note) } }
         }
     }
-    val pad=PaddingValues(bottom=26.dp)
+    // The margin belongs to the list, not to what stands around it: smoke may drift past the edge of its picture without being cut.
+    fun pad(left: Dp,right: Dp)=PaddingValues(start=left,end=right,bottom=26.dp)
     if(frame.wide) Row(Modifier.fillMaxSize()) {
         // The same light in the same place as on Heute, so changing the tab changes the question and not the room.
         hero(Modifier.padding(start=frame.rail,top=frame.lintel,bottom=frame.sill).width(frame.half-frame.rail).fillMaxHeight())
-        Column(Modifier.weight(1f).fillMaxHeight().padding(start=frame.gap,end=frame.gap+frame.right,top=frame.lintel+(if(frame.low) 2.dp else 16.dp),bottom=frame.sill)) {
-            LazyColumn(Modifier.weight(1f).faded(4.dp,20.dp),contentPadding=pad) { nights() }
+        Column(Modifier.weight(1f).fillMaxHeight().padding(top=frame.lintel+(if(frame.low) 2.dp else 16.dp),bottom=frame.sill)) {
+            LazyColumn(Modifier.weight(1f).faded(4.dp,20.dp),contentPadding=pad(frame.gap,frame.gap+frame.right)) { nights() }
         }
     } else if(frame.stack || frame.height<620.dp) {
         // Very large letters: everything moves together, so the list never shrinks to a slit.
         Box(Modifier.fillMaxSize().padding(bottom=frame.bar)) {
             val place=rememberLazyListState()
-            LazyColumn(Modifier.fillMaxSize().faded(0.dp,20.dp),place,contentPadding=pad) {
+            LazyColumn(Modifier.fillMaxSize().faded(0.dp,20.dp),place,contentPadding=pad(0.dp,0.dp)) {
                 item(key="night") { hero(Modifier.fillMaxWidth()) }
                 item(key="tabs") { Box(Modifier.padding(horizontal=frame.margin)) { tabs() } }
                 item(key="nights") { Column(Modifier.padding(horizontal=frame.margin)) {
@@ -113,8 +114,8 @@ internal fun nightOf(note: Note,year: Boolean=false): String = LocalDate.parse(n
         }
     } else Column(Modifier.fillMaxSize().padding(bottom=frame.bar),horizontalAlignment=Alignment.CenterHorizontally) {
         hero(Modifier.fillMaxWidth())
-        Column(Modifier.weight(1f).widthIn(max=640.dp+frame.margin*2).fillMaxWidth().padding(horizontal=frame.margin).padding(top=6.dp)) {
-            LazyColumn(Modifier.weight(1f).faded(4.dp,20.dp),contentPadding=pad) { nights() }
+        Column(Modifier.weight(1f).widthIn(max=640.dp+frame.margin*2).fillMaxWidth().padding(top=6.dp)) {
+            LazyColumn(Modifier.weight(1f).faded(4.dp,20.dp),contentPadding=pad(frame.margin,frame.margin)) { nights() }
         }
     }
 }

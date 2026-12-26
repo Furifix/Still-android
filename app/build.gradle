@@ -75,7 +75,7 @@ android {
         all {
             maxHeapSize = '2g'
             // Real pictures keep memory outside the heap. A fresh process now and then gives it back.
-            forkEvery = 4
+            forkEvery = 2
             maxParallelForks = System.getenv('STILL_FILM') ? 4 : 2
             systemProperty 'robolectric.graphicsMode', 'NATIVE'
             systemProperty 'robolectric.pixelCopyRenderMode', 'hardware'

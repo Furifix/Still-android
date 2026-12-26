@@ -259,52 +259,48 @@ half4 main(float2 xy) {
     float bezel = min(14.0*density,min(size.x,size.y)*.42);
     float t = clamp(1.0+d/bezel,0.0,1.0);
     float bend = 1.0-sqrt(max(0.0,1.0-t*t));
-    // Prism warp: the edge bends what lies behind it, and red less than blue. Frost veil: every pixel looks a little past its neighbour.
+    // The edge bends what lies behind it, all colours alike, and the frost blurs it. The glass adds light and shade but no colour of its own.
     float2 warp = float2(vn(p/density*.034+3.0),vn(p/density*.034+17.0))-.5;
     float2 off = -n*bend*bezel*2.6*mix(.7,1.7,clear)+warp*mix(7.0,15.0,clear)*density*(1.0-t);
-    float split = bend*1.25+.05;
     float frost = mix(12.0,6.5,clear)*density*(1.0-.62*bend);
     float spin = h1(xy)*6.2832;
-    float3 s = float3(0.0); float3 total = float3(0.0);
+    float3 s = float3(0.0);
     for (int k = 0; k < 10; k++) {
         float at = (float(k)+.5)/10.0;
-        float3 ray = clamp(1.45-abs(4.0*at-float3(1.0,2.0,3.0)),0.0,1.0);
-        float a = float(k)*2.39996+spin; float r = sqrt(fract(at*3.7+.13))*frost;
-        s += float3(content.eval(xy+off*(1.0+(at-.5)*split*1.5)+n*bend*(at-.5)*7.0*density+float2(cos(a),sin(a))*r).rgb)*ray;
-        total += ray;
+        float a = float(k)*2.39996+spin; float r = sqrt(at)*frost;
+        s += float3(content.eval(xy+off+float2(cos(a),sin(a))*r).rgb);
     }
-    s /= total;
+    s /= 10.0;
+    // What lies behind at full brightness: every light on the glass wears this colour. Over black it is a plain grey.
+    float3 own = (s+.05)/(max(s.r,max(s.g,s.b))+.05);
     float veil = vn(p/density*.021+float2(5.0,9.0));
-    float3 prism = .5+.5*cos(6.2832*(dot(n,float2(.42,.27))+d/density*.05+float3(.02,.36,.70)));
+    float ld = dot(n,normalize(float2(-.55,-.84)));
+    float e = (d/density+.9)/.75; float hair = exp(-e*e);
     if (day > 0.5) {
-        // Frosted by day: brighter than what lies behind it, with a white rim above and a warm one below.
+        // Frosted by day: brighter than what lies behind it, with a white rim above and a darker one below.
         float mean = dot(s,float3(.3333));
-        float3 f0 = mix(float3(mean),s,1.35);
-        f0 = mix(f0,float3(1.0,.985,.97),mix(.62,.34,clear)-.16*tint+(veil-.5)*.14);
-        f0 = mix(f0,f0*mix(float3(1.0),.72+.5*prism,.55),pow(t,3.0)*.75);
-        f0 = mix(f0,f0*float3(.985,.90,.87),tint*.55);
-        float side = dot(n,normalize(float2(-.55,-.84)));
-        float h = (d/density+.9)/.75; float line = exp(-h*h);
-        f0 += float3(1.0)*line*max(side,0.0)*.55;
-        f0 = mix(f0,float3(.36,.22,.22),line*(.13+.22*max(-side,0.0)+.35*contrast));
-        f0 = mix(f0,float3(.36,.22,.22),.05*pow(t,3.0)*max(-side,0.0)+.05*press);
+        float3 f0 = mix(float3(mean),s,1.25);
+        f0 = mix(f0,float3(1.0),mix(.62,.34,clear)-.16*tint+(veil-.5)*.14);
+        f0 = mix(f0,f0*own*.95,tint*.55);
+        f0 += float3(1.0)*hair*max(ld,0.0)*.55;
+        float3 deep = own*own*.28;
+        f0 = mix(f0,deep,hair*(.13+.22*max(-ld,0.0)+.35*contrast));
+        f0 = mix(f0,deep,.05*pow(t,3.0)*max(-ld,0.0)+.05*press);
         return half4(half3(clamp(f0,0.0,1.0)*mask),mask);
     }
     float lum = dot(s,float3(.2126,.7152,.0722));
-    s = mix(float3(lum),s,1.28);
-    float3 smoke = s*mix(.52,1.10,tint)*mix(.86,1.32,clear)+float3(.030,.020,.026)*(1.0-tint)+float3(.20,.105,.120)*tint*(1.0-smoothstep(.02,.35,lum));
-    // A darkened yellow stays amber and never turns olive.
-    smoke *= mix(float3(1.0),float3(1.10,.84,.98),clamp((min(smoke.r,smoke.g)-smoke.b)*3.5,0.0,1.0));
-    smoke = expo(max(smoke,0.0),mix(.122,.075,contrast));
-    smoke += float3(1.0,.93,.93)*(.018+.030*veil)*(1.0-.55*p.y/size.y)*(1.0-bend);
-    float ld = dot(n,normalize(float2(-.55,-.84)));
-    float e = (d/density+.9)/.75; float hair = exp(-e*e);
+    // Bright light has to get darker for the words. Its colour gets deeper on the way, as in thick glass, or orange would turn to mud.
+    float3 deep = pow(max(s,0.0),float3(1.0+.62*smoothstep(.06,.45,lum)));
+    deep *= lum/max(dot(deep,float3(.2126,.7152,.0722)),.001);
+    float3 smoke = deep*mix(.74,1.10,tint)*mix(.90,1.25,clear)+own*mix(.022,.105,tint)*(1.0-smoothstep(.04,.38,lum));
+    smoke = expo(max(smoke,0.0),mix(.132,.075,contrast));
+    smoke += own*(.016+.028*veil)*(1.0-.55*p.y/size.y)*(1.0-bend);
     float glow = pow(t,5.0);
     float sp = pow(max(ld,0.0),1.6)*.62+pow(max(-ld,0.0),2.6)*.36+.10+.30*contrast;
     float bright = .55+.9*clamp(lum*2.4+.12,0.0,1.0);
-    smoke += mix(float3(1.0,.93,.90),prism*1.25,.30)*hair*sp*.72*bright+mix(float3(1.0,.93,.90),prism*1.5,.72)*glow*sp*.17*bright;
+    smoke += mix(own,float3(1.0),.22)*hair*sp*.72*bright+own*glow*sp*.15*bright;
     float f = (d/density+4.0)/3.0; smoke *= 1.0-.18*exp(-f*f)*max(-ld,0.0);
-    smoke += float3(1.0,.92,.88)*press*.045;
+    smoke += own*press*.045;
     smoke += (h1(xy)-.5)/255.0;
     return half4(half3(clamp(smoke,0.0,1.0)*mask),mask);
 }
@@ -598,7 +594,7 @@ internal fun Modifier.glass(source: Backdrop?,radius: Dp,tint: Float,lit: Float=
                 if(source!=null) translate(apart.x,apart.y) { drawLayer(source.layer) }
                 if(ambient!=null) inner(source!=null) { glow(size.toRect(),Beam(ambient.light,.36f,if(source==null) .34f+tint*.75f else lit,quiet=0f,grain=0f,crop=1f)) }
                 drawRect(Smoke.copy(alpha=(.66f-tint*.42f-look.glass*.14f+(if(look.contrast) .2f else 0f)).coerceIn(.2f,.9f)))
-                drawRect(Rosewood.copy(alpha=tint*.38f))
+                drawRect(Color.White.copy(alpha=if(tone.bright) 0f else tint*.07f))
                 drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha=(if(tone.bright) .4f else .07f)+press()*.05f),Color.Transparent)))
             }
             drawRoundRect(Brush.linearGradient(if(tone.bright) listOf(Ink.copy(alpha=.10f),Ink.copy(alpha=.08f),Ink.copy(alpha=.26f)) else listOf(Ink.copy(alpha=.46f),Ink.copy(alpha=.10f),Ink.copy(alpha=.24f)),Offset.Zero,Offset(size.width,size.height)),

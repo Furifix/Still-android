@@ -80,6 +80,7 @@ internal fun momentLine(plan: ReminderPlan): String {
                 Row(Modifier.clearAndSetSemantics {},horizontalArrangement=Arrangement.spacedBy(6.dp)) { moods.take(3).forEachIndexed { k,m -> MoodDot(personal.colorOf(m) ?: 2,.3f+.09f*k,22.dp) } }
             })) { setPage(id) }
         } }
+        if(BuildConfig.TESTER) { Section(tr("Zum Testen")); SwitchRow(tr("Demo-Modus"),vm.demo,sub=if(vm.demo) tr("An: Du siehst Beispieldaten. Deine eigenen Einträge sind sicher und warten.") else tr("Füllt Still mit Beispieldaten. Deine eigenen Einträge bleiben unberührt.")) { vm.demo(it) } }
         Spacer(Modifier.height(22.dp))
         TextAction(tr("So geht Still"),icon="question") { vm.navigate("today"); vm.touring=true }
         TextAction(tr("Noch einmal einrichten"),icon="turn",color=Muted) { vm.navigate("today"); vm.welcoming=true }
@@ -436,7 +437,9 @@ private class Transfer { var secret=CharArray(0); var working by mutableStateOf(
         Words(listOf(tr("Sofort"),tr("1 Minute"),tr("5 Minuten")),listOf(0,1,5).indexOf(options.lockAfter).coerceAtLeast(0),tr("Sperrzeit")) { vm.option(Preference.lockAfter,listOf(0,1,5)[it]) }
     }
     Section(tr("Deine Daten"))
-    val ready=!transfer.working && vm.storageReady
+    // The invented journal is neither saved nor mixed with a real one, and nobody deletes theirs while looking at another.
+    val ready=!transfer.working && vm.storageReady && !vm.demo
+    if(vm.demo) Body(tr("Im Demo-Modus geht das nicht. Schalte ihn zuerst aus."),color=Ink)
     GlassAction(tr("Meine Daten exportieren"),Modifier.fillMaxWidth().padding(top=12.dp,bottom=8.dp),"export",tint=.2f,height=60.dp,enabled=ready) { sheets.show(tr("Meine Daten exportieren")) { close ->
         Export { password -> transfer.wipe(); close(); val date=Clock.date(); if(password==null) open.launch("Still-$date.html") else { transfer.secret=password; closed.launch("Still-$date.still") } }
     } }
