@@ -126,7 +126,7 @@ internal fun StillApp(vm: JournalModel,reminder: Int,shortcuts: Shortcuts,unlock
             !options.loaded -> ""
             options.lock && !vm.unlocked -> "locked"
             !options.welcomed && vm.entriesReady && vm.storageReady && notes.isEmpty() && vm.draft==null || vm.welcoming -> "welcome"
-            vm.touring -> "tour"
+            vm.touring || options.welcomed && !options.toured -> "tour"
             !options.welcomed && !vm.entriesReady || vm.arrivals==0 && options.byHour && clock.hour in MORNING_HOURS -> ""
             else -> "open"
         }

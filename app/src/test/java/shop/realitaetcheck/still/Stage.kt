@@ -110,8 +110,8 @@ internal class Stage(val rule: AndroidComposeTestRule<ActivityScenarioRule<Compo
         val end=System.currentTimeMillis()+20_000
         while((!vm.storageReady || !vm.options.value.loaded) && System.currentTimeMillis()<end) { ShadowLooper.idleMainLooper(); Thread.sleep(10) }
         // The settings outlive a test. A lock left on by one would hide the app from all that follow.
-        vm.option(Preference.lock,false); vm.option(Preference.language,language); vm.option(Preference.welcomed,welcomed); setup(vm)
-        while((vm.options.value.language!=language || vm.options.value.welcomed!=welcomed || !vm.entriesReady) && System.currentTimeMillis()<end) { ShadowLooper.idleMainLooper(); Thread.sleep(10) }
+        vm.option(Preference.lock,false); vm.option(Preference.language,language); vm.option(Preference.welcomed,welcomed); vm.option(Preference.toured,welcomed); vm.option(Preference.theme,if(bright) 1 else 2); setup(vm)
+        while((vm.options.value.language!=language || vm.options.value.welcomed!=welcomed || vm.options.value.toured!=welcomed || vm.options.value.theme!=(if(bright) 1 else 2) || !vm.entriesReady) && System.currentTimeMillis()<end) { ShadowLooper.idleMainLooper(); Thread.sleep(10) }
         settle()
         rule.setContent { StillApp(vm,0,shortcuts,{}) }
         bars()

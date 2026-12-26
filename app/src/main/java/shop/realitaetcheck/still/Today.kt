@@ -1,6 +1,7 @@
 package shop.realitaetcheck.still
 
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -68,7 +69,7 @@ internal fun earlierOf(notes: List<Note>,date: LocalDate,personal: Personal): Pa
             // Scrolling through the entries turns the weeks like a counter, in the direction of the finger.
             val from=if(targetState<initialState) 1 else -1
             val turn=if(look.calm) androidx.compose.animation.fadeIn(tween(100)) togetherWith androidx.compose.animation.fadeOut(tween(80))
-                else (androidx.compose.animation.slideInVertically(tween(140,easing=easeOut)) { it*from*7/10 }+androidx.compose.animation.fadeIn(tween(110))) togetherWith (androidx.compose.animation.slideOutVertically(tween(140,easing=easeOut)) { -it*from*7/10 }+androidx.compose.animation.fadeOut(tween(80)))
+                else (androidx.compose.animation.slideInVertically(tween(380,easing=FastOutSlowInEasing)) { it*from }+androidx.compose.animation.fadeIn(tween(300,60))) togetherWith (androidx.compose.animation.slideOutVertically(tween(380,easing=FastOutSlowInEasing)) { -it*from }+androidx.compose.animation.fadeOut(tween(240)))
             turn using androidx.compose.animation.SizeTransform(clip=false)
         },label="week") { start ->
             Week(mine,start,month,date,days,personal,scene,page,onLight,tile,{ 1f },progress,hold,ahead,picked,openDay)

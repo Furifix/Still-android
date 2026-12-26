@@ -78,7 +78,7 @@ private const val STEPS=4
 }
 
 /**
- * Four short questions, then the first sentence. Every answer changes something that can be seen at once.
+ * Four short questions, then how Still works ([Tour]), then the first sentence. Every answer changes something that can be seen at once.
  * Reminders are asked for after the first entry, when it is clear what they are for ([ReminderOffer]).
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -91,9 +91,9 @@ private const val STEPS=4
     var tongues by rememberSaveable { mutableStateOf(false) }
     val p=vm.personal
     val hears=remember { Voice.supported(context) }
-    fun finish(tour: Boolean=false) {
+    fun finish() {
         keyboard?.hide(); feel.performHapticFeedback(HapticFeedbackType.Confirm)
-        if(tour) vm.touring=true else vm.firstWords=mood
+        vm.firstWords=mood; vm.touring=true
         vm.option(Preference.welcomed,true); vm.welcoming=false
     }
     fun go(to: Int) {
@@ -112,8 +112,8 @@ private const val STEPS=4
         2 -> tr("Beides geht immer.")
         3 -> tr("Das Licht folgt deiner Stimmung.")
         else -> ""
-    } },if(step==0) tr("Los geht’s") else if(step==1 && p.themes.isEmpty()) tr("Von allem etwas") else if(step<STEPS-1) tr("Weiter") else if(p.speaks) tr("Ersten Satz sprechen") else tr("Ersten Satz schreiben"),
-        if(step==0) null else if(step<STEPS-1) tr("Auslassen") else tr("So geht Still"),{ if(step<STEPS-1) go(step+1) else finish(tour=true) },::go) { at -> when(at) {
+    } },if(step==0) tr("Los geht’s") else if(step==1 && p.themes.isEmpty()) tr("Von allem etwas") else tr("Weiter"),
+        if(step==0 || step==STEPS-1) null else tr("Auslassen"),{ go(step+1) },::go) { at -> when(at) {
         0 -> {
             Field(name,{ v -> vm.change { it.copy(called=v.take(40)) } },tr("Wie soll Still dich nennen?"),hint=tr("Hier tippen, wenn du magst"),done={ go(1) })
             RowLink(tr("Sprache"),languages[Tongue.code].orEmpty(),arrow=if(tongues) "up" else "down") { tongues=!tongues }
@@ -128,7 +128,7 @@ private const val STEPS=4
         else -> {
             FlowRow(horizontalArrangement=Arrangement.spacedBy(10.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) { moods.forEachIndexed { i,m -> Pick(p.nameOf(m),m==mood,{ MoodDot(p.colorOf(m) ?: 6,.3f+.09f*i,26.dp) }) { mood=if(mood==m) "" else m } } }
             Text(tr("Hell oder dunkel?"),Modifier.padding(top=24.dp),color=Ink,style=Type.text(620))
-            Words(listOf(tr("Wie das Handy"),tr("Hell"),tr("Dunkel")),options.theme,tr("Hell oder dunkel?"),onLight=true) { vm.option(Preference.theme,it) }
+            Words(listOf(tr("Dunkel"),tr("Hell")),if(tone.bright) 1 else 0,tr("Hell oder dunkel?"),onLight=true) { vm.option(Preference.theme,if(it==1) 1 else 2) }
         }
     } }
 }

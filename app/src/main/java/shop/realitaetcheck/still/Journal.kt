@@ -183,13 +183,15 @@ internal object Preference {
     val grain = floatPreferencesKey("grain")
     val glass = floatPreferencesKey("glass")
     val lockAfter = intPreferencesKey("lock_after")
-    /** 0 as the phone, 1 bright, 2 dark. */
+    /** 0 as the phone, 1 bright, 2 dark, which is how Still starts. */
     val theme = intPreferencesKey("theme")
     val language = stringPreferencesKey("language")
     /** For testing before the shop is there: off means everything is open. */
     val paywall = booleanPreferencesKey("paywall")
     val bought = booleanPreferencesKey("pro_bought")
     val welcomed = booleanPreferencesKey("welcomed")
+    /** The pages that show how Still works were seen or skipped. */
+    val toured = booleanPreferencesKey("toured")
     val asked = stringPreferencesKey("ai_day")
     val nudge = booleanPreferencesKey("nudge")
     /** 0 never asked, 1 the pack of the language shall be here, 2 it shall not. */
@@ -205,8 +207,8 @@ internal data class Options(
     val lock: Boolean = false, val loaded: Boolean = false,
     val automatic: Boolean = true, val still: Boolean = false, val body: Int = 2,
     val grain: Float = .6f, val glass: Float = .3f, val lockAfter: Int = 0,
-    val theme: Int = 0, val language: String = "", val paywall: Boolean = false, val bought: Boolean = false,
-    val welcomed: Boolean = false, val nudge: Boolean = true, val ear: Int = 0, val byHour: Boolean = true
+    val theme: Int = 2, val language: String = "", val paywall: Boolean = false, val bought: Boolean = false,
+    val welcomed: Boolean = false, val nudge: Boolean = true, val ear: Int = 0, val byHour: Boolean = true, val toured: Boolean = false
 ) {
     /** Free keeps everything on the device. Pro may also ask a cloud. */
     /** Whether Pro has to be bought. While testing a switch decides, in the store [SELLING] does. */
@@ -337,8 +339,8 @@ internal class JournalModel(private val app: Application) : AndroidViewModel(app
             // Whoever picked a palette before 2.0 keeps it until they choose otherwise.
             it[Preference.automatic]?:(it[Preference.palette]==null),it[Preference.still]?:false,(it[Preference.body]?:2).coerceIn(bodySizes.indices),
             (it[Preference.grain]?:.6f).coerceIn(0f,1f),(it[Preference.glass]?:.3f).coerceIn(0f,1f),it[Preference.lockAfter]?:0,
-            (it[Preference.theme]?:0).coerceIn(0,2),it[Preference.language].orEmpty(),it[Preference.paywall]?:false,it[Preference.bought]?:false,
-            it[Preference.welcomed]?:false,it[Preference.nudge]?:true,it[Preference.ear]?:0,it[Preference.byHour]?:true)
+            (it[Preference.theme]?:2).coerceIn(0,2),it[Preference.language].orEmpty(),it[Preference.paywall]?:false,it[Preference.bought]?:false,
+            it[Preference.welcomed]?:false,it[Preference.nudge]?:true,it[Preference.ear]?:0,it[Preference.byHour]?:true,it[Preference.toured]?:false)
     }.stateIn(viewModelScope,SharingStarted.Eagerly,Options())
 
     /** Everything that is kept, dreams included. */
